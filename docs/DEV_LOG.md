@@ -1,0 +1,36 @@
+# DEV_LOG.md — 開發與除錯日誌
+
+> **寫入規範**：每次執行任務無論 `PASS`、`FAIL` 或 `BLOCKED`，都必須在**最上方**新增一筆紀錄。
+> **封存規範**：當本檔紀錄超過 **15 筆**時，將最舊的 10 筆剪下並歸檔至 `docs/archive/devlog_NNN.md`（編號依序遞增），僅保留最新 5 筆供後續 Agent 參考避坑。
+
+---
+
+### [2026-12-14 23:38] Task: AGENTS-v2.2 | Agent: Codex-Architect | Result: BLOCKED
+- **修訂內容**：核對根目錄 `AGENTS.md` 已為 PO 核准的 v2.2 正文。第 4 節明列多終端機寫入前重讀、MCP 單埠獨佔及 Git 延遲統一提交，第 7 節已同步執行流程。
+- **規範驗證**：R1 文件審查通過。正文共 75 行，低於 220 行上限。`python3 tools/spec_lint.py` 回傳 `EXIT 0`，零錯誤、零警告。
+- **提交卡關**：重試 `git init` 時，工作區對 `.git` 回傳 `Operation not permitted`。本地提交存檔點尚未建立。
+
+### [2026-12-14 23:34] Task: T-003 | Agent: Codex-T003 | Result: PASS (R2)
+- **實際改動**：新增 `tests/input_latency_audit.gd`。以微秒時間戳記錄每次 InputEventAction 注入，由物理動作回報與 RenderingServer 繪製訊號量測 16.67／33.33 ms 門檻，並輸出 60 Hz 漏鍵率、注入排程延遲與 JSON 結果。正式場景可載入 Probe 量測指定動作。
+- **驗證**：Godot 4.8 嚴格編譯與隔離場景驗證零警告、零報錯。120 次 60 Hz 注入零漏鍵，50 ms 內注入 30 次全部收到，故意漏 1/4 次和延遲 45 ms 均正確判為 FAIL。50 輪含按下後銷毀的測試，孤兒節點增量 0。
+- **量測限制**：受控場景使用 240 Hz 物理步進驗證成功路徑。Headless 原始設定的獨立範例全收 120 次，最慢物理回應為 21.699 ms，工具正確回報超標。無畫面算繪訊號回歸測試收到 120 筆繪製回報。Mobile 視窗在本工作環境啟動時無法註冊 macOS 應用程式，實際 GPU 提交、iPhone 7 效能與延遲尚未量測。
+
+### [2026-12-14 23:17] Task: T-002 | Agent: Codex-Architect | Result: PASS (R2)
+- **實際改動**：建立 `tests/perf_audit.gd` 與 `config/perf_budget.tres`。支援指定場景量測、匯出與重評 JSON、iPhone 7 與 M1 預算，以及可供其他 GDScript 呼叫的評估函式。缺測、超標或無效資料回傳 `FAIL`。
+- **引擎避坑**：Godot 4.8 的 Jolt 活躍物件監測固定回傳 0，已改為追蹤場景內活躍剛體及物理骨骼並補記於架構規範。粒子可接入精確計數，預設採發射器容量上界。程序峰值記憶體由場景監測或同次外部測量提供。
+- **驗證**：Godot 4.8 編譯及 Headless Jolt 場景量測零報錯。27 個重評案例、7 個命令列失敗路徑、30 次高頻評估與 50 輪節點生成銷毀通過，孤兒節點增量 0。Mobile 的 Metal 與 Vulkan 在本工作環境皆無法啟動，真機與實際 GPU 效能尚未驗收。
+
+### [2026-12-14 22:59] Task: T-001 | Agent: Codex-Architect | Result: PASS (R2)
+- **實際改動**：經 PO 授權，將 `project.godot` 的 3D 碰撞層 1–8 對齊 `ARCHITECTURE_CORE.md` §2，並補齊 `.gitignore` 中的生成檔規則。`T-009` 維持 `TODO`，保留其環境與 EventBus 職責。
+- **封存**：逐一比對兩份舊規格與八份治理改版前的 Markdown 檔，確認正本均已保存在 `docs/archive/deprecated_specs/` 後移除暫存備份。
+- **驗證**：六項靜態檢查回傳 `EXIT 0`，零錯誤、零警告。Godot 4.8 在隔離副本讀取全部八個碰撞層名稱，使用測試專用 CA 憑證設定後零報錯。Git 忽略規則也已在隔離儲存庫驗證。
+- **Git 基線**：專案的 `.git` 受工作區寫入權限限制，`git init` 回傳 `Operation not permitted`。首次提交待執行。
+
+### [2026-12-14 22:53] Task: T-001 | Agent: Codex-Architect | Result: BLOCKED
+- **實際改動**：以 Python 3 標準函式庫實作六項靜態規範檢查。兩份未登錄的舊規格已移入 `docs/archive/deprecated_specs/`。
+- **驗證**：29 個暫存案例與 50 輪建立、執行及清理通過，其中 30 次為高頻執行。循環依賴、互斥鎖與 `M-GATE` 衝突均回傳 `EXIT 1`。碰撞層名稱吻合的暫存副本回傳 `EXIT 0`，零錯誤、零警告。
+- **卡關根因**：正式專案的 `project.godot` 缺少 3D 碰撞層 1–8 名稱，Check 5 回傳 8 項錯誤、零警告。該檔屬 `T-009` 的 `Lock Scope`，等待 PO 授權同步。
+
+### [2026-12-14 22:45] Task: INIT | Agent: System-Architect | Result: PASS
+- **實際改動**：建立完整專案治理架構（`AGENTS.md`、`ROADMAP.md`、`gaps.md` 及 `docs/` 專責規範文件），置入三大前置審查工具任務（`T-001`～`T-003`）、BombSquad 全要素蒐集任務（`T-004`～`T-008`）與 M0–M9 原子任務看板。
+- **經驗與規則**：所有後續開發必須嚴格遵守 `gaps.md` 依賴與互斥鎖規則，任何規範檔修改後必跑 `python3 tools/spec_lint.py`。

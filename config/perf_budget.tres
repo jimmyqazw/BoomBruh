@@ -1,0 +1,22 @@
+[gd_resource type="JSON" format=3]
+
+[resource]
+data = {
+"shared_limits": {
+"draw_calls": 120,
+"visible_triangles": 45000,
+"active_bodies": 80,
+"active_particles": 400,
+"memory_bytes": 350000000
+},
+"profiles": {
+"iphone7": {
+"label": "iPhone 7 (A10 / 2 GB RAM) at 60 FPS",
+"limits": {"frame_ms": 16.67}
+},
+"m1": {
+"label": "Apple M1 equivalent-load benchmark",
+"limits": {"frame_ms": 4.5, "physics_ms": 1.5, "render_ms": 2.5}
+}
+}
+}
