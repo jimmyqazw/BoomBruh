@@ -5,6 +5,10 @@
 
 ---
 
+### [2026-12-15 00:58] Task: AGENTS-v2.3 | Agent: Codex-Architect | Result: PASS (R1)
+- **版控與規範**：PO 已外部完成首次提交並修訂 Git 執行權限。`AGENTS.md` v2.3 第 4、7 節規定 Agent 僅能唯讀執行 `git status` 與 `git diff`。結案或批次完成時，回報第 4 點提供建議的提交指令，由 PO 在外部終端機執行。
+- **任務確認**：`T-001` 與 `T-002` 均已標記為 `DONE`。iPhone 7 真機 60fps 效能驗收及留存量測結果已納入 `T-802`。
+
 ### [2026-12-14 23:38] Task: AGENTS-v2.2 | Agent: Codex-Architect | Result: BLOCKED
 - **修訂內容**：核對根目錄 `AGENTS.md` 已為 PO 核准的 v2.2 正文。第 4 節明列多終端機寫入前重讀、MCP 單埠獨佔及 Git 延遲統一提交，第 7 節已同步執行流程。
 - **規範驗證**：R1 文件審查通過。正文共 75 行，低於 220 行上限。`python3 tools/spec_lint.py` 回傳 `EXIT 0`，零錯誤、零警告。

@@ -1,4 +1,4 @@
-# AGENTS.md — 專案最高執行憲法（v2.2）
+# AGENTS.md — 專案最高執行憲法（v2.3）
 
 本文件為所有開發、建模、審查與維護 Agent 的最高準則。開工前必須完整閱讀，並嚴格遵守協作鎖、防崩潰底線、效能與延遲紅線、衝突檢查與 Token 節流紀律。
 
@@ -46,7 +46,7 @@
   2. **檔案互斥鎖**：目標任務的 `Lock Scope` 不可與任何 `IN_PROGRESS` 任務有檔案或目錄重疊。
   3. **先上鎖與寫入前重讀（防覆蓋）**：選定任務第一時間將 `gaps.md` 改為 `IN_PROGRESS` 並填上 `AgentID + 時間` 存檔再動手；多終端機並行時，每次修改 `gaps.md` 或 `docs/DEV_LOG.md` 前**必須重新讀取該檔最新內容**再追加寫入，嚴禁覆蓋其他分頁進度。
   4. **MCP 單埠獨佔規則**：`godot-mcp-toolkit` 與 `blender` MCP 皆為本機單埠連線。多終端機並行時，**同一時間僅允許主控終端機（或獲得 PO 明確指定之單一 Agent）調用活體 Godot / Blender MCP 與執行壓測**；其餘並行終端機僅可執行純文字情報蒐集或撰寫獨立 `.gd`/`.py`/`.tres` 檔案，嚴禁搶占 MCP 連線。
-  5. **Git 延遲統一提交規則**：多終端機並行期間（看板存在超過 1 個 `IN_PROGRESS` 任務或 PO 宣告並行批次時），**所有並行 Agent 一律禁止執行 `git add` 或 `git commit`**（防 `.git/index.lock` 衝突與半成品混入）。須待該批次所有並行任務皆轉為 `DONE` 後，由主控終端機統一執行 `spec_lint.py` 並建立單一 `git commit` 存檔點（僅單一 Agent 串行開發時，維持開工前先 `git commit` 規則）。
+  5. **Git 唯讀與 PO 統一提交規則**：Codex 沙箱保護 `.git` 路徑。Agent 一律僅可執行唯讀的 `git status` 與 `git diff`，禁止直接執行 `git init`、`git add` 或 `git commit`。結案或批次完成時，Agent 在回報第 4 點附上「建議的 git commit 指令」，由 PO 在外部終端機執行。並行批次待各任務皆為 `DONE` 後由 PO 統一提交。
   6. **`M-GATE` 獨佔屏障**：執行任何 `M-GATE` 任務前，看板上不得有其他 `IN_PROGRESS` 任務；進行期間禁止其他 Agent 認領新任務。
 
 ## 5. 防崩潰編碼護欄、分級審查與衝突檢核
@@ -66,10 +66,10 @@
   3. PO 改版設計時 → 將過時規格備份移入 `docs/archive/deprecated_specs/`。
 
 ## 7. 標準執行閉環（開工必跑 7 步 SOP）
-1. **安全基線**：確認 Git 狀態；單人串行開發時於大幅改動前先 `git commit` 保留回退點（多終端機並行時依第 4 節延遲至批次結束統一提交）。
+1. **安全基線**：以 `git --no-optional-locks status` 確認工作區狀態，並以 `git diff` 核對差異。需建立回退點時，由 PO 在外部終端機提交。
 2. **精準讀檔**：讀 `AGENTS.md`、`gaps.md`、`docs/DEV_LOG.md` 最新 5 筆及對應單一 `docs/` 文件（**禁讀 `docs/archive/`**）。
 3. **驗證依賴與上鎖**：確認 `Depends On` 皆在 `DONE` 或 `Archived DONE` 索引內且 `Lock Scope` 無衝突，第一時間改為 `IN_PROGRESS` 存檔。
 4. **防崩潰實作**：嚴格在 `Lock Scope` 內開發，遵守資料驅動、效能預算、MCP 獨佔與防禦護欄。
 5. **分級審查與衝突檢查**：跑完對應 `R1`/`R2`/`R3`/`M-GATE` 壓測；若本任務修改過任何規範檔，加跑 `python3 tools/spec_lint.py` 確認零衝突。
 6. **重讀、寫日誌與更新狀態**：重新讀取最新 `docs/DEV_LOG.md` 與 `gaps.md` 後再寫入紀錄與狀態（過審改 `DONE`，卡關改 `BLOCKED` 寫明根因）。
-7. **封存巡檢與回報**：達封存門檻立即歸檔並更新 `Archived DONE` 索引，確認是否需建立統一 `git commit`，最後依第 1 節格式向 PO 回報。
+7. **封存巡檢與回報**：達封存門檻立即歸檔並更新 `Archived DONE` 索引。依第 1 節向 PO 回報。結案或批次完成時在第 4 點附上「建議的 git commit 指令」，由 PO 在外部終端機執行。

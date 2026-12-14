@@ -145,7 +145,7 @@ Archived DONE: (none)
 | ID | 任務名稱 | 狀態 | 審查 | Depends On | Lock Scope | 認領者 / 時間 | 驗收條件（DoD） |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | T-801 | BombSquad 全功能對標查核與核心手感／AI 平衡調校 | TODO | R2 | T-799 | `config/`, `docs/DESIGN_ACTIVE.md` | - | 逐條核對 `DESIGN_ACTIVE.md` 檢核表，調整爆炸推力、甩彈手感與 AI 難度達近似原版水準 |
-| T-802 | **iPhone 7（A10 / 2GB RAM）60fps 與低操控延遲深度最佳化** | TODO | R3 | T-801 | `project.godot`, `config/perf_budget.tres`, `scripts/systems/vfx_pool.gd` | - | 8 玩家同屏密集爆炸下通過 `perf_audit.gd`（iPhone 7 60fps 預算）與 `input_latency_audit.gd`（<= 16.67ms） |
+| T-802 | **iPhone 7（A10 / 2GB RAM）60fps 與低操控延遲深度最佳化** | TODO | R3 | T-801 | `project.godot`, `config/perf_budget.tres`, `scripts/systems/vfx_pool.gd` | - | 8 玩家同屏密集爆炸下通過 `perf_audit.gd`（iPhone 7 60fps 預算）與 `input_latency_audit.gd`（<= 16.67ms），並在 iPhone 7 真機完成 60fps 效能驗收及留存量測結果 |
 | T-803 | 建立全模式 10 局連續自動化耐久壓測套件（Soak Test） | TODO | R3 | T-802 | `tests/soak_test_all_modes.gd` | - | 自動連跑 10 局涵蓋全部模式與地圖，驗證零閃退、零 `NaN`、峰值記憶體 <= 350MB 與零孤兒節點 |
 | T-804 | 設定匯出預設（macOS arm64 / iOS 行動端相容驗證）與獨立冒煙測試 | TODO | R2 | T-803 | `export_presets.cfg` | - | 成功打包並驗證脫離編輯器獨立執行開局、輸入延遲與音效載入皆正常 |
 | T-899 | **M8 里程碑總審查**：V1.0 BombSquad 對標驗收、打 Tag 與全量封存 | TODO | M-GATE | T-804 | 全專案 + `docs/archive/` | - | 通過所有 `R3`、效能/延遲/衝突審查與長跑測試，封存 M8 `DONE`，建立 Git Tag `v1.0-bombsquad-parity` 交接 PO |
