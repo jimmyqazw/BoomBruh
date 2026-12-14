@@ -21,7 +21,7 @@
 
 ## 3. Jolt Physics 避坑鐵律
 1. **禁止非等比縮放碰撞體**：所有 `CollisionShape3D` 及其父級物理節點的 `scale` 必須永遠維持 `Vector3(1, 1, 1)`。調整大小一律修改 Shape 本身的 `radius`、`height` 或 `size`。
-2. **開啟 Area3D 偵測靜態地形**：`project.godot` 必須啟用 `physics/jolt_physics_3d/simulation/areas_detect_static_bodies = true`，確保黏性彈或地雷接觸靜態地板時能正確觸發。
+2. **Area3D 偵測靜態地形**：Godot 自 4.5 起移除 `physics/jolt_physics_3d/simulation/areas_detect_static_bodies`。Godot 4.8 的 Jolt 預設回報 `Area3D` 與 `StaticBody3D` 的重疊。黏性彈或地雷若需偵測靜態地板，須在 `Area3D` 的碰撞遮罩納入 Layer 1（`world_solid`）。[Godot 遷移說明](https://docs.godotengine.org/en/4.8/tutorials/migrating/upgrading_to_godot_4.5.html)
 3. **安全物理衝力公式**：
    - 計算爆炸方向前，必須檢查距離平方 `dist_sq = origin.distance_squared_to(target)`。若 `dist_sq < 0.0001`，強制使用 `Vector3.UP` 作為方向，嚴禁對零向量呼叫 `.normalized()`（會產生 `NaN`）。
    - 所有施加給剛體的脈衝（Impulse）與速度必須經過 `clamp()` 限制最大上限（預設 `MAX_IMPULSE = 120.0`），防止極端參數把角色射出浮點數邊界。

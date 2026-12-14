@@ -5,6 +5,16 @@
 
 ---
 
+### [2026-12-15 01:50] Task: T-004 | Agent: Codex-T004 | Result: PASS (R1)
+- **實際改動**：補全 `docs/DESIGN_ACTIVE.md` §1 的四鍵與奔跑、滑步轉向、跳躍、輕拳／重拳、抓取甩彈、HP／暈眩、彈性起身與場外死亡規格。§2–§6 無差異。
+- **資料基準**：交叉查閱 Ballistica `v1.8.7` C++ 與公開 `main` Python 規則。原版的暈眩使用剩餘計數，M1 沿用看板要求的 Stun 閾值累積。將跳高、加速度等 Godot 數值明列為灰盒校準起點。
+- **驗證**：以 8 ms 原版步長複算出拳、抓取、跳躍與暈眩時間，核對數值與章節範圍，`spec_lint.py` 回傳 `EXIT 0`（零錯誤、零警告）。本輪為文件審查，未啟動遊戲、活體 MCP 或執行 Git 提交。
+
+### [2026-12-15 01:47] Task: T-009 | Agent: Codex-T009 | Result: PASS (R2)
+- **實際改動**：補齊 `scenes/`、`assets/`、`scripts/autoload/`，註冊強型別 `EventBus`。核心訊號涵蓋爆炸、受擊、場外掉落、道具拾取與回合結束。核對 Mobile、Jolt 與碰撞層 1–8，關閉自動回退至 OpenGL 相容模式。
+- **引擎避坑**：Godot 4.8 的 Jolt 預設依碰撞遮罩偵測 `Area3D` 與靜態剛體的重疊，舊 `areas_detect_static_bodies` 自 4.5 移除。已同步修訂架構規範與看板驗收條件。
+- **驗證**：Godot 4.8 Headless 編譯與場景執行零報錯。驗證五項訊號、無效資料、靜態剛體碰撞遮罩、50 ms 內連發 30 次及 50 輪生成銷毀，孤兒節點增量為 0。MCP 本機連線受沙箱限制，編輯器匯入曾回報 macOS 系統 CA 存取訊息。暫存驗證場景已清除。
+
 ### [2026-12-15 00:58] Task: AGENTS-v2.3 | Agent: Codex-Architect | Result: PASS (R1)
 - **版控與規範**：PO 已外部完成首次提交並修訂 Git 執行權限。`AGENTS.md` v2.3 第 4、7 節規定 Agent 僅能唯讀執行 `git status` 與 `git diff`。結案或批次完成時，回報第 4 點提供建議的提交指令，由 PO 在外部終端機執行。
 - **任務確認**：`T-001` 與 `T-002` 均已標記為 `DONE`。iPhone 7 真機 60fps 效能驗收及留存量測結果已納入 `T-802`。
