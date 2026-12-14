@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CharacterConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/character_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+character_id = &"standard"
+height = 1.6
+capsule_radius = 0.35
+mass = 1.0
+max_health = 100.0
+stun_threshold = 100.0
+ragdoll_recovery_seconds = 1.0

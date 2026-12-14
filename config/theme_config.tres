@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ThemeConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/theme_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+theme_id = &"graybox"
+ambient_color = Color(0.55, 0.62, 0.72, 1)
+key_light_color = Color(1, 0.94, 0.84, 1)
+key_light_energy = 1.0
+rim_light_energy = 0.3
+primary_color = Color(0.18, 0.52, 0.8, 1)
+secondary_color = Color(0.91, 0.61, 0.27, 1)

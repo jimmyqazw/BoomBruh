@@ -5,6 +5,31 @@
 
 ---
 
+### [2026-12-15 02:30] Task: T-011 | Agent: Codex-Engineering | Result: PASS (R3 Headless)
+- **實際改動**：新增 `tests/stress_runner.gd` 與 `tests/test_scene.tscn`。接入兩支審查工具，總表列出 `PASS`、`FAIL` 與 `SKIPPED`，並支援 `--perf-samples=PATH` 重評完整 M1 效能紀錄。
+- **驗證**：專案根目錄的 Godot 4.8 Headless 單指令回傳 0，場景執行零報錯。推力 0/-500/999999、零距離、同幀 100 彈（5,050 次命中）、delta=0.5 掃掠與當幀銷毀均通過。30 次高頻與 50 輪生成銷毀通過，孤兒增量 0。8 剛體測試的物理步進峰值 0.445 ms。120 次 60 Hz 輸入皆完成實際位移，最大動作延遲 0.156 ms，零漏鍵。超標紀錄重評正確回傳 1。
+- **量測範圍**：效能基準獨立於混沌壓測與暖機統計。Headless 使用低延遲輸入設定驗證試驗場景的移動回呼。畫面呈現、GPU 與程序峰值記憶體需另取得量測資料，真機驗收歸 `T-802`。本批次保留日誌至 `T-099` 統一封存。
+
+### [2026-12-15 02:28] Task: T-008 | Agent: Codex-008 | Result: PASS (R1)
+- **實際改動**：完成 `DESIGN_ACTIVE.md` §5 的準備與頒獎流程、雙色 Profile、HUD、群組鏡頭、Epic／Hitstop／震動、Trail3D、特效與聲音清單。標示原版參考及本專案灰盒校準值。
+- **驗證**：以 Ballistica `v1.8.7` 介面及 C++ 鏡頭／全局狀態、Godot 4.8 Trail3D 文件核對。§5 之外位元組一致，R1 文件審查通過，`spec_lint.py` 為 `EXIT 0`，`git diff --check` 通過。依 PO 指示暫留日誌，交 T-099 統一封存。
+
+### [2026-12-15 02:25] Task: T-007 | Agent: Codex-007 | Result: PASS (R1)
+- **實際改動**：完成 `DESIGN_ACTIVE.md` §4 的對戰與合作計分、時限、重生、物件復位、固定波次及勝負條件。文件明列原版 Football 的達陣旗、Runaround 的防線扣點與原版可選難度。
+- **驗證**：核對 Ballistica `v1.8.7` 的模式程式與共用重生函式，複算兩種合作模式固定波次。§4 之外位元組一致，R1 文件審查通過，`spec_lint.py` 為 `EXIT 0`，`git diff --check` 通過。
+
+### [2026-12-15 02:23] Task: T-006 | Agent: Codex-006 | Result: PASS (R1)
+- **實際改動**：完成 `DESIGN_ACTIVE.md` §3 的七兵種、目標預測、生成與清波條件、懸崖／敵彈避險，以及六張地圖的原版錨點、盒體、高差與材質。標示重裝對照為帶盾拳手與原版 AI 的避彈限制。
+- **驗證**：以 Ballistica `v1.8.7` 的 Bot／Map 與六份 mapdata 複算尺寸和高差。§3 之外位元組一致，R1 文件審查通過，`spec_lint.py` 為 `EXIT 0`，`git diff --check` 通過。
+
+### [2026-12-15 02:23] Task: T-010 | Agent: Codex-Engineering | Result: PASS (R2)
+- **實際改動**：新增六個強型別 Resource、其預設 `config/*.tres` 與 Godot UID。灰盒移動起點取現行設計值。爆炸計算檢查零距離與非有限輸入，推力限制為 120。`perf_budget.tres` 位元組相同。
+- **驗證**：Godot 4.8 Headless 嚴格編譯及六份資源載入零報錯。0、負值、空參照、非有限值、30 次快速呼叫及 50 輪載入銷毀通過，各輪資源已釋放，孤兒節點增量 0。
+
+### [2026-12-15 02:21] Task: T-005 | Agent: Codex-005 | Result: PASS (R1)
+- **實際改動**：完成 `DESIGN_ACTIVE.md` §2 的五種炸彈與連鎖、九種原版道具、冰凍碎裂門檻及一般角色基準。標示速度靴與特殊職業屬性為本專案擴充，原版預設權重為零。
+- **驗證**：依 Ballistica `v1.8.7` 的 Bomb、PropNode、Spaz 與 Powerup 原始碼交叉核對，§2 之外位元組一致。R1 文件審查通過，`spec_lint.py` 為 `EXIT 0`，`git diff --check` 通過。
+
 ### [2026-12-15 01:50] Task: T-004 | Agent: Codex-T004 | Result: PASS (R1)
 - **實際改動**：補全 `docs/DESIGN_ACTIVE.md` §1 的四鍵與奔跑、滑步轉向、跳躍、輕拳／重拳、抓取甩彈、HP／暈眩、彈性起身與場外死亡規格。§2–§6 無差異。
 - **資料基準**：交叉查閱 Ballistica `v1.8.7` C++ 與公開 `main` Python 規則。原版的暈眩使用剩餘計數，M1 沿用看板要求的 Stun 閾值累積。將跳高、加速度等 Godot 數值明列為灰盒校準起點。
