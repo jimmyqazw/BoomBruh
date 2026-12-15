@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://b0ej6qppkaap8"]
+
+[ext_resource type="Script" uid="uid://cuyytl8sfhq3x" path="res://tests/test_m1_punch.gd" id="1_qw3tc"]
+
+[node name="PunchTest" type="Node3D" unique_id=1405095257]
+script = ExtResource("1_qw3tc")

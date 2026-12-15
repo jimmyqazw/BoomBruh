@@ -1,0 +1,60 @@
+[gd_scene format=3 uid="uid://b4loj8pbvkpa"]
+
+[ext_resource type="Script" uid="uid://cnlnt0ufyaa8g" path="res://scripts/weapons/bomb_base.gd" id="1_pg1xw"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_68yce"]
+friction = 0.65
+bounce = 0.45
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_32iun"]
+radius = 0.225
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_m22oa"]
+albedo_color = Color(0.14, 0.18, 0.24, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_eu7r1"]
+material = SubResource("StandardMaterial3D_m22oa")
+radius = 0.225
+height = 0.45
+radial_segments = 12
+rings = 4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sx8mg"]
+shading_mode = 0
+albedo_color = Color(1, 0.47, 0.16, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_4qcx7"]
+material = SubResource("StandardMaterial3D_sx8mg")
+radius = 0.046
+height = 0.092
+radial_segments = 8
+rings = 3
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_c06n1"]
+radius = 2.0
+
+[node name="BombBasic" type="RigidBody3D" unique_id=856664867]
+collision_layer = 16
+collision_mask = 21
+physics_material_override = SubResource("PhysicsMaterial_68yce")
+continuous_cd = true
+script = ExtResource("1_pg1xw")
+
+[node name="Collision" type="CollisionShape3D" parent="." unique_id=1062875595]
+shape = SubResource("SphereShape3D_32iun")
+
+[node name="BodyMesh" type="MeshInstance3D" parent="." unique_id=522208551]
+mesh = SubResource("SphereMesh_eu7r1")
+
+[node name="FuseMarker" type="MeshInstance3D" parent="." unique_id=1063295500]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.234, 0)
+mesh = SubResource("SphereMesh_4qcx7")
+
+[node name="Blast" type="Area3D" parent="." unique_id=1230372456]
+collision_layer = 32
+collision_mask = 92
+monitoring = false
+monitorable = false
+
+[node name="Collision" type="CollisionShape3D" parent="Blast" unique_id=1319803120]
+shape = SubResource("SphereShape3D_c06n1")

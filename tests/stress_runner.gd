@@ -5,6 +5,7 @@ extends Node3D
 ## Rendering, presented frame time, and process peak memory require external evidence.
 
 const WEAPON = preload("res://scripts/resources/weapon_resource.gd")
+const BOMB = preload("res://scenes/weapons/bomb_basic.tscn")
 const THEME = preload("res://scripts/resources/theme_config.gd")
 const BENCHMARK = preload("res://tests/m0_benchmark.tscn")
 const BENCHMARK_SCRIPT = preload("res://tests/m0_benchmark.gd")
@@ -12,8 +13,6 @@ const PERF_AUDIT = preload("res://tests/perf_audit.gd")
 const LATENCY_AUDIT = preload("res://tests/input_latency_audit.gd")
 const WORLD_LAYER: int = 1
 const CHARACTER_LAYER: int = 1 << 2
-const BOMB_LAYER: int = 1 << 4
-const BLAST_MASK: int = CHARACTER_LAYER | (1 << 3) | BOMB_LAYER | (1 << 6)
 const BOMB_COUNT: int = 100
 const STEP_COUNT: int = 3
 const ROUND_COUNT: int = 5
@@ -73,8 +72,10 @@ func _run() -> void:
 		return
 
 	await _performance()
+	await _launch_and_fuse()
 	await _extreme_impulses(template)
 	await _zero_distance(template)
+	await _distance_falloff(template)
 	await _simultaneous_blasts(template)
 	await _lag_spike()
 	await _destruction_during_hit(template)
@@ -88,11 +89,53 @@ func _run() -> void:
 		_finish()
 
 
+func _launch_and_fuse() -> void:
+	var projectile: BombBase = _bomb(Vector3(0.0, 2.0, -4.0), null)
+	projectile.collision_mask = WORLD_LAYER
+	var valid: bool = (
+		projectile.continuous_cd
+		and is_equal_approx(projectile.get_fuse_time_left(), BombBase.DEFAULT_WEAPON.fuse_seconds)
+		and not projectile.launch(Vector3.RIGHT, 0.0)
+		and not projectile.launch(Vector3.RIGHT, -3.0)
+		and not projectile.launch(Vector3(NAN, 0.0, 0.0))
+		and projectile.launch(Vector3.RIGHT, 10.0, Vector3.FORWARD)
+		and absf(projectile.linear_velocity.x - projectile.linear_velocity.y) < 0.001
+		and projectile.linear_velocity.y > 7.0
+		and is_equal_approx(projectile.linear_velocity.z, -1.0)
+	)
+	projectile.launch_elevation_degrees = 0.0
+	valid = projectile.launch(Vector3.RIGHT, 999999.0) and valid
+	await _physics_steps(5)
+	valid = valid and _body_is_finite(projectile) and projectile.position.x > 0.2 and projectile.position.x < 4.9
+	await _clear_fixtures()
+
+	var timed_weapon: WEAPON = WEAPON.new()
+	timed_weapon.fuse_seconds = 0.15
+	var timed: BombBase = _bomb(ORIGIN, timed_weapon)
+	var explosions: Array[int] = [0]
+	var observe: Callable = func(_position: Vector3, _radius: float) -> void: explosions[0] += 1
+	EventBus.explosion_occurred.connect(observe)
+	await _physics_steps(3)
+	valid = valid and is_instance_valid(timed) and timed.get_fuse_time_left() > 0.0 and explosions[0] == 0
+	await _physics_steps(10)
+	valid = valid and not is_instance_valid(timed) and explosions[0] == 1
+	timed_weapon.fuse_seconds = 0.0
+	var immediate: BombBase = _bomb(ORIGIN, timed_weapon)
+	await _physics_steps(STEP_COUNT)
+	valid = valid and not is_instance_valid(immediate) and explosions[0] == 2
+	timed_weapon.explosion_radius = -1.0
+	var invalid_radius: BombBase = _bomb(ORIGIN, timed_weapon)
+	await _physics_steps(STEP_COUNT)
+	valid = valid and not is_instance_valid(invalid_radius) and explosions[0] == 2
+	EventBus.explosion_occurred.disconnect(observe)
+	_record("Launch, fuse and CCD", valid, "Elevated launch with inherited motion, thin wall CCD, held fuse, zero-time fuse and invalid radius.")
+
+
 func _extreme_impulses(template: WEAPON) -> void:
 	var success: bool = true
 	var velocities: Array[float] = []
 	for requested: float in [0.0, -500.0, 999999.0]:
-		var body: RigidBody3D = _rigid(ORIGIN + Vector3.RIGHT * 0.5, CHARACTER_LAYER)
+		var body: RigidBody3D = _rigid(ORIGIN + Vector3.FORWARD * 0.5, CHARACTER_LAYER)
 		var weapon: WEAPON = template.duplicate() as WEAPON
 		weapon.explosion_impulse = requested
 		await _physics_steps(STEP_COUNT)
@@ -101,7 +144,7 @@ func _extreme_impulses(template: WEAPON) -> void:
 			await _clear_fixtures()
 			continue
 		var expected: Vector3 = weapon.calculate_explosion_impulse(ORIGIN, body.global_position)
-		var affected: int = _detonate(ORIGIN, weapon)
+		var affected: int = await _detonate(ORIGIN, weapon)
 		await _physics_steps(STEP_COUNT)
 		if _body_is_finite(body):
 			var observed: float = body.linear_velocity.length()
@@ -120,7 +163,7 @@ func _extreme_impulses(template: WEAPON) -> void:
 func _zero_distance(weapon: WEAPON) -> void:
 	var body: RigidBody3D = _rigid(ORIGIN, CHARACTER_LAYER)
 	await _physics_steps(STEP_COUNT)
-	var affected: int = _detonate(ORIGIN, weapon)
+	var affected: int = await _detonate(ORIGIN, weapon)
 	await _physics_steps(STEP_COUNT)
 	var success: bool = (
 		affected == 1 and _body_is_finite(body)
@@ -131,38 +174,67 @@ func _zero_distance(weapon: WEAPON) -> void:
 	await _clear_fixtures()
 
 
+func _distance_falloff(weapon: WEAPON) -> void:
+	var near: CharacterBody3D = _mover(ORIGIN + Vector3.RIGHT * 0.5)
+	near.add_child(_sphere_collision(0.14))
+	var far: CharacterBody3D = _mover(ORIGIN + Vector3.LEFT * 1.5)
+	var outside: CharacterBody3D = _mover(ORIGIN + Vector3.RIGHT * 2.1)
+	var pickup: Area3D = Area3D.new()
+	pickup.collision_layer = 1 << 6
+	pickup.collision_mask = 0
+	pickup.position = ORIGIN + Vector3.FORWARD
+	pickup.add_child(_sphere_collision(0.2))
+	_fixtures.add_child(pickup)
+	var hits: Dictionary[int, Vector2] = {}
+	var observe: Callable = func(entity: Node3D, damage: float, stun: float) -> void:
+		hits[entity.get_instance_id()] = Vector2(damage, stun)
+	EventBus.entity_hit.connect(observe)
+	await _physics_steps(STEP_COUNT)
+	var affected: int = await _detonate(ORIGIN, weapon)
+	EventBus.entity_hit.disconnect(observe)
+	var strength: Vector2 = Vector2(weapon.damage, weapon.stun_amount)
+	var success: bool = (
+		affected == 3 and hits.get(near.get_instance_id()) == strength * 0.75
+		and hits.get(far.get_instance_id()) == strength * 0.25
+		and hits.get(pickup.get_instance_id()) == strength * 0.5
+		and near.velocity.y > far.velocity.y and far.velocity.y > 0.0
+		and near.velocity.length() > far.velocity.length() and outside.velocity == Vector3.ZERO
+	)
+	_record("Distance falloff", success, "Body/area overlap, per-body deduplication, lift, and linear push, damage and stun.")
+	await _clear_fixtures()
+
+
 func _simultaneous_blasts(template: WEAPON) -> void:
 	var weapon: WEAPON = template.duplicate() as WEAPON
-	weapon.explosion_impulse = 0.2
-	var bombs: Array[RigidBody3D] = []
+	weapon.explosion_impulse = 999999.0
+	var bombs: Array[BombBase] = []
 	for index: int in range(BOMB_COUNT):
-		var pattern: Vector3 = Vector3(cos(float(index)), 0.0, sin(float(index))) * 0.25
-		bombs.append(_rigid(ORIGIN + pattern, BOMB_LAYER))
+		bombs.append(_bomb(ORIGIN + Vector3.RIGHT * 0.25, weapon))
 	var target: RigidBody3D = _rigid(ORIGIN, CHARACTER_LAYER)
 	await _physics_steps(STEP_COUNT)
-	var count: int = 0
-	var event_hits: int = 0
-	var all_blasts_valid: bool = true
-	var entered_frame: int = Engine.get_physics_frames()
-	for bomb: RigidBody3D in bombs:
-		if not _body_is_finite(bomb):
-			continue
-		var position_at_blast: Vector3 = bomb.global_position
-		bomb.queue_free()
-		var affected: int = _detonate(position_at_blast, weapon)
-		all_blasts_valid = all_blasts_valid and affected > 0
-		event_hits += affected
-		count += 1
-	var same_frame: bool = Engine.get_physics_frames() == entered_frame
+	var frames: Array[int] = []
+	var event_hits: Array[int] = [0]
+	var observe_blast: Callable = func(_position: Vector3, _radius: float) -> void:
+		frames.append(Engine.get_physics_frames())
+	var observe_hit: Callable = func(entity: Node3D, _damage: float, _stun: float) -> void:
+		if entity == target:
+			event_hits[0] += 1
+	EventBus.explosion_occurred.connect(observe_blast)
+	EventBus.entity_hit.connect(observe_hit)
+	var requested: bool = true
+	for bomb: BombBase in bombs:
+		requested = bomb.request_explosion() and requested
 	await _physics_steps(STEP_COUNT)
+	EventBus.explosion_occurred.disconnect(observe_blast)
+	EventBus.entity_hit.disconnect(observe_hit)
+	var speed: float = target.linear_velocity.length() if _body_is_finite(target) else -1.0
 	var success: bool = (
-		count == BOMB_COUNT and same_frame and all_blasts_valid
-		and _body_is_finite(target) and target.linear_velocity.length() > 0.0
-		and target.linear_velocity.length() <= WEAPON.MAX_IMPULSE
+		requested and frames.size() == BOMB_COUNT and frames.all(func(frame: int) -> bool: return frame == frames[0])
+		and event_hits[0] == BOMB_COUNT and absf(speed - WEAPON.MAX_IMPULSE) < 0.01
 	)
-	for bomb: RigidBody3D in bombs:
+	for bomb: BombBase in bombs:
 		success = success and not is_instance_valid(bomb)
-	_record("Simultaneous explosions", success, "%d bombs in one physics frame, %d hit events" % [count, event_hits])
+	_record("Simultaneous explosions", success, "%d blasts, %d hits, target speed %.3f m/s" % [frames.size(), event_hits[0], speed])
 	await _clear_fixtures()
 
 
@@ -196,7 +268,7 @@ func _destruction_during_hit(weapon: WEAPON) -> void:
 			if is_instance_valid(target) and target.is_inside_tree():
 				target.queue_free()
 	EventBus.entity_hit.connect(destroy_targets, CONNECT_ONE_SHOT)
-	var affected: int = _detonate(ORIGIN, weapon)
+	var affected: int = await _detonate(ORIGIN, weapon)
 	if EventBus.entity_hit.is_connected(destroy_targets):
 		EventBus.entity_hit.disconnect(destroy_targets)
 	await _physics_steps(STEP_COUNT)
@@ -225,8 +297,14 @@ func _lifecycle() -> void:
 	success = success and receiver[0] == 30 and Time.get_ticks_usec() - started <= 50_000
 	EventBus.entity_hit.disconnect(observe)
 	await _clear_fixtures()
+	var spam_bomb: BombBase = _bomb(ORIGIN, null)
+	var accepted: int = 0
+	for index: int in range(30):
+		accepted += int(spam_bomb.request_explosion())
+	await _physics_steps(STEP_COUNT)
+	success = success and accepted == 1 and not is_instance_valid(spam_bomb)
 	for cycle: int in range(50):
-		var body: RigidBody3D = _rigid(ORIGIN, BOMB_LAYER)
+		var body: BombBase = _bomb(ORIGIN, null)
 		success = success and _body_is_finite(body)
 		body.queue_free()
 		await get_tree().process_frame
@@ -263,7 +341,7 @@ func _resource_swaps(template: WEAPON) -> void:
 	var target: RigidBody3D = _rigid(ORIGIN, CHARACTER_LAYER)
 	await _physics_steps(STEP_COUNT)
 	var initial_impulse: float = template.explosion_impulse
-	var hits: int = _detonate(ORIGIN, test_weapon)
+	var hits: int = await _detonate(ORIGIN, test_weapon)
 	await _physics_steps(STEP_COUNT)
 	var weapon_valid: bool = (
 		test_weapon.is_valid() and hits == 1 and _body_is_finite(target)
@@ -434,35 +512,25 @@ func _receive_latency(report: Dictionary) -> void:
 
 
 func _detonate(at: Vector3, weapon: WEAPON) -> int:
-	if not is_inside_tree() or not at.is_finite():
-		return 0
-	if not is_finite(weapon.explosion_radius) or weapon.explosion_radius <= 0.0:
-		return 0
-	var sphere: SphereShape3D = SphereShape3D.new()
-	sphere.radius = weapon.explosion_radius
-	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
-	query.shape = sphere
-	query.transform = Transform3D(Basis.IDENTITY, at)
-	query.collision_mask = BLAST_MASK
-	var overlaps: Array[Dictionary] = get_world_3d().direct_space_state.intersect_shape(query, 128)
-	var affected: int = 0
-	EventBus.publish_explosion(at, weapon.explosion_radius)
-	for overlap: Dictionary in overlaps:
-		var candidate: Variant = overlap.get("collider")
-		if not is_instance_valid(candidate) or not (candidate is RigidBody3D):
-			continue
-		var target: RigidBody3D = candidate
-		if not target.is_inside_tree() or target.is_queued_for_deletion():
-			continue
-		if not _body_is_finite(target):
-			return -1
-		var impulse: Vector3 = weapon.calculate_explosion_impulse(at, target.global_position)
-		if not impulse.is_finite() or impulse.length() > WEAPON.MAX_IMPULSE + 0.001:
-			return -1
-		target.apply_central_impulse(impulse)
-		if EventBus.publish_entity_hit(target, weapon.damage, weapon.stun_amount):
-			affected += 1
-	return affected
+	var bomb: BombBase = _bomb(at, weapon)
+	var affected: Array[int] = [0]
+	var observe: Callable = func(_target: Node3D, _damage: float, _stun: float) -> void:
+		affected[0] += 1
+	EventBus.entity_hit.connect(observe)
+	var requested: bool = bomb.request_explosion()
+	await _physics_steps(STEP_COUNT)
+	EventBus.entity_hit.disconnect(observe)
+	return affected[0] if requested and not is_instance_valid(bomb) else -1
+
+
+func _bomb(at: Vector3, weapon: WEAPON) -> BombBase:
+	var bomb: BombBase = BOMB.instantiate() as BombBase
+	bomb.position = at
+	bomb.weapon = weapon
+	bomb.freeze = true
+	bomb.collision_mask = 0
+	_fixtures.add_child(bomb)
+	return bomb
 
 
 func _rigid(at: Vector3, layer: int) -> RigidBody3D:

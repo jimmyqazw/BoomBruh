@@ -1,4 +1,4 @@
-# AGENTS.md — 專案最高執行憲法（v2.4）
+# AGENTS.md — 專案最高執行憲法（v2.5）
 
 本文件為所有開發、建模、審查與維護 Agent 的最高準則。開工前必須完整閱讀，並嚴格遵守協作鎖、防崩潰底線、效能與延遲紅線、衝突檢查與 Token 節流紀律。
 
@@ -22,7 +22,7 @@
 | :-------------------------- | :--------------------------------------------------------- | :--------------------------------- |
 | `AGENTS.md`                 | **最高憲法（本檔）**：分工、協作鎖、審查、封存與衝突檢查鐵律                           | 每次開工**必讀**；僅 PO 核准可修改（控制在 220 行內）  |
 | `ROADMAP.md`                | **戰略藍圖（M0–M9）**：硬體效能/延遲紅線、階段目標與擴充插槽                        | 拆解任務或里程碑審查時讀取；僅 PO 指示可改方向          |
-| `gaps.md` | **原子任務看板**，記載 M0–M9 任務、依賴、互斥鎖與 `Archived DONE` 索引 | 開工必讀遠端 `main` 的最新版，所有看板異動由人類在 `main` 提交與推送 |
+| `gaps.md` | **原子任務看板**，記載 M0–M9 任務、依賴、互斥鎖與 `Archived DONE` 索引 | 開工必讀目前開發分支的最新版，Agent 在分支上更新任務狀態，由人類提交與推送 |
 | `docs/ARCHITECTURE_CORE.md` | **不變底層合約**：比例、Jolt 物理、碰撞層 1–8、元件插槽與避坑精華                    | 涉及程式、物理、架構時**必讀**；可追加避坑精華          |
 | `docs/DESIGN_ACTIVE.md`     | **當前有效設計規格（§1–§6）**：BombSquad 模仿基準與現行美術手感                  | 美術、手感、玩法開發時**必讀**；M0 研究與 PO 改版時寫入  |
 | `docs/BLENDER_PIPELINE.md`  | **3D 建模管線規範**：比例、`-Y` 朝向、原點、面數上限與 `.glb` 匯出                | 使用 Blender MCP 前**必讀**；M5 工具建置時可補強 |
@@ -40,15 +40,15 @@
 - **先對標 BombSquad（M0–M8）、後自由演化（M9）**：所有武器、道具、角色、模式與視覺主題必須透過 **Resource 資料驅動**（`FeelConfig`、`WeaponResource`、`PowerupResource`、`CharacterConfig`、`GameModeRule`、`ThemeConfig`）與 **元件化組合**實作，跨系統一律透過 `EventBus` 解耦。M9 任務預設 `BLOCKED`，未獲 PO 明確指令前禁止解鎖。
 
 ## 4. 兩台電腦遠端協作與任務認領（`gaps.md`）
-- **四種狀態**：`TODO`（可領取）｜`IN_PROGRESS`（已鎖定）｜`DONE`（已過審並合併）｜`BLOCKED`（卡關或等待 PO 指令）。
+- **四種狀態**：`TODO`（可領取）｜`IN_PROGRESS`（已鎖定）｜`DONE`（審查通過）｜`BLOCKED`（真正卡關或等待 PO 決定）。等待提交、推送或合併不算卡關，禁止因此標記 `BLOCKED`。
 - **原子任務規模**：邏輯類任務原則上修改少於 4 個檔案；批次資產生成、設定檔初始化、全場景模型替換與 `M-GATE` 不限檔案數，但嚴禁超出 `Lock Scope`。
-1. **唯一任務鎖**。以遠端 `main` 上已推送的 `gaps.md` 為準。認領前由人類同步最新 `main`，確認任務為 `TODO`、`Depends On` 皆為 `DONE` 或列於 `Archived DONE`，且 `Lock Scope` 與所有 `IN_PROGRESS` 任務無重疊。
-2. **認領只改一列**。人類只修改該任務列的狀態為 `IN_PROGRESS`，填寫 `人名/AgentID / 時間`，如 `dada/Codex / 2026-12-15 15:00:00+08:00` 或 `friend/Codex / 2026-12-15 15:00:00+08:00`。在 `main` 單獨 commit 並 push，**遠端接受 push 後才可開工**。若 push 遭拒，重新同步 `main` 並重查依賴、狀態與互斥，確認仍可認領後才重送。禁止強制 push。改版前的歷史署名原樣保留。
-3. **一個任務一個分支**。由人類從已包含認領提交的 `main` 建立與任務 ID 完全相同的分支，例如 `T-102`。任務分支禁止修改 `gaps.md`。分支合併回 `main` 後，由人類在最新 `main` 將該列改為 `DONE` 並推送。卡關時停止實作，由人類在 `main` 改為 `BLOCKED`、註記原因並推送。
-4. **共用檔案先鎖後改**。`project.godot`、`scripts/autoload/event_bus.gd`、`scripts/resources/`、`config/`、`AGENTS.md` 及 `docs/` 內的規範檔，預計寫入的檔案或目錄須先列入遠端 `main` 上該任務的 `Lock Scope`。需擴張範圍時，由人類在最新 `main` 檢查互斥、提交並推送範圍異動，成功後才寫入。唯讀引用共用檔案可直接進行。
+1. **里程碑或功能分支**。由人類從最新 `main` 建立分支並推送，以里程碑（如 `M1`）、功能或任務 ID 命名。同一分支可連續完成多個任務，全部完成後在 GitHub 合併回 `main`，下一個分支再從最新 `main` 建立。同一里程碑原則上只開一個分支，兩人共同開發時使用同一分支。
+2. **任務鎖在開發分支**。以該分支遠端版本的 `gaps.md` 為準。認領前確認任務為 `TODO`、`Depends On` 皆為 `DONE` 或列於 `Archived DONE`，且 `Lock Scope` 與所有 `IN_PROGRESS` 任務無重疊。**依賴任務已列於 `Archived DONE` 時，一律視為已完成**，禁止為查證依賴而讀取 `docs/archive/`。不同分支並行時，任務與 `Lock Scope` 同樣不得重疊。
+3. **Agent 更新看板**。認領時只改該任務列，狀態改為 `IN_PROGRESS`，並填寫 `人名/AgentID / 時間`，如 `dada/Codex / 2026-12-15 15:00:00+08:00`。審查通過改為 `DONE`，卡關改為 `BLOCKED` 並註記原因。單人開發時，看板異動可與成果一起提交。多人共用分支時，認領須先單獨提交並推送，**遠端接受 push 後才可開工**，若遭拒則同步後重查。禁止強制 push。歷史署名原樣保留。
+4. **共用檔案先鎖後改**。`project.godot`、`scripts/autoload/event_bus.gd`、`scripts/resources/`、`config/`、`AGENTS.md` 及 `docs/` 內的規範檔，預計寫入的檔案或目錄須先列入該任務的 `Lock Scope`。需擴張範圍時，Agent 先檢查互斥，再於開發分支更新該列，並在回報中說明。多人共用分支時，範圍異動須先推送。規範檔仍須 PO 核准才可修改。唯讀引用共用檔案可直接進行。
 5. **MCP 逐台獨佔**。各電腦可使用自己的 `godot-mcp-toolkit`、`blender` 與壓測環境。同一台電腦同一時間只由該台指定的 Agent 操作活體 MCP 與執行壓測。
 6. **Git 維持唯讀**。Agent 僅可執行 `git status` 與 `git diff`。同步、建立分支、提交、合併與推送均由人類在外部終端機操作。回報第 4 點附上建議的 `git commit` 指令。
-7. **`M-GATE` 全域獨佔**。兩台電腦共用此屏障。認領 `M-GATE` 前，遠端 `main` 不得有其他 `IN_PROGRESS` 任務。`M-GATE` 持鎖期間禁止其他認領。
+7. **`M-GATE` 分支獨佔**。認領 `M-GATE` 前，該開發分支不得有其他 `IN_PROGRESS` 任務，持鎖期間禁止其他認領。若 `main` 已有新提交，先由人類併入開發分支再審查。通過後在同一分支標記 `DONE` 並封存，再合併回 `main`。
 
 ## 5. 防崩潰編碼護欄、分級審查與衝突檢核
 - **防崩潰底線（全面強型別 GDScript）**：除法與 `normalized()` 前必檢零距離／除零，物理速度與衝力一律 `clamp()` 嚴防 `NaN`/`INF`；跨節點與 `await` 後必檢 `is_instance_valid()` 與 `is_inside_tree()`；禁止非等比縮放 `CollisionShape3D` 及其物理父節點。
@@ -60,15 +60,15 @@
 - **規範衝突檢查（`python3 tools/spec_lint.py`）**：修改任一規範檔後、`M-GATE` 審查、準備標記 `BLOCKED` 前，或 PO 要求時，必須執行並確認 `EXIT 0`（零衝突）。
 
 ## 6. 逐任務開發日誌與封存
-- 無論 `PASS`、`FAIL` 或 `BLOCKED`，結案前在任務分支更新 `docs/devlog/YYYY-MM-DD_T-xxx.md`。每個任務 ID 一檔，日期用台灣時間的首次記錄日，重領或複審沿用既有檔案。本任務的獨立日誌是固定交付，無須另列 `Lock Scope`。重大引擎避坑可提煉 1–2 句，先依 §4 取得 `docs/ARCHITECTURE_CORE.md` 的寫入範圍再追加。
+- 無論 `PASS`、`FAIL` 或 `BLOCKED`，結案前在開發分支更新 `docs/devlog/YYYY-MM-DD_T-xxx.md`。每個任務 ID 一檔，日期用台灣時間的首次記錄日，重領或複審沿用既有檔案。本任務的獨立日誌是固定交付，無須另列 `Lock Scope`。重大引擎避坑可提煉 1–2 句，先依 §4 取得 `docs/ARCHITECTURE_CORE.md` 的寫入範圍再追加。
 - 開工依檔名倒序讀取 `docs/devlog/` 最近 5 檔，並讀本任務的舊日誌（若有）。逐任務日誌維持原路徑。`docs/DEV_LOG.md` 保留說明與既有紀錄，既有封存維持原位。
-- 完成任一 **`M-GATE`** 或 `gaps.md` 的 `DONE` 超過 **15 筆**時，由人類在最新 `main` 將該階段已完成任務整批移入 `docs/archive/gaps_M{n}.md`，同步更新 `Archived DONE` 並推送。PO 改版設計時，將過時規格備份至 `docs/archive/deprecated_specs/`。
+- 完成任一 **`M-GATE`** 或 `gaps.md` 的 `DONE` 超過 **15 筆**時，由 Agent 在開發分支將該階段已完成任務整批移入 `docs/archive/gaps_M{n}.md`，同步更新 `Archived DONE`，隨分支一起合併。PO 改版設計時，將過時規格備份至 `docs/archive/deprecated_specs/`。
 
 ## 7. 標準執行閉環（開工必跑 7 步 SOP）
-1. **安全基線**。由人類同步遠端 `main`，Agent 以 `git --no-optional-locks status` 與 `git diff` 確認工作區。
-2. **精準讀檔**。讀 `AGENTS.md`、最新 `main` 的 `gaps.md`、對應的規範與 §6 所列日誌。預設禁讀 `docs/archive/`。
-3. **驗證依賴與上鎖**。按 §4 重查依賴及範圍。由人類單列認領、推送並確認成功，再建立任務分支。
-4. **防崩潰實作**。在任務分支及 `Lock Scope` 內開發，遵守資料驅動、效能預算、MCP 獨佔與防禦護欄。
+1. **安全基線**。由人類從最新 `main` 建立或同步開發分支，Agent 以 `git --no-optional-locks status` 與 `git diff` 確認工作區。
+2. **精準讀檔**。讀 `AGENTS.md`、目前分支的 `gaps.md`、對應的規範與 §6 所列日誌。預設禁讀 `docs/archive/`。
+3. **驗證依賴與上鎖**。按 §4 重查依賴及範圍，由 Agent 將任務列改為 `IN_PROGRESS` 並填寫認領者。多人共用分支時，待人類推送認領後才開工。
+4. **防崩潰實作**。在開發分支及 `Lock Scope` 內開發，遵守資料驅動、效能預算、MCP 獨佔與防禦護欄。
 5. **分級審查與衝突檢查**。跑完對應 `R1`/`R2`/`R3`/`M-GATE` 審查。符合 §5 觸發條件時執行 `python3 tools/spec_lint.py`，確認 `EXIT 0`。
-6. **記錄與結案**。更新本任務獨立日誌。審查通過由人類提交分支並合併，之後才在最新 `main` 更新 `DONE` 並推送。卡關按 §4 回報根因與釋放鎖。
-7. **封存巡檢與回報**。達 §6 封存門檻時，由人類在 `main` 處理封存及索引。依第 1 節向 PO 回報，第 4 點附建議的 `git commit` 指令。
+6. **記錄與結案**。更新本任務獨立日誌。審查通過後，Agent 立即在開發分支將任務改為 `DONE`，與成果一起交由人類提交。同分支的後續任務可接著開工，不必等待合併。卡關按 §4 回報根因。
+7. **封存巡檢與回報**。達 §6 封存門檻時，由 Agent 在開發分支完成封存及索引。依第 1 節向 PO 回報，第 4 點附建議的 `git commit` 指令。
