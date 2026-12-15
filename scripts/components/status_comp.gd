@@ -243,8 +243,47 @@ func _physics_process(delta: float) -> void:
 			_timers[effect] = left
 	if _curse_left > 0.0:
 		_curse_left = maxf(0.0, _curse_left - step)
-		if _curse_left <= 0.0:
+		if _curse_left <= 0.0 or _touching_other_character():
+			_curse_left = 0.0
 			_curse_explode()
+
+
+## The original curse also goes off when its carrier bumps into another character. Characters do
+## not collide with each other (their masks skip Layer 3), so look for overlaps with a slightly
+## larger sphere at chest height, only while cursed.
+const CURSE_TOUCH_RADIUS: float = 0.42
+const CHARACTER_LAYER_MASK: int = 4
+
+
+func _touching_other_character() -> bool:
+	if not _live(_actor) or _actor.get_world_3d() == null:
+		return false
+	var origin: Vector3 = _actor.global_position
+	if not origin.is_finite():
+		return false
+	var sphere: SphereShape3D = SphereShape3D.new()
+	sphere.radius = CURSE_TOUCH_RADIUS
+	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform = Transform3D(Basis.IDENTITY, origin)
+	query.collision_mask = CHARACTER_LAYER_MASK
+	query.exclude = [_actor.get_rid()]
+	for hit: Dictionary in _actor.get_world_3d().direct_space_state.intersect_shape(query, 4):
+		var other: Node = hit.get("collider") as Node
+		if is_instance_valid(other) and other != _actor and other.get_node_or_null("Health") != null:
+			return true
+	return false
+	for i: int in range(_actor.get_slide_collision_count()):
+		var collision: KinematicCollision3D = _actor.get_slide_collision(i)
+		var other: Object = collision.get_collider() if collision != null else null
+		if not is_instance_valid(other) or other == _actor:
+			continue
+		var body: Node = other as Node
+		if body is CharacterBody3D and body.get_node_or_null("Health") != null:
+			return true
+		if body is RigidBody3D and body.get_parent() is RagdollComponent and body.get_parent().get_parent() != _actor:
+			return true
+	return false
 
 
 func _start_timer(effect: StringName, powerup: PowerupResource) -> void:

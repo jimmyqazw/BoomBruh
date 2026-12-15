@@ -10,7 +10,6 @@ const MIN_AGE: float = 0.2
 
 var _since_release: float = 0.0
 var _armed: bool = false
-var _chain_left: float = -1.0
 
 @onready var _sensor: Area3D = get_node_or_null("Sensor") as Area3D
 
@@ -18,7 +17,6 @@ var _chain_left: float = -1.0
 func _ready() -> void:
 	super._ready()
 	_fuse_remaining = INF
-	EventBus.entity_hit.connect(_on_hit)
 	if is_instance_valid(_sensor):
 		_sensor.monitoring = false
 		_sensor.body_entered.connect(_on_sensor_entered)
@@ -38,10 +36,6 @@ func on_punched() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_finite(delta) and delta > 0.0:
-		if _chain_left > 0.0:
-			_chain_left -= delta
-			if _chain_left <= 0.0:
-				request_explosion()
 		if has_meta(&"bombgame_carry_owner"):
 			_since_release = 0.0
 		elif not _armed:
@@ -63,7 +57,3 @@ func _on_sensor_entered(body: Node) -> void:
 		return
 	request_explosion()
 
-
-func _on_hit(entity: Node3D, damage: float, _stun: float) -> void:
-	if entity == self and _chain_left < 0.0 and _can_explode() and is_finite(damage) and damage > 0.0:
-		_chain_left = randf_range(0.1, 0.2)

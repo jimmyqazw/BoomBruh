@@ -7,6 +7,9 @@ const MAX_SPEED: float = 120.0
 const MIN_BLAST_RADIUS: float = 0.001
 const MAX_BLAST_RADIUS: float = 32.0
 const QUERY_BATCH: int = 128
+## Original bombs hit by another blast go off 0.1–0.2 s later (Bomb.handlemessage HitMessage).
+const CHAIN_DELAY_MIN: float = 0.1
+const CHAIN_DELAY_MAX: float = 0.2
 
 @export var weapon: WeaponResource = DEFAULT_WEAPON
 @export_range(0.0, 89.0) var launch_elevation_degrees: float = 45.0
@@ -27,6 +30,22 @@ func _ready() -> void:
 	contact_monitor = true
 	max_contacts_reported = maxi(max_contacts_reported, 2)
 	body_entered.connect(_on_body_entered)
+	EventBus.entity_hit.connect(_on_entity_hit)
+
+
+## Blasts reach bombs through EventBus.entity_hit (punches never publish hits on bombs).
+func _on_entity_hit(entity: Node3D, damage: float, _stun: float) -> void:
+	if entity != self or not _can_explode() or not is_finite(damage) or damage <= 0.0:
+		return
+	chain_detonate()
+
+
+## Shortens the fuse to the chain delay. Never lengthens a fuse that is already shorter.
+func chain_detonate() -> bool:
+	if not _can_explode():
+		return false
+	_fuse_remaining = minf(_fuse_remaining, randf_range(CHAIN_DELAY_MIN, CHAIN_DELAY_MAX))
+	return true
 
 
 func _on_body_entered(body: Node) -> void:
