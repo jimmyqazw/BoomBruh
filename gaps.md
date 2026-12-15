@@ -7,6 +7,7 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 - 每個里程碑或功能從最新 `main` 開一個分支（如 `M1`），可連續完成多個任務，全部完成後在 GitHub 合併。任務鎖以該分支遠端版本的本檔為準。
 - Agent 直接在開發分支更新本檔。認領者填 `人名/AgentID / 時間`，例如 `dada/Codex / 2026-12-15 15:00:00+08:00`。多人共用分支時，認領須先推送才可開工。
 - **四種狀態**為 `TODO`（可領取）、`IN_PROGRESS`（已鎖定）、`DONE`（審查通過）及 `BLOCKED`（真正卡關或等待 PO 決定）。等待提交或合併不標 `BLOCKED`。完整流程見 `AGENTS.md` §4。
+- **原版對照**：M2–M9 各有一個「原版對照與調整」任務，排在 `M-GATE` 之前，做法見 `docs/parity/PLAN.md` §4。
 - 完成 `M-GATE` 或 `DONE` 超過 15 筆時，由 Agent 在開發分支將該階段已完成的列封存至 `docs/archive/gaps_M{n}.md`，並同步更新 `Archived DONE`。
 
 ---
@@ -18,21 +19,26 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 
 ## M1 分析與原子任務：核心物理與灰盒戰鬥閉環
 - 已於 2026-12-16 通過 `T-199`，9 筆任務全數封存至 `docs/archive/gaps_M1.md`。
+- 原版對照與調整於 M2 開頭回補，見 `T-200`、`T-200a`、`T-200b`。
 
 ---
 
 ## M2 分析與原子任務：全炸彈、道具箱與狀態系統
-- **拆解分析**：先建立統一的狀態管理元件（`T-201`），之後 4 種特殊炸彈（`T-202`、`T-203`、`T-204`）檔案完全獨立，可由 3 位 Agent 並行實作，最後匯入道具箱生成與連鎖壓測。
+- **拆解分析**：先完成 M1 的原版對照回補（`T-200` → `T-200a` → `T-200b`），再建立統一的狀態管理元件（`T-201`），之後 4 種特殊炸彈（`T-202`、`T-203`、`T-204`）檔案完全獨立，可由 3 位 Agent 並行實作，最後匯入道具箱生成與連鎖壓測。
 
 | ID | 任務名稱 | 狀態 | 審查 | Depends On | Lock Scope | 認領者 / 時間 | 驗收條件（DoD） |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| T-201 | 建立擴充式狀態效果與增益元件（Status & Buff Manager） | TODO | R3 | T-199 | `scripts/components/status_comp.gd`, `scripts/resources/powerup_resource.gd` | - | 支援冰凍、護盾吸收、拳套強化、三連彈上限、詛咒倒數與醫療解除 |
+| T-200 | 建立原版對照工具並量測 M1 基準值 | TODO | R2 | T-199 | `tools/parity/`, `tests/parity/`, `docs/parity/` | - | 核對原版站立高度，`docs/parity/PLAN.md` §5 全部項目有原版實測值與專案現值，`compare.py` 能列出差距 |
+| T-200a | 整理手感參數並建立 PO 手感調整室 | TODO | R2 | T-200 | `tests/parity/`, `config/`, `scripts/resources/`, `scripts/components/`, `scripts/weapons/bomb_base.gd`, `tests/` | - | `docs/parity/PLAN.md` §12.2 的測試站、三組切換、滑桿、還原、候選與盲測可用，每個滑桿都真的影響遊戲，整理前後對照結果不變 |
+| T-200b | 依對照結果修正 M1 大小、重力、爆炸、出拳與投擲 | TODO | R3 | T-200a | `project.godot`, `config/`, `scripts/resources/`, `scripts/components/`, `scripts/weapons/bomb_base.gd`, `scenes/`, `tests/`, `docs/` | - | `docs/parity/PLAN.md` §5 的 0–15 通過或列為 D 類，PO 完成一次手感微調，極端壓測與效能、延遲審查仍通過 |
+| T-201 | 建立擴充式狀態效果與增益元件（Status & Buff Manager） | TODO | R3 | T-200b | `scripts/components/status_comp.gd`, `scripts/resources/powerup_resource.gd` | - | 支援冰凍、護盾吸收、拳套強化、三連彈上限、詛咒倒數與醫療解除 |
 | T-202 | 實作冰凍彈（Ice Bomb）與結冰碎裂高擊飛機制 | TODO | R3 | T-201 | `scripts/weapons/bomb_ice.gd`, `scenes/weapons/bomb_ice.tscn` | - | 爆炸凍結範圍目標，結冰期間受重擊或爆炸觸發碎裂高傷害與飛散 |
-| T-203 | 實作黏性彈（Sticky Bomb）表面與角色附著邏輯 | TODO | R3 | T-199 | `scripts/weapons/bomb_sticky.gd`, `scenes/weapons/bomb_sticky.tscn` | - | 接觸地形或敵人立即穩固附著隨目標移動，目標銷毀時安全脫離不報錯 |
-| T-204 | 實作觸發彈（Impact Bomb）與地雷（Land Mine） | TODO | R3 | T-199 | `scripts/weapons/bomb_impact.gd`, `scripts/weapons/bomb_mine.gd` | - | 觸發彈落地/撞擊即爆；地雷落地啟動延遲後進入感應狀態，可被連鎖引爆 |
+| T-203 | 實作黏性彈（Sticky Bomb）表面與角色附著邏輯 | TODO | R3 | T-200b | `scripts/weapons/bomb_sticky.gd`, `scenes/weapons/bomb_sticky.tscn` | - | 接觸地形或敵人立即穩固附著隨目標移動，目標銷毀時安全脫離不報錯 |
+| T-204 | 實作觸發彈（Impact Bomb）與地雷（Land Mine） | TODO | R3 | T-200b | `scripts/weapons/bomb_impact.gd`, `scripts/weapons/bomb_mine.gd` | - | 觸發彈落地/撞擊即爆；地雷落地啟動延遲後進入感應狀態，可被連鎖引爆 |
 | T-205 | 實作道具箱生成器、彈跳落地與拾取/過期消失邏輯 | TODO | R2 | T-201, T-202, T-203, T-204 | `scripts/systems/powerup_spawner.gd`, `scenes/items/powerup_box.tscn` | - | 依權重掉落全部經典道具箱，落地具彈性物理，超時閃爍消失且零孤兒節點 |
 | T-206 | 實作連鎖爆炸引信加速與多狀態疊加邊界整合 | TODO | R3 | T-205 | `scripts/weapons/bomb_base.gd`, `tests/test_m2_combos.gd` | - | 驗證地雷連鎖、護盾抗冰凍、詛咒倒數中撿醫療包解除等極端組合零崩潰 |
-| T-299 | **M2 里程碑深度審查**：全道具混戰壓測與封存 | TODO | M-GATE | T-206 | 全專案（唯讀壓測 + `docs/archive/`） | - | 100 顆混合炸彈與道具箱同爆零崩潰、通過效能與衝突檢查，封存 M2 `DONE` 任務 |
+| T-298 | **M2 原版對照與調整**：炸彈、道具、狀態 | TODO | R2 | T-206 | `tools/parity/`, `tests/parity/`, `config/`, `scripts/weapons/`, `scripts/components/`, `scripts/systems/powerup_spawner.gd` | - | 依 `docs/parity/PLAN.md` §6 比較五種炸彈的距離、傷害與擊飛曲線、道具權重與時效、冰凍／護盾／詛咒規則，並重跑 M1 項目。FAIL 全數修正或由 PO 列為 D 類，PO 選定的手感項目完成微調 |
+| T-299 | **M2 里程碑深度審查**：全道具混戰壓測與封存 | TODO | M-GATE | T-298 | 全專案（唯讀壓測 + `docs/archive/`） | - | 100 顆混合炸彈與道具箱同爆零崩潰、通過效能與衝突檢查，封存 M2 `DONE` 任務 |
 
 ---
 
@@ -48,7 +54,8 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 | T-305 | 建立經典地圖組 B：Hockey 滑溜冰場與 Football 球場 | TODO | R2 | T-299 | `scenes/arenas/arena_hockey.tscn`, `scenes/arenas/arena_football.tscn` | - | 冰場具低摩擦力物理材質；足球／冰球場含左右球門 `Area3D` 進球判定 |
 | T-306 | 建立經典地圖組 C：Crag Castle 多層高台與 Rampage 擂台 | TODO | R1 | T-299 | `scenes/arenas/arena_crag.tscn`, `scenes/arenas/arena_rampage.tscn` | - | 多層高低差斜坡可順暢行走與跳躍，AI 導航網格無斷層 |
 | T-307 | 建立競技場登錄表與動態安全出生點管理器 | TODO | R2 | T-304, T-305, T-306 | `scripts/systems/arena_registry.gd` | - | 支援動態切換 6 張地圖並安全分配隊伍／混戰／道具／波次出生座標 |
-| T-399 | **M3 里程碑深度審查**：8 AI 全地圖效能壓測與封存 | TODO | M-GATE | T-302, T-303, T-307 | 全專案（唯讀壓測 + `docs/archive/`） | - | 6 張地圖各跑 8 AI 混戰不卡死、通過 `perf_audit.gd`（M1 等效幀耗時預算）與 `spec_lint.py`，封存 M3 `DONE` |
+| T-398 | **M3 原版對照與調整**：AI 行為與場地尺寸 | TODO | R2 | T-302, T-303, T-307 | `tools/parity/`, `tests/parity/`, `config/bots/`, `scripts/ai/`, `scenes/arenas/`, `scripts/systems/arena_registry.gd` | - | 依 `docs/parity/PLAN.md` §7 比較七種兵種的攻擊頻率、命中率與擊殺時間，以及六張地圖的可站範圍、通道寬度、高低差與出生點，並重跑舊項目。FAIL 全數修正或由 PO 列為 D 類，PO 選定的手感項目完成微調 |
+| T-399 | **M3 里程碑深度審查**：8 AI 全地圖效能壓測與封存 | TODO | M-GATE | T-398 | 全專案（唯讀壓測 + `docs/archive/`） | - | 6 張地圖各跑 8 AI 混戰不卡死、通過 `perf_audit.gd`（M1 等效幀耗時預算）與 `spec_lint.py`，封存 M3 `DONE` |
 
 ---
 
@@ -64,7 +71,8 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 | T-405 | 實作炸彈足球與冰球模式（Football & Hockey） | TODO | R3 | T-401 | `scripts/modes/mode_ball_sports.gd`, `scenes/items/sport_ball.tscn` | - | 球體/冰球具專屬彈性與阻尼，進球觸發慶祝爆炸並重置中場開球 |
 | T-406 | 實作合作闖關模式：Onslaught 波次生存與 Runaround 防禦 | TODO | R3 | T-401 | `scripts/modes/mode_coop_waves.gd`, `config/waves/` | - | 支援 Rookie/Pro/Uber 波次難度、多兵種混合生成與漏怪扣分／全滅判定 |
 | T-407 | 實作播放清單輪播、星等評分與趣味獎項計算器 | TODO | R2 | T-402, T-403, T-404, T-405, T-406 | `scripts/systems/playlist_manager.gd`, `scripts/systems/award_calc.gd` | - | 連續切換不同模式無殘留；結算產出 MVP、最多擊殺、最常自爆等獎項 |
-| T-499 | **M4 里程碑深度審查**：全模式連播壓測與封存 | TODO | M-GATE | T-407 | 全專案（唯讀壓測 + `docs/archive/`） | - | 自動輪播全部模式一輪，記憶體與節點樹回穩零殘留並通過 `spec_lint.py`，封存 M4 `DONE` |
+| T-498 | **M4 原版對照與調整**：模式規則與對局節奏 | TODO | R2 | T-407 | `tools/parity/`, `tests/parity/`, `config/`, `scripts/modes/`, `scripts/systems/` | - | 依 `docs/parity/PLAN.md` §8 核對全部模式的得分、重生、時限與波次預設值，比較一局時間與死亡頻率，並重跑舊項目。FAIL 全數修正或由 PO 列為 D 類，PO 選定的手感項目完成微調 |
+| T-499 | **M4 里程碑深度審查**：全模式連播壓測與封存 | TODO | M-GATE | T-498 | 全專案（唯讀壓測 + `docs/archive/`） | - | 自動輪播全部模式一輪，記憶體與節點樹回穩零殘留並通過 `spec_lint.py`，封存 M4 `DONE` |
 
 ---
 
@@ -79,7 +87,8 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 | T-504 | 生成 6 張經典競技場風格化環境建築與裝飾 `.glb` | TODO | R1 | T-501 | `assets/models/arenas/` | - | 單張場地面數 <= 15,000 tris 以確保 iPhone XR/XS 平均 50fps 預算，靜態碰撞命名規範正確 |
 | T-505 | 建立雙色角色自訂 Shader 與可熱抽換 `ThemeConfig` 系統 | TODO | R2 | T-502, T-503, T-504 | `assets/materials/`, `scripts/systems/theme_manager.gd` | - | 支援即時更改角色主色/副色與 Rim Light，切換兩套測試主題零報錯 |
 | T-506 | 全面替換灰盒模型為 `.glb` 資產並校準 Jolt 碰撞體 | TODO | R3 | T-505 | `scenes/characters/`, `scenes/weapons/`, `scenes/arenas/` | - | 全場景完成視覺升級，確認所有 `CollisionShape3D` 維持 `(1,1,1)` 等比無偏移 |
-| T-599 | **M5 里程碑深度審查**：3D 資產與 iPhone XR/XS 面數預算體檢及封存 | TODO | M-GATE | T-506 | 全專案（唯讀審查 + `docs/archive/`） | - | 通過 `perf_audit.gd`（Draw Calls 與三角面數達標）、主題抽換解耦與 `spec_lint.py`，封存 M5 `DONE` |
+| T-598 | **M5 原版對照與調整**：模型比例與換模後手感 | TODO | R2 | T-506 | `tools/parity/`, `tests/parity/`, `assets/models/`, `scenes/characters/`, `scenes/weapons/`, `scenes/arenas/` | - | 依 `docs/parity/PLAN.md` §9 比較角色、炸彈、道具與場地的大小比例。重跑 M1–M4 動作項目，換模型前後相差 <= 2%。FAIL 全數修正或由 PO 列為 D 類，PO 選定的手感項目完成微調 |
+| T-599 | **M5 里程碑深度審查**：3D 資產與 iPhone XR/XS 面數預算體檢及封存 | TODO | M-GATE | T-598 | 全專案（唯讀審查 + `docs/archive/`） | - | 通過 `perf_audit.gd`（Draw Calls 與三角面數達標）、主題抽換解耦與 `spec_lint.py`，封存 M5 `DONE` |
 
 ---
 
@@ -93,7 +102,8 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 | T-603 | 實作 `Trail3D` 拖尾與全套卡通特效池（爆炸/碎冰/火花/受擊閃白） | TODO | R2 | T-599 | `scenes/vfx/`, `scripts/systems/vfx_pool.gd` | - | 炸彈與重拳帶 `Trail3D` 尾跡，特效採物件池複用並嚴格限制粒子上限以保 iPhone XR/XS 平均 50fps |
 | T-604 | 建立音效管理器（SFX Pool、隨機音高、物理撞擊與角色語音） | TODO | R2 | T-599 | `scripts/systems/audio_manager.gd`, `assets/audio/sfx/` | - | 監聽 `EventBus` 播放爆炸/出拳/碎冰/拾取/倒數音效，並設同幀併發上限防破音 |
 | T-605 | 建立動態 BGM 切換與播報員語音提示系統 | TODO | R1 | T-604 | `scripts/systems/music_manager.gd`, `assets/audio/bgm/` | - | 選單、對戰、最後 15 秒緊張期與結算平順淡入淡出切換配樂 |
-| T-699 | **M6 里程碑深度審查**：極限視聽負載壓測與封存 | TODO | M-GATE | T-602, T-603, T-605 | 全專案（唯讀壓測 + `docs/archive/`） | - | 滿場爆炸+慢動作+粒子+音效同時觸發通過 `perf_audit.gd` 與 `input_latency_audit.gd`，封存 M6 `DONE` |
+| T-698 | **M6 原版對照與調整**：鏡頭、特效、音效與打擊感 | TODO | R2 | T-602, T-603, T-605 | `tools/parity/`, `tests/parity/`, `config/`, `scripts/systems/`, `scenes/vfx/`, `assets/audio/` | - | 依 `docs/parity/PLAN.md` §10 比較鏡頭取景、震動、慢動作、爆炸特效時間與音效同步，確認特效未改變物理結果。FAIL 全數修正或由 PO 列為 D 類，PO 選定的手感項目完成微調 |
+| T-699 | **M6 里程碑深度審查**：極限視聽負載壓測與封存 | TODO | M-GATE | T-698 | 全專案（唯讀壓測 + `docs/archive/`） | - | 滿場爆炸+慢動作+粒子+音效同時觸發通過 `perf_audit.gd` 與 `input_latency_audit.gd`，封存 M6 `DONE` |
 
 ---
 
@@ -107,7 +117,8 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 | T-703 | 實作主選單、模式/清單選擇器、合作關卡與地圖預覽 UI | TODO | R1 | T-702 | `scenes/ui/main_menu.tscn`, `scenes/ui/mode_select.tscn` | - | 全鍵盤／手把與觸控／滑鼠皆可流暢操作，清楚選擇合作、團隊、混戰與 Epic Mode 開關 |
 | T-704 | 實作局內空間 HUD（頭頂名牌、護盾、詛咒倒數、旗幟指示與記分板） | TODO | R2 | T-699 | `scenes/ui/hud_in_game.tscn`, `scripts/ui/diegetic_tag.gd` | - | 3D 轉 2D 投影於鏡頭後方不反轉閃爍，所有模式皆有清晰倒數與分數顯示 |
 | T-705 | 實作暫停選單、系統設定面板與 3D 結算頒獎台（MVP 展示） | TODO | R2 | T-703, T-704 | `scenes/ui/pause_settings.tscn`, `scenes/ui/podium_results.tscn` | - | 支援影音音量/畫質/改鍵即時生效；局末切換頒獎台展示前三名角色與趣味獎項 |
-| T-799 | **M7 里程碑深度審查**：全流程操作、延遲與熱插拔壓測及封存 | TODO | M-GATE | T-705 | 全專案（唯讀壓測 + `docs/archive/`） | - | 全流程零死路、通過 `input_latency_audit.gd` 與 `spec_lint.py`，封存 M7 `DONE` |
+| T-798 | **M7 原版對照與調整**：操作方式、HUD 與選單流程 | TODO | R2 | T-705 | `tools/parity/`, `tests/parity/`, `project.godot`, `scripts/autoload/input_hub.gd`, `scenes/ui/`, `scripts/ui/` | - | 依 `docs/parity/PLAN.md` §11 比較鍵盤與手把的操作規則、血條與倒數顯示、開始一局所需的按鍵次數，並重跑舊項目。FAIL 全數修正或由 PO 列為 D 類，PO 選定的手感項目完成微調 |
+| T-799 | **M7 里程碑深度審查**：全流程操作、延遲與熱插拔壓測及封存 | TODO | M-GATE | T-798 | 全專案（唯讀壓測 + `docs/archive/`） | - | 全流程零死路、通過 `input_latency_audit.gd` 與 `spec_lint.py`，封存 M7 `DONE` |
 
 ---
 
@@ -116,11 +127,11 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 
 | ID | 任務名稱 | 狀態 | 審查 | Depends On | Lock Scope | 認領者 / 時間 | 驗收條件（DoD） |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| T-801 | BombSquad 全功能對標查核與核心手感／AI 平衡調校 | TODO | R2 | T-799 | `config/`, `docs/DESIGN_ACTIVE.md` | - | 逐條核對 `DESIGN_ACTIVE.md` 檢核表，調整爆炸推力、甩彈手感與 AI 難度達近似原版水準 |
+| T-801 | **M8 原版對照與調整**：全功能對標總驗收與手感／AI 平衡調校 | TODO | R2 | T-799 | `tools/parity/`, `tests/parity/`, `config/`, `docs/DESIGN_ACTIVE.md` | - | 依 `docs/parity/PLAN.md` 的 M8 小節重跑 M1–M7 全部對照項目，並逐條核對 `DESIGN_ACTIVE.md` 檢核表。檢查所有 D 類是否仍合理，PO 與朋友完成兩邊各 30 分鐘的總驗收並微調 |
 | T-802 | **iPhone XR/XS（A12）平均 50fps 與低操控延遲深度最佳化** | TODO | R3 | T-801 | `project.godot`, `config/perf_budget.tres`, `scripts/systems/vfx_pool.gd` | - | 8 玩家同屏密集爆炸下通過 `perf_audit.gd`（iPhone XR/XS 平均 50fps 預算）與 `input_latency_audit.gd`（<= 16.67ms），並在 iPhone XR 或 XS 真機完成平均 50fps 效能驗收及留存量測結果 |
 | T-803 | 建立全模式 10 局連續自動化耐久壓測套件（Soak Test） | TODO | R3 | T-802 | `tests/soak_test_all_modes.gd` | - | 自動連跑 10 局涵蓋全部模式與地圖，驗證零閃退、零 `NaN`、峰值記憶體 <= 350MB 與零孤兒節點 |
 | T-804 | 設定匯出預設（macOS arm64 / iOS 行動端相容驗證）與獨立冒煙測試 | TODO | R2 | T-803 | `export_presets.cfg` | - | 成功打包並驗證脫離編輯器獨立執行開局、輸入延遲與音效載入皆正常 |
-| T-899 | **M8 里程碑總審查**：V1.0 BombSquad 對標驗收、打 Tag 與全量封存 | TODO | M-GATE | T-804 | 全專案 + `docs/archive/` | - | 通過所有 `R3`、效能/延遲/衝突審查與長跑測試，封存 M8 `DONE`，建立 Git Tag `v1.0-bombsquad-parity` 交接 PO |
+| T-899 | **M8 里程碑總審查**：V1.0 BombSquad 對標驗收、打 Tag 與全量封存 | TODO | M-GATE | T-804 | 全專案 + `docs/archive/` | - | 效能最佳化後重跑原版對照無退步，通過所有 `R3`、效能/延遲/衝突審查與長跑測試，封存 M8 `DONE`，建立 Git Tag `v1.0-bombsquad-parity` 交接 PO |
 
 ---
 
@@ -133,4 +144,5 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 | T-902 | 【原創玩法插槽】新增 PO 指定之原創技能、新武器或新道具 | BLOCKED | R3 | T-901 | `scripts/components/`, `scripts/weapons/`, `config/` | 等待 PO 指令 | 透過既有 Resource 與元件插槽實作，不破壞 V1.0 核心且通過 `R3` 壓測與效能／延遲審查 |
 | T-903 | 【原創美術插槽】切換 PO 指定之全新美術畫風與 Blender 資產包 | BLOCKED | R2 | T-901 | `assets/models/`, `assets/materials/`, `config/themes/` | 等待 PO 指令 | 透過 `ThemeConfig` 與 Blender 管線完成風格演化，保持 iPhone XR/XS 平均 50fps 幀率預算 |
 | T-904 | 【原創模式插槽】新增 PO 指定之原創遊戲模式與特殊關卡機關 | BLOCKED | R3 | T-901 | `scripts/modes/`, `scenes/arenas/` | 等待 PO 指令 | 透過 `GameModeRule` 接入主選單與結算系統，通過極端壓測與孤兒節點檢查 |
-| T-999 | **M9 原創版本深度審查**：原創版本全系統回歸壓測與封存 | BLOCKED | M-GATE | T-902, T-903, T-904 | 全專案 + `docs/archive/` | 等待 PO 指令 | 確認原創功能與既有底座完美相容、通過效能/延遲/衝突審查並打上 PO 原創版本 Tag |
+| T-998 | **M9 原版對照回歸**：確認原創內容未意外改變既有手感 | BLOCKED | R2 | T-902, T-903, T-904 | `tools/parity/`, `tests/parity/`, `config/` | 等待 PO 指令 | 依 `docs/parity/PLAN.md` §11，未刻意改動的項目仍符合原版或 PO 指定值，刻意改動的項目列為 D 類並記錄原因 |
+| T-999 | **M9 原創版本深度審查**：原創版本全系統回歸壓測與封存 | BLOCKED | M-GATE | T-998 | 全專案 + `docs/archive/` | 等待 PO 指令 | 確認原創功能與既有底座完美相容、通過效能/延遲/衝突審查並打上 PO 原創版本 Tag |
