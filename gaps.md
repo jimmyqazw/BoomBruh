@@ -28,7 +28,7 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 
 | ID | 任務名稱 | 狀態 | 審查 | Depends On | Lock Scope | 認領者 / 時間 | 驗收條件（DoD） |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| T-200 | 建立原版對照工具並量測 M1 基準值 | TODO | R2 | T-199 | `tools/parity/`, `tests/parity/`, `docs/parity/` | - | 核對原版站立高度，`docs/parity/PLAN.md` §5 全部項目有原版實測值與專案現值，`compare.py` 能列出差距 |
+| T-200 | 建立原版對照工具並量測 M1 基準值 | DONE | R2 | T-199 | `tools/parity/`, `tests/parity/`, `docs/parity/` | dada/Claude / 2026-12-16 03:01:21+08:00 | 核對原版站立高度，`docs/parity/PLAN.md` §5 全部項目有原版實測值與專案現值，`compare.py` 能列出差距 |
 | T-200a | 整理手感參數並建立 PO 手感調整室 | TODO | R2 | T-200 | `tests/parity/`, `config/`, `scripts/resources/`, `scripts/components/`, `scripts/weapons/bomb_base.gd`, `tests/` | - | `docs/parity/PLAN.md` §12.2 的測試站、三組切換、滑桿、還原、候選與盲測可用，每個滑桿都真的影響遊戲，整理前後對照結果不變 |
 | T-200b | 依對照結果修正 M1 大小、重力、爆炸、出拳與投擲 | TODO | R3 | T-200a | `project.godot`, `config/`, `scripts/resources/`, `scripts/components/`, `scripts/weapons/bomb_base.gd`, `scenes/`, `tests/`, `docs/` | - | `docs/parity/PLAN.md` §5 的 0–15 通過或列為 D 類，PO 完成一次手感微調，極端壓測與效能、延遲審查仍通過 |
 | T-201 | 建立擴充式狀態效果與增益元件（Status & Buff Manager） | TODO | R3 | T-200b | `scripts/components/status_comp.gd`, `scripts/resources/powerup_resource.gd` | - | 支援冰凍、護盾吸收、拳套強化、三連彈上限、詛咒倒數與醫療解除 |

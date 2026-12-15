@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Parity comparison (T-200): original BombSquad vs this project.
+
+Build or refresh the baseline from probe traces (keeps po_target / waived)::
+
+    python3 tools/parity/compare.py --build-baseline bs_0.json bs_1.json ...
+
+Compare a project audit run with the baseline (exit 1 on any FAIL)::
+
+    python3 tools/parity/compare.py --project project.json [--markdown]
+
+Judging (docs/parity/PLAN.md §1): A = rule value, B = result within the
+tolerance, C = feel (PO), M = measure-only item from §5, info = context only.
+The target is ``po_target`` when the PO set one, otherwise the original value.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import sys
+from typing import Any, Optional
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import metrics  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASELINE = os.path.join(ROOT, 'tests', 'parity', 'baseline.json')
+STEP = 1.0 / 60.0
+PCT = 'pp'  # percentage points of max health
+
+# id -> (plan item, label, unit, class, tol_pct, tol_abs, source reference)
+Catalog = "dict[str, tuple[str, str, str, str, float, float, str]]"
+CATALOG: Catalog = {
+    'stand_height': ('0', '站立身高（腳底到頭頂）', 'm', 'B', 0.05, 0.0,
+                     'tools/bacommon/characterrig.py:37-84'),
+    'bomb_diameter': ('0', '標準炸彈直徑', 'm', 'B', 0.05, 0.0, 'PY/actor/bomb.py'),
+    'gravity': ('1', '重力', 'm/s²', 'B', 0.05, 0.0, 'CC/dynamics/dynamics.cc'),
+}
+for _f in metrics.BLAST_FRACTIONS:
+    _b = f'blast_{_f:02d}'
+    _r = 'CC/dynamics/rigid_body.cc, PY/actor/bomb.py'
+    CATALOG.update({
+        f'{_b}_distance': ('2', f'炸彈 {_f}% 半徑：實際距離', 'm', 'info', 0.0, 0.0, _r),
+        f'{_b}_launch_h': ('2', f'炸彈 {_f}% 半徑：水平擊飛速度', 'm/s', 'B', 0.15, 0.3, _r),
+        f'{_b}_launch_v': ('2', f'炸彈 {_f}% 半徑：向上擊飛速度', 'm/s', 'B', 0.15, 0.3, _r),
+        f'{_b}_flight_h': ('3', f'炸彈 {_f}% 半徑：飛行水平距離', 'm', 'B', 0.15, 0.1, _r),
+        f'{_b}_flight_v': ('3', f'炸彈 {_f}% 半徑：飛行最高點', 'm', 'B', 0.15, 0.1, _r),
+        f'{_b}_damage': ('4', f'炸彈 {_f}% 半徑：傷害', PCT, 'B', 0.15, 2.0, _r),
+        f'{_b}_total_damage': ('4', f'炸彈 {_f}% 半徑：含落地總傷害', PCT, 'info', 0.0, 0.0, _r),
+        f'{_b}_ko': ('5', f'炸彈 {_f}% 半徑：是否倒地', '0/1', 'A', 0.0, 0.5, _r),
+        f'{_b}_ko_time': ('8', f'炸彈 {_f}% 半徑：倒地時間', 's', 'B', 0.15, STEP, _r),
+    })
+for _p, _zh in (('stand', '原地'), ('walk', '走路'), ('run', '全速')):
+    _b = f'punch_{_p}'
+    _r = 'PY/actor/spaz.py'
+    CATALOG.update({
+        f'{_b}_speed': ('6', f'{_zh}拳：出拳時速度', 'm/s', 'info', 0.0, 0.0, _r),
+        f'{_b}_damage': ('6', f'{_zh}拳：傷害', PCT, 'B', 0.15, 2.0, _r),
+        f'{_b}_launch_h': ('6', f'{_zh}拳：對手水平擊退速度', 'm/s', 'B', 0.15, 0.3, _r),
+        f'{_b}_ko': ('7', f'{_zh}拳：是否倒地', '0/1', 'A', 0.0, 0.5, _r),
+        f'{_b}_ko_time': ('8', f'{_zh}拳：倒地時間', 's', 'B', 0.15, STEP, _r),
+    })
+for _t, _zh, _item in (('stand', '站立不推方向', '9'), ('aim', '站立推方向', '9'),
+                       ('run', '跑步中', '9'), ('quick', '拿起 0.1 秒就丟', '10'),
+                       ('back', '按住炸彈鍵改用抓鍵丟', '11')):
+    _b = f'throw_{_t}'
+    _r = 'CC/node/spaz_node.cc:1610-1660,3425-3510'
+    CATALOG.update({
+        f'{_b}_vh': (_item, f'{_zh}投擲：水平初速', 'm/s', 'B', 0.15, 0.3, _r),
+        f'{_b}_vv': (_item, f'{_zh}投擲：向上初速', 'm/s', 'B', 0.15, 0.3, _r),
+        f'{_b}_angle': (_item, f'{_zh}投擲：仰角', '°', 'B', 0.15, 3.0, _r),
+        f'{_b}_landing': (_item, f'{_zh}投擲：第一次落地距離'
+                          + ('（負值＝往後）' if _t == 'back' else ''), 'm', 'B', 0.15, 0.2, _r),
+    })
+CATALOG.update({
+    'throw_run_speed': ('12', '跑步投擲時角色速度', 'm/s', 'info', 0.0, 0.0,
+                        'CC/node/spaz_node.cc:2093-2111'),
+    'carry_run_speed': ('12', '持物時按跑的最高速度', 'm/s', 'B', 0.15, 0.1,
+                        'CC/node/spaz_node.cc:2093-2111'),
+    'spawn_protect_damage': ('13', '出生 0.3 秒時被炸的傷害', PCT, 'A', 0.0, 1.0,
+                             'PY/actor/spaz.py:167-180'),
+    'grab_awake': ('14', '能否抓起清醒的人', '0/1', 'A', 0.0, 0.5, 'PY/actor/spaz.py:1291'),
+    'impact_8_damage': ('15', '8 m/s 炸彈砸頭：傷害', PCT, 'B', 0.15, 2.0, 'PY/actor/spaz.py _hit_self'),
+    'impact_8_ko': ('15', '8 m/s 炸彈砸頭：是否倒地', '0/1', 'A', 0.0, 0.5, 'PY/actor/spaz.py _hit_self'),
+    'impact_14_damage': ('15', '14 m/s 炸彈砸頭：傷害', PCT, 'B', 0.15, 2.0, 'PY/actor/spaz.py _hit_self'),
+    'impact_14_ko': ('15', '14 m/s 炸彈砸頭：是否倒地', '0/1', 'A', 0.0, 0.5, 'PY/actor/spaz.py _hit_self'),
+    'fall_damage': ('15', '倒地從 6 m 摔落的傷害', PCT, 'A', 0.0, 1.0, 'CC/node/spaz_node.cc:2440-2462'),
+    'walk_speed': ('M', '步行極速', 'm/s', 'B', 0.15, 0.1, 'measured'),
+    'walk_t90': ('M', '步行 0→90% 極速時間', 's', 'B', 0.15, STEP, 'measured'),
+    'walk_slide': ('M', '步行放手滑行距離', 'm', 'B', 0.15, 0.05, 'measured'),
+    'run_speed': ('M', '奔跑 4 秒內最高速度', 'm/s', 'B', 0.15, 0.1, 'measured'),
+    'run_t90': ('M', '奔跑 0→90% 最高速度時間', 's', 'B', 0.15, STEP, 'measured'),
+    'run_slide': ('M', '奔跑放手滑行距離', 'm', 'B', 0.15, 0.05, 'measured'),
+    'reverse_overshoot': ('M', '全速 180° 反向多衝的距離', 'm', 'B', 0.15, 0.05, 'measured'),
+    'reverse_t90': ('M', '180° 反向回到 90% 速度的時間', 's', 'B', 0.15, STEP, 'measured'),
+    'turn90_overshoot': ('M', '全速 90° 轉向多衝的距離', 'm', 'B', 0.15, 0.05, 'measured'),
+    'turn90_t90': ('M', '90° 轉向達到 90% 速度的時間', 's', 'B', 0.15, STEP, 'measured'),
+    'jump_height': ('M', '原地跳最高點', 'm', 'B', 0.15, 0.02, 'measured'),
+    'jump_airtime': ('M', '原地跳滯空', 's', 'B', 0.15, STEP, 'measured'),
+    'run_jump_height': ('M', '跑跳最高點', 'm', 'B', 0.15, 0.02, 'measured'),
+    'run_jump_airtime': ('M', '跑跳滯空', 's', 'B', 0.15, STEP, 'measured'),
+    'run_jump_distance': ('M', '跑跳水平距離', 'm', 'B', 0.15, 0.05, 'measured'),
+    'air_control_distance': ('M', '起跳後才推方向的空中位移', 'm', 'B', 0.15, 0.05, 'measured'),
+    'grab_reach': ('M', '抓倒地者的最遠距離（中心距）', 'm', 'B', 0.15, 0.1, 'measured'),
+    'drop_recover': ('M', '跑著從 2 m 落地到恢復 2 m/s 的時間', 's', 'B', 0.15, STEP, 'measured'),
+})
+CLASS_ORDER = {'A': 0, 'B': 1, 'C': 2, 'M': 3, 'info': 4}
+
+
+def _load_json(path: str) -> dict[str, Any]:
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def build_baseline(paths: list[str], out: str) -> dict[str, Any]:
+    data = metrics.load(paths)
+    results = metrics.evaluate(data['runs'])
+    old: dict[str, Any] = {}
+    if os.path.exists(out):
+        old = {i['id']: i for i in _load_json(out).get('items', [])}
+    version = f"BombSquad {data.get('version')} build {data.get('build')}"
+    items = []
+    for mid, (plan, label, unit, cls, tol_pct, tol_abs, ref) in CATALOG.items():
+        r = results.get(mid, {})
+        prev = old.get(mid, {})
+        items.append({
+            'id': mid, 'milestone': 'M1', 'plan_item': plan, 'label': label,
+            'original': r.get('median'), 'unit': unit, 'class': cls,
+            'tolerance_pct': tol_pct, 'tolerance_abs': round(tol_abs, 4),
+            'source': f'bs_probe {version} headless, median of {r.get("n", 0)}',
+            'source_ref': ref, 'spread': [r.get('min'), r.get('max')], 'n': r.get('n', 0),
+            'po_target': prev.get('po_target'), 'po_confirmed': prev.get('po_confirmed'),
+            'waived': prev.get('waived'),
+        })
+    baseline = {
+        'format': 1, 'plan': 'docs/parity/PLAN.md',
+        'measured_on': datetime.date.today().isoformat(),
+        'original_version': version, 'items': items,
+    }
+    with open(out, 'w', encoding='utf-8') as f:
+        json.dump(baseline, f, ensure_ascii=False, indent=1)
+        f.write('\n')
+    return baseline
+
+
+def _target(item: dict[str, Any]) -> Optional[float]:
+    po = item.get('po_target')
+    if isinstance(po, dict) and po.get('value') is not None:
+        return float(po['value'])
+    return item.get('original')
+
+
+def judge(item: dict[str, Any], project: Optional[float]) -> str:
+    if item.get('waived'):
+        return 'WAIVED'
+    target = _target(item)
+    if item['class'] == 'info':
+        return 'INFO'
+    if target is None or project is None:
+        return 'NO_DATA'
+    if item['class'] == 'C':
+        return 'PO'
+    limit = max(item['tolerance_pct'] * abs(target), item['tolerance_abs'])
+    return 'PASS' if abs(project - target) <= limit + 1e-9 else 'FAIL'
+
+
+def compare(baseline: dict[str, Any], project_paths: list[str]) -> list[dict[str, Any]]:
+    results = metrics.evaluate(metrics.load(project_paths)['runs'])
+    rows = []
+    for item in baseline['items']:
+        p = results.get(item['id'], {}).get('median')
+        target = _target(item)
+        err = None
+        if p is not None and target not in (None, 0):
+            err = (p - target) / abs(target) * 100.0
+        po = item.get('po_confirmed')
+        rows.append({
+            'id': item['id'], 'plan': item['plan_item'], 'label': item['label'],
+            'unit': item['unit'], 'class': item['class'], 'original': item.get('original'),
+            'target': target, 'project': p, 'error_pct': err,
+            'verdict': judge(item, p),
+            'po': po if po else ('未確認' if item['class'] in ('B', 'C', 'M') else '-'),
+        })
+    return rows
+
+
+def _fmt(v: Optional[float]) -> str:
+    if v is None:
+        return '—'
+    return f'{v:.3g}' if abs(v) < 100 else f'{v:.0f}'
+
+
+def render(rows: list[dict[str, Any]], markdown: bool) -> str:
+    head = ['#', '項目', '原版', '目標', '專案', '誤差', '判定', 'PO']
+    lines = []
+    if markdown:
+        lines.append('| ' + ' | '.join(head) + ' |')
+        lines.append('| ' + ' | '.join([':---'] * len(head)) + ' |')
+    else:
+        lines.append(f"{'#':>3} {'項目':<30} {'原版':>8} {'目標':>8} {'專案':>8} {'誤差':>8} {'判定':<7} PO")
+    for r in rows:
+        err = '—' if r['error_pct'] is None else f"{r['error_pct']:+.0f}%"
+        label = f"{r['label']}（{r['unit']}）"
+        cells = [r['plan'], label, _fmt(r['original']), _fmt(r['target']),
+                 _fmt(r['project']), err, r['verdict'], r['po']]
+        if markdown:
+            lines.append('| ' + ' | '.join(cells) + ' |')
+        else:
+            lines.append(f"{cells[0]:>3} {cells[1]:<30} {cells[2]:>8} {cells[3]:>8} "
+                         f"{cells[4]:>8} {cells[5]:>8} {cells[6]:<7} {cells[7]}")
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r['verdict']] = counts.get(r['verdict'], 0) + 1
+    lines.append('')
+    lines.append('合計：' + '、'.join(f'{k} {v}' for k, v in sorted(counts.items())))
+    return '\n'.join(lines)
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--baseline', default=BASELINE)
+    ap.add_argument('--build-baseline', nargs='+', metavar='BS_TRACE')
+    ap.add_argument('--project', nargs='+', metavar='PROJECT_TRACE')
+    ap.add_argument('--markdown', action='store_true')
+    ap.add_argument('--milestone', default=None, help='only items of this milestone')
+    args = ap.parse_args(argv)
+    if args.build_baseline:
+        b = build_baseline(args.build_baseline, args.baseline)
+        missing = [i['id'] for i in b['items'] if i['original'] is None]
+        print(f"baseline: {len(b['items'])} items -> {args.baseline}")
+        if missing:
+            print('no original data: ' + ', '.join(missing))
+            return 1
+        if not args.project:
+            return 0
+    if not args.project:
+        ap.error('--project or --build-baseline is required')
+    baseline = _load_json(args.baseline)
+    if args.milestone:
+        baseline['items'] = [i for i in baseline['items'] if i['milestone'] == args.milestone]
+    rows = compare(baseline, args.project)
+    rows.sort(key=lambda r: (int(r['plan']) if r['plan'].isdigit() else 99,
+                             CLASS_ORDER.get(r['class'], 9)))
+    print(render(rows, args.markdown))
+    return 1 if any(r['verdict'] in ('FAIL', 'NO_DATA') for r in rows) else 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, ValueError, KeyError) as exc:
+        print(f'compare.py: {exc}', file=sys.stderr)
+        sys.exit(2)
