@@ -61,6 +61,8 @@ func apply_hit(damage: float, stun_amount: float) -> bool:
 		if shattering and damage > 0.0:
 			_status.notify_shattered()
 			_die()
+			if _has_ragdoll():
+				_ragdoll.shatter()
 			return true
 	var damage_percent: float = damage / _config.max_health * 100.0 if _config.max_health > 0.0 else 0.0
 	current_health -= minf(current_health, damage)

@@ -110,6 +110,26 @@ func activate_now() -> bool:
 	return _active
 
 
+## Frozen characters break apart: joints release and the parts scatter (ice shatter).
+func shatter(speed: float = 6.0) -> void:
+	prevent_recovery()
+	if not activate_now():
+		return
+	for joint: PinJoint3D in _joints:
+		if _usable(joint):
+			joint.node_a = NodePath()
+			joint.node_b = NodePath()
+	var center: Vector3 = _pelvis.global_position
+	var strength: float = clampf(speed, 0.0, MAX_SPEED) if is_finite(speed) else 0.0
+	for part: RigidBody3D in _parts:
+		if not _usable(part):
+			continue
+		var outward: Vector3 = part.global_position - center
+		outward.y = maxf(outward.y, 0.0) + 0.6
+		part.sleeping = false
+		part.linear_velocity = _bound(part.linear_velocity + outward.normalized() * strength, MAX_SPEED)
+
+
 ## Gives the whole rig one velocity, e.g. when a carried character is thrown.
 func set_rig_velocity(velocity: Vector3) -> void:
 	var bounded: Vector3 = _bound(velocity, MAX_SPEED)
