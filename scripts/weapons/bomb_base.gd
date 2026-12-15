@@ -29,7 +29,9 @@ func get_fuse_time_left() -> float:
 
 
 ## Launch from the current position and add any inherited velocity supplied by the caller.
-func launch(aim: Vector3, speed: float = 10.0, inherited_velocity: Vector3 = Vector3.ZERO) -> bool:
+## A negative elevation uses this bomb's launch_elevation_degrees.
+func launch(aim: Vector3, speed: float = 10.0, inherited_velocity: Vector3 = Vector3.ZERO,
+		elevation_degrees: float = -1.0) -> bool:
 	if not _can_explode() or not aim.is_finite() or not inherited_velocity.is_finite():
 		return false
 	if not is_finite(speed) or speed <= 0.0:
@@ -40,7 +42,9 @@ func launch(aim: Vector3, speed: float = 10.0, inherited_velocity: Vector3 = Vec
 		heading = _bounded_velocity(Vector3(forward.x, 0.0, forward.z))
 		if heading.length_squared() < WeaponResource.MIN_DIRECTION_DISTANCE_SQUARED:
 			heading = Vector3.FORWARD
-	var degrees: float = launch_elevation_degrees if is_finite(launch_elevation_degrees) else 45.0
+	var degrees: float = elevation_degrees if is_finite(elevation_degrees) and elevation_degrees >= 0.0 \
+		else launch_elevation_degrees
+	degrees = degrees if is_finite(degrees) else 45.0
 	var elevation: float = deg_to_rad(clampf(degrees, 0.0, 89.0))
 	var direction: Vector3 = heading.normalized() * cos(elevation) + Vector3.UP * sin(elevation)
 	freeze = false

@@ -126,6 +126,9 @@ func _planar_velocity() -> Vector2:
 func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -> Vector2:
 	if not on_ground and direction == Vector2.ZERO:
 		return planar
+	if direction == Vector2.ZERO:
+		var brake: float = _positive_limit(feel_config.brake_acceleration, MAX_ACCELERATION)
+		return planar.move_toward(Vector2.ZERO, brake * step)
 	var run_strength: float = _positive_limit(Input.get_action_strength(_run), 1.0)
 	var speed: float = lerpf(feel_config.walk_speed, feel_config.run_speed, run_strength)
 	var acceleration: float = lerpf(feel_config.walk_acceleration, feel_config.run_acceleration, run_strength)

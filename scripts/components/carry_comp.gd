@@ -8,15 +8,12 @@ enum Action { GRAB, BOMB, THROW }
 
 const DEFAULT_BOMB: PackedScene = preload("res://scenes/weapons/bomb_basic.tscn")
 const GRAB_MASK: int = (1 << 3) | (1 << 4)
-const GRAB_RADIUS: float = 0.70
 const MAX_SPEED: float = WeaponResource.MAX_IMPULSE
 const MAX_YAW_SPEED: float = 24.0
 const MAX_INHERIT_RATIO: float = 4.0
 const HOLDER_META: StringName = &"bombgame_carry_owner"
 
 @export var bomb_scene: PackedScene = DEFAULT_BOMB
-@export var throw_speed: float = 10.0
-@export_range(0.0, 89.0) var character_throw_elevation: float = 45.0
 @export var spin_inherit_ratio: float = 1.0
 
 @onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
@@ -45,7 +42,7 @@ func _ready() -> void:
 		return
 	_last_yaw = _actor.global_rotation.y
 	var sphere: SphereShape3D = SphereShape3D.new()
-	sphere.radius = GRAB_RADIUS
+	sphere.radius = _grab_radius()
 	_query.shape = sphere
 	_query.collision_mask = GRAB_MASK
 	_query.exclude = [_actor.get_rid()]
@@ -122,6 +119,7 @@ func _commit(action: Action) -> void:
 
 
 func _grab_nearest() -> void:
+	(_query.shape as SphereShape3D).radius = _grab_radius()
 	var forward: Vector3 = _forward()
 	var center: Vector3 = _actor.global_position + forward * 0.30 + Vector3.UP * 0.05
 	_query.transform = Transform3D(Basis.IDENTITY, center)
@@ -232,6 +230,7 @@ func _release(thrown: bool) -> void:
 	var body: RigidBody3D = _detach()
 	if _usable(body):
 		var velocity: Vector3 = _bound(_actor.velocity) if _usable(_actor) else Vector3.ZERO
+		var throw_speed: float = _feel().throw_speed
 		if thrown and is_finite(throw_speed) and throw_speed > 0.0:
 			_throw(body, velocity)
 		elif not body.freeze:
@@ -241,8 +240,8 @@ func _release(thrown: bool) -> void:
 
 
 func _throw(body: RigidBody3D, velocity: Vector3) -> void:
-	var feel: FeelConfig = _movement.feel_config if _usable(_movement) else MovementComponent.DEFAULT_FEEL
-	var move_ratio: float = _ratio(feel.throw_velocity_inherit_ratio) if is_instance_valid(feel) else 0.0
+	var feel: FeelConfig = _feel()
+	var move_ratio: float = _ratio(feel.throw_velocity_inherit_ratio)
 	var arm: Vector3 = _bound(global_position - _actor.global_position)
 	var yaw: float = _actor.global_rotation.y
 	var spin: float = _yaw_speed
@@ -253,13 +252,13 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 	var tangent: Vector3 = _bound((Vector3.UP * spin).cross(arm))
 	var inherited: Vector3 = _bound(velocity * move_ratio + tangent * _ratio(spin_inherit_ratio))
 	var aim: Vector3 = _aim()
-	var speed: float = minf(throw_speed, MAX_SPEED)
+	var speed: float = minf(feel.throw_speed, MAX_SPEED)
 	var bomb: BombBase = body as BombBase
 	if _usable(bomb):
-		if not bomb.launch(aim, speed, inherited) and not bomb.freeze:
+		if not bomb.launch(aim, speed, inherited, feel.bomb_throw_elevation) and not bomb.freeze:
 			bomb.linear_velocity = velocity
 		return
-	var degrees: float = character_throw_elevation if is_finite(character_throw_elevation) else 45.0
+	var degrees: float = feel.character_throw_elevation if is_finite(feel.character_throw_elevation) else 45.0
 	var pitch: float = deg_to_rad(clampf(degrees, 0.0, 89.0))
 	body.freeze = false
 	body.sleeping = false
@@ -323,6 +322,16 @@ func _forward() -> Vector3:
 	var facing: Vector3 = -_actor.global_basis.z
 	facing.y = 0.0
 	return facing.normalized() if facing.is_finite() and facing.length_squared() > 0.0001 else Vector3.FORWARD
+
+
+func _feel() -> FeelConfig:
+	var feel: FeelConfig = _movement.feel_config if _usable(_movement) else null
+	return feel if is_instance_valid(feel) else MovementComponent.DEFAULT_FEEL
+
+
+func _grab_radius() -> float:
+	var radius: float = _feel().grab_radius
+	return clampf(radius, 0.05, 3.0) if is_finite(radius) else MovementComponent.DEFAULT_FEEL.grab_radius
 
 
 func _input_prefix() -> String:

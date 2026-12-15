@@ -126,7 +126,11 @@ func _sample_throw(velocity: Vector3, yaw: float, speed: float, record_landing: 
 			if _live(bomb) and body is StaticBody3D and contacts.is_empty():
 				contacts.append(bomb.global_position)
 		)
-	carry.throw_speed = speed
+	var mover: MovementComponent = actor.get_node("Movement") as MovementComponent
+	var tuned: FeelConfig = mover.feel_config.duplicate() as FeelConfig
+	mover.feel_config = tuned
+	# Mutate after assignment so the carry guards, not the config validator, see the extreme value.
+	tuned.throw_speed = speed
 	actor.velocity = velocity
 	actor.rotation.y = yaw
 	_tap(&"p1_grab")

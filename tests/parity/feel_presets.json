@@ -1,0 +1,13 @@
+{
+ "_note": "F1「最接近原版」的參數。T-200a 先填 docs/parity/PLAN.md §5 的建議值，T-200b 校準後改為實測最接近的值。",
+ "original": {
+  "gravity": 20.0,
+  "throw_speed": 7.5,
+  "bomb_throw_elevation": 58.0,
+  "explosion_impulse": 16.0,
+  "damage": 143.0,
+  "stun_amount": 500.0,
+  "punch_run_stun": 165.0,
+  "punch_damage": 10.0
+ }
+}
