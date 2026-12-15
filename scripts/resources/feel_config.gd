@@ -12,6 +12,19 @@ extends Resource
 @export var jump_cooldown: float = 0.25
 @export_range(0.0, 1.0) var air_control_ratio: float = 0.2
 
+@export_group("Punch")
+@export var punch_reach: float = 0.63
+@export var punch_radius: float = 0.25
+@export var punch_windup_seconds: float = 0.08
+@export var punch_hit_seconds: float = 0.05
+@export var punch_duration_seconds: float = 0.28
+@export var punch_cooldown_seconds: float = 0.4
+@export var punch_damage: float = 10.0
+@export var punch_base_impulse: float = 4.0
+@export var punch_run_impulse: float = 12.0
+@export var punch_base_stun: float = 25.0
+@export var punch_run_stun: float = 55.0
+
 @export_group("Impacts")
 @export var throw_velocity_inherit_ratio: float = 1.0
 @export var explosion_impulse: float = 40.0
@@ -26,7 +39,10 @@ extends Resource
 func is_valid() -> bool:
 	for value: float in [
 		walk_speed, run_speed, walk_acceleration, run_acceleration, turn_damping,
-		jump_height, jump_cooldown, air_control_ratio, throw_velocity_inherit_ratio,
+		jump_height, jump_cooldown, air_control_ratio, punch_reach, punch_radius,
+		punch_windup_seconds, punch_hit_seconds, punch_duration_seconds, punch_cooldown_seconds,
+		punch_damage, punch_base_impulse, punch_run_impulse, punch_base_stun, punch_run_stun,
+		throw_velocity_inherit_ratio,
 		explosion_impulse, upward_lift, hitstop_duration, camera_shake_max, padding_margin,
 	]:
 		if not is_finite(value) or value < 0.0:

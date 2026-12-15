@@ -1,0 +1,214 @@
+class_name PunchComponent
+extends Node
+## One swing per press. The hit window queries Jolt only during the active frames.
+
+const DEFAULT_FEEL: FeelConfig = preload("res://config/feel_config.tres")
+const WORLD_LAYER: int = 1
+const BOMB_LAYER: int = 1 << 4
+const TARGET_MASK: int = (1 << 2) | (1 << 3) | BOMB_LAYER
+const MAX_CONTACTS: int = 128
+const MAX_SPEED: float = WeaponResource.MAX_IMPULSE
+const MAX_DAMAGE_OR_STUN: float = 1000.0
+const MAX_STEP_SECONDS: float = 0.05
+const CHEST_OFFSET: Vector3 = Vector3(0.0, 0.12, 0.0)
+
+@export var feel_config: FeelConfig
+
+@onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
+@onready var _movement: MovementComponent = get_node_or_null("../Movement") as MovementComponent
+@onready var _health: HealthComponent = get_node_or_null("../Health") as HealthComponent
+@onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
+@onready var _fist: MeshInstance3D = get_node_or_null("../Visuals/PunchFist") as MeshInstance3D
+
+var _shape: SphereShape3D = SphereShape3D.new()
+var _query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+var _wall_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _hit_entities: Dictionary[int, bool] = {}
+var _swinging: bool = false
+var _elapsed: float = 0.0
+var _cooldown: float = 0.0
+var _forward: Vector3
+var _reach: float
+var _windup: float
+var _hit_end: float
+var _duration: float
+var _damage: float
+var _stun: float
+var _impulse: float
+
+
+func _ready() -> void:
+	_query.shape = _shape
+	_query.collision_mask = TARGET_MASK
+	_wall_ray.collision_mask = WORLD_LAYER
+	_wall_ray.hit_from_inside = true
+	set_physics_process(false)
+	if _usable(_actor):
+		_query.exclude = [_actor.get_rid()]
+	else:
+		set_process_unhandled_input(false)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var slot: int = _movement.player_slot if _usable(_movement) else 1
+	if event.is_action_pressed(StringName("p%d_punch" % slot)) and try_punch():
+		get_viewport().set_input_as_handled()
+
+
+func is_punching() -> bool:
+	return _swinging and _can_punch()
+
+
+func try_punch() -> bool:
+	if _swinging or _cooldown > 0.00001 or not _can_punch():
+		return false
+	var feel: FeelConfig = _tuning()
+	var heading: Vector3 = -_actor.global_basis.z
+	heading.y = 0.0
+	if not heading.is_finite() or heading.length_squared() < WeaponResource.MIN_DIRECTION_DISTANCE_SQUARED:
+		return false
+	_forward = heading.normalized()
+	var planar: Vector3 = _actor.velocity
+	planar.y = 0.0
+	var run_speed: float = _limit(feel.run_speed, MAX_SPEED)
+	var ratio: float = minf(_bounded_velocity(planar).length() / run_speed, 1.0) if run_speed > 0.0 else 0.0
+	var base_impulse: float = _limit(feel.punch_base_impulse, MAX_SPEED)
+	var base_stun: float = _limit(feel.punch_base_stun, MAX_DAMAGE_OR_STUN)
+	_impulse = lerpf(base_impulse, maxf(base_impulse, _limit(feel.punch_run_impulse, MAX_SPEED)), ratio)
+	_stun = lerpf(base_stun, maxf(base_stun, _limit(feel.punch_run_stun, MAX_DAMAGE_OR_STUN)), ratio)
+	_damage = _limit(feel.punch_damage, MAX_DAMAGE_OR_STUN)
+	_reach = _limit(feel.punch_reach, 2.0)
+	_shape.radius = maxf(0.01, _limit(feel.punch_radius, 1.0))
+	_windup = _limit(feel.punch_windup_seconds, 1.0)
+	_hit_end = _windup + _limit(feel.punch_hit_seconds, 1.0)
+	_duration = maxf(_hit_end, _limit(feel.punch_duration_seconds, 2.0))
+	_cooldown = _limit(feel.punch_cooldown_seconds, 5.0)
+	_elapsed = 0.0
+	_swinging = true
+	_hit_entities.clear()
+	set_physics_process(true)
+	_update_fist()
+	return true
+
+
+func _physics_process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
+	var step: float = minf(delta, MAX_STEP_SECONDS)
+	_cooldown = maxf(0.0, _cooldown - step)
+	if _swinging:
+		if _can_punch():
+			var previous: float = _elapsed
+			_elapsed += step
+			if _elapsed >= _windup and previous <= _hit_end:
+				_hit_window()
+			if _can_punch() and _elapsed < _duration:
+				_update_fist()
+			else:
+				_end_swing()
+		else:
+			_end_swing()
+	if not _swinging and _cooldown <= 0.00001:
+		set_physics_process(false)
+
+
+func _hit_window() -> void:
+	var chest: Vector3 = _actor.global_position + CHEST_OFFSET
+	var space: PhysicsDirectSpaceState3D = _actor.get_world_3d().direct_space_state
+	_query.transform = Transform3D(Basis.IDENTITY, chest + _forward * _reach)
+	var contacts: Array[Dictionary] = space.intersect_shape(_query, MAX_CONTACTS)
+	for contact: Dictionary in contacts:
+		if not _can_punch():
+			break
+		var candidate: Variant = contact.get("collider")
+		if is_instance_valid(candidate) and candidate is CollisionObject3D:
+			_hit_target(candidate, space, chest)
+
+
+func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, chest: Vector3) -> void:
+	if not _usable(collider):
+		return
+	var entity: Node3D = collider
+	var ragdoll: RagdollComponent = collider.get_parent() as RagdollComponent
+	if _usable(ragdoll):
+		entity = ragdoll.get_parent() as CharacterBody3D
+	if not _usable(entity) or entity == _actor:
+		return
+	var entity_id: int = entity.get_instance_id()
+	if _hit_entities.has(entity_id):
+		return
+	var health: HealthComponent = entity.get_node_or_null("Health") as HealthComponent
+	if _usable(health) and health.is_dead:
+		return
+	_wall_ray.from = chest
+	_wall_ray.to = collider.global_position
+	if not _wall_ray.to.is_finite():
+		return
+	if chest.distance_squared_to(_wall_ray.to) >= WeaponResource.MIN_DIRECTION_DISTANCE_SQUARED \
+			and not space.intersect_ray(_wall_ray).is_empty():
+		return
+	_hit_entities[entity_id] = true
+	_apply_push(entity)
+	# Punches bat bombs away. Their fuse continues to own detonation.
+	if (collider.collision_layer & BOMB_LAYER) == 0:
+		EventBus.publish_entity_hit(entity, _damage, _stun)
+
+
+func _apply_push(body: Node3D) -> void:
+	var push: Vector3 = (_forward + Vector3.UP * 0.12).limit_length() * _impulse
+	if body is CharacterBody3D:
+		var character: CharacterBody3D = body
+		character.velocity = _bounded_velocity(_bounded_velocity(character.velocity) + push)
+	elif body is RigidBody3D:
+		var rigid: RigidBody3D = body
+		if not rigid.freeze and is_finite(rigid.mass) and rigid.mass > 0.0 and _impulse > 0.0:
+			rigid.sleeping = false
+			rigid.linear_velocity = _bounded_velocity(_bounded_velocity(rigid.linear_velocity) + push / maxf(rigid.mass, 0.001))
+
+
+func _update_fist() -> void:
+	if not _usable(_fist):
+		return
+	var extension: float = 1.0
+	if _elapsed < _windup and _windup > 0.0:
+		extension = lerpf(0.65, 1.0, _elapsed / _windup)
+	elif _elapsed > _hit_end and _duration > _hit_end:
+		extension = lerpf(1.0, 0.65, (_elapsed - _hit_end) / (_duration - _hit_end))
+	_fist.global_position = _actor.global_position + CHEST_OFFSET + _forward * (_reach * extension)
+	_fist.show()
+
+
+func _end_swing() -> void:
+	_swinging = false
+	_hit_entities.clear()
+	if _usable(_fist):
+		_fist.hide()
+
+
+func _tuning() -> FeelConfig:
+	if is_instance_valid(feel_config):
+		return feel_config
+	if _usable(_movement) and is_instance_valid(_movement.feel_config):
+		return _movement.feel_config
+	return DEFAULT_FEEL
+
+
+func _can_punch() -> bool:
+	return _usable(self) and _usable(_actor) and _actor.global_position.is_finite() \
+		and (not _usable(_health) or not _health.is_dead) \
+		and (not _usable(_ragdoll) or not _ragdoll.is_ragdolled())
+
+
+static func _usable(node: Node) -> bool:
+	return is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion()
+
+
+static func _limit(value: float, maximum: float) -> float:
+	return clampf(value, 0.0, maximum) if is_finite(value) else 0.0
+
+
+static func _bounded_velocity(velocity: Vector3) -> Vector3:
+	if not velocity.is_finite():
+		return Vector3.ZERO
+	var limit: Vector3 = Vector3.ONE * MAX_SPEED
+	return velocity.clamp(-limit, limit).limit_length(MAX_SPEED)

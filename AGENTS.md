@@ -43,7 +43,7 @@
 - **四種狀態**：`TODO`（可領取）｜`IN_PROGRESS`（已鎖定）｜`DONE`（審查通過）｜`BLOCKED`（真正卡關或等待 PO 決定）。等待提交、推送或合併不算卡關，禁止因此標記 `BLOCKED`。
 - **原子任務規模**：邏輯類任務原則上修改少於 4 個檔案；批次資產生成、設定檔初始化、全場景模型替換與 `M-GATE` 不限檔案數，但嚴禁超出 `Lock Scope`。
 1. **里程碑或功能分支**。由人類從最新 `main` 建立分支並推送，以里程碑（如 `M1`）、功能或任務 ID 命名。同一分支可連續完成多個任務，全部完成後在 GitHub 合併回 `main`，下一個分支再從最新 `main` 建立。同一里程碑原則上只開一個分支，兩人共同開發時使用同一分支。
-2. **任務鎖在開發分支**。以該分支遠端版本的 `gaps.md` 為準。認領前確認任務為 `TODO`、`Depends On` 皆為 `DONE` 或列於 `Archived DONE`，且 `Lock Scope` 與所有 `IN_PROGRESS` 任務無重疊。不同分支並行時，任務與 `Lock Scope` 同樣不得重疊。
+2. **任務鎖在開發分支**。以該分支遠端版本的 `gaps.md` 為準。認領前確認任務為 `TODO`、`Depends On` 皆為 `DONE` 或列於 `Archived DONE`，且 `Lock Scope` 與所有 `IN_PROGRESS` 任務無重疊。**依賴任務已列於 `Archived DONE` 時，一律視為已完成**，禁止為查證依賴而讀取 `docs/archive/`。不同分支並行時，任務與 `Lock Scope` 同樣不得重疊。
 3. **Agent 更新看板**。認領時只改該任務列，狀態改為 `IN_PROGRESS`，並填寫 `人名/AgentID / 時間`，如 `dada/Codex / 2026-12-15 15:00:00+08:00`。審查通過改為 `DONE`，卡關改為 `BLOCKED` 並註記原因。單人開發時，看板異動可與成果一起提交。多人共用分支時，認領須先單獨提交並推送，**遠端接受 push 後才可開工**，若遭拒則同步後重查。禁止強制 push。歷史署名原樣保留。
 4. **共用檔案先鎖後改**。`project.godot`、`scripts/autoload/event_bus.gd`、`scripts/resources/`、`config/`、`AGENTS.md` 及 `docs/` 內的規範檔，預計寫入的檔案或目錄須先列入該任務的 `Lock Scope`。需擴張範圍時，Agent 先檢查互斥，再於開發分支更新該列，並在回報中說明。多人共用分支時，範圍異動須先推送。規範檔仍須 PO 核准才可修改。唯讀引用共用檔案可直接進行。
 5. **MCP 逐台獨佔**。各電腦可使用自己的 `godot-mcp-toolkit`、`blender` 與壓測環境。同一台電腦同一時間只由該台指定的 Agent 操作活體 MCP 與執行壓測。
