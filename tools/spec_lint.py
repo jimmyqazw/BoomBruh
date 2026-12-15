@@ -147,10 +147,9 @@ def parse_board(board, result):
 
     tasks = {}
     for number, cells in table_rows(lines):
-        separator = cells and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
-        compact = [":---"] * len(cells) if separator else cells
-        if raw_lines[number - 1] != "| " + " | ".join(compact) + " |":
-            result.error(f"gaps.md:{number} 表格欄位須使用單一空白，分隔列統一使用 :---")
+        # Editors realign Markdown tables on save, so column padding is ignored.
+        if not raw_lines[number - 1].rstrip().endswith("|"):
+            result.error(f"gaps.md:{number} 表格列須以 | 結尾")
         if not cells or not cells[0].strip("`").startswith("T-"):
             continue
         identifier = cells[0].strip("`")

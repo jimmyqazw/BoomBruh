@@ -4,10 +4,10 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 
 ## 遠端協作與階段封存
 
-- 遠端 `main` 上已推送的 `gaps.md` 是唯一有效的任務鎖。依賴完成、鎖範圍無重疊且符合 `M-GATE` 獨佔條件時，由人類只改認領的那一列、提交並推送。push 成功後才可開工。
-- 任務分支以任務 ID 命名，分支上禁止修改本檔。新認領者填 `人名/AgentID / 時間`，例如 `dada/Codex / 2026-12-15 15:00:00+08:00`。任務合併回 `main` 後，由人類在 `main` 更新 `DONE` 並推送。
-- **四種狀態**為 `TODO`（可領取）、`IN_PROGRESS`（已鎖定）、`DONE`（已過審並合併）及 `BLOCKED`（等待解鎖或卡關）。完整流程見 `AGENTS.md` §4。
-- 完成 `M-GATE` 或 `DONE` 超過 15 筆時，由人類在 `main` 將該階段已完成的列封存至 `docs/archive/gaps_M{n}.md`，同步更新 `Archived DONE` 並推送。
+- 每個里程碑或功能從最新 `main` 開一個分支（如 `M1`），可連續完成多個任務，全部完成後在 GitHub 合併。任務鎖以該分支遠端版本的本檔為準。
+- Agent 直接在開發分支更新本檔。認領者填 `人名/AgentID / 時間`，例如 `dada/Codex / 2026-12-15 15:00:00+08:00`。多人共用分支時，認領須先推送才可開工。
+- **四種狀態**為 `TODO`（可領取）、`IN_PROGRESS`（已鎖定）、`DONE`（審查通過）及 `BLOCKED`（真正卡關或等待 PO 決定）。等待提交或合併不標 `BLOCKED`。完整流程見 `AGENTS.md` §4。
+- 完成 `M-GATE` 或 `DONE` 超過 15 筆時，由 Agent 在開發分支將該階段已完成的列封存至 `docs/archive/gaps_M{n}.md`，並同步更新 `Archived DONE`。
 
 ---
 
