@@ -8,6 +8,15 @@ extends Node3D
 const PLAYER: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
 const BOMB: PackedScene = preload("res://scenes/weapons/bomb_basic.tscn")
 const FORMAT: int = 1
+## M2 (T-298): bomb types, scenes and blast radii, matching tools/parity/bs_probe.py BOMB_TYPES.
+const BOMB_TYPES: Dictionary = {
+	"ice": ["res://scenes/weapons/bomb_ice.tscn", 2.4],
+	"sticky": ["res://scenes/weapons/bomb_sticky.tscn", 2.0],
+	"impact": ["res://scenes/weapons/bomb_impact.tscn", 1.4],
+	"mine": ["res://scenes/weapons/bomb_mine.tscn", 1.4],
+}
+const CHAIN_COUNT: int = 10
+const CHAIN_SPACING: float = 1.5
 const BLAST_RADIUS: float = 2.0
 const BLAST_FRACTIONS: Array[float] = [0.10, 0.25, 0.50, 0.75, 0.95]
 const SCENARIOS: Array[String] = [
@@ -16,6 +25,11 @@ const SCENARIOS: Array[String] = [
 	"throw_stand", "throw_quick", "throw_run", "throw_back", "throw_aim", "carry_run", "grab_awake",
 	"grab_reach", "fall_damage", "impact_8", "impact_14",
 	"blast_10", "blast_25", "blast_50", "blast_75", "blast_95",
+	"bt_ice_10", "bt_ice_25", "bt_ice_50", "bt_ice_75", "bt_ice_95",
+	"bt_sticky_10", "bt_sticky_25", "bt_sticky_50", "bt_sticky_75", "bt_sticky_95",
+	"bt_impact_10", "bt_impact_25", "bt_impact_50", "bt_impact_75", "bt_impact_95",
+	"bt_mine_10", "bt_mine_25", "bt_mine_50", "bt_mine_75", "bt_mine_95",
+	"chain_10",
 ]
 
 var _fixtures: Node3D
@@ -186,8 +200,8 @@ func _spawn(subject: String, x: float, facing_x: float = 1.0, foot_y: float = 0.
 	return actor
 
 
-func _bomb(subject: String, x: float, y: float = -1.0) -> BombBase:
-	var bomb: BombBase = BOMB.instantiate() as BombBase
+func _bomb(subject: String, x: float, y: float = -1.0, scene: PackedScene = BOMB) -> BombBase:
+	var bomb: BombBase = scene.instantiate() as BombBase
 	bomb.position = Vector3(x, _bomb_radius(bomb) if y < 0.0 else y, 0.0)
 	_fixtures.add_child(bomb)
 	_subjects[subject] = bomb
@@ -272,6 +286,16 @@ func _carry(subject: String) -> CarryComponent:
 func _play(scenario: String) -> String:
 	if scenario.begins_with("blast_"):
 		await _sc_blast(float(scenario.substr(6)) / 100.0)
+		return ""
+	if scenario.begins_with("bt_"):
+		var parts: PackedStringArray = scenario.split("_")
+		var kind: Array = BOMB_TYPES.get(parts[1], [])
+		if kind.is_empty():
+			return "unknown bomb type"
+		await _sc_blast(float(parts[2]) / 100.0, load(String(kind[0])) as PackedScene, float(kind[1]))
+		return ""
+	if scenario == "chain_10":
+		await _sc_chain()
 		return ""
 	match scenario:
 		"fall":
@@ -451,10 +475,11 @@ func _sc_punch(run: float, move: float) -> void:
 	await _wait(2.5)
 
 
-func _sc_blast(fraction: float) -> void:
+func _sc_blast(fraction: float, scene: PackedScene = BOMB, radius: float = BLAST_RADIUS) -> void:
 	var b: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, 2)
 	await _wait(1.1)
-	var k: BombBase = _bomb("k", -fraction * BLAST_RADIUS)
+	# Typed bombs use the original's 0.3 m spawn height (the land mine is flat, not a sphere).
+	var k: BombBase = _bomb("k", -fraction * radius, -1.0 if scene == BOMB else 0.3, scene)
 	# The original detonates in the spawn step. Here the blast runs one step later, so the bomb
 	# gets no contacts meanwhile: at 10% of the radius it overlaps the target, which would
 	# otherwise slide out of it first.
@@ -467,6 +492,17 @@ func _sc_blast(fraction: float) -> void:
 	if _live(k):
 		k.request_explosion()
 	await _wait(3.0)
+
+
+func _sc_chain() -> void:
+	var bombs: Array[BombBase] = []
+	for i: int in range(CHAIN_COUNT):
+		bombs.append(_bomb("k%d" % i, -float(i) * CHAIN_SPACING))
+	await _wait(0.3)
+	_mark("blast")
+	if _live(bombs[0]):
+		bombs[0].request_explosion()
+	await _wait(4.0)
 
 
 func _sc_throw(hold_s: float, run: float, move: float, throw_with: String) -> void:

@@ -347,7 +347,38 @@ for _p in ('stand', 'walk', 'run'):
     METRICS[f'{_sc}_ko'] = (_sc, knocked('punch'))
     METRICS[f'{_sc}_ko_time'] = (_sc, knock_time('punch'))
     METRICS[f'{_sc}_launch_h'] = (_sc, launch('punch', 'h'))
+BOMB_TYPES = ('ice', 'sticky', 'impact', 'mine')
+CHAIN_COUNT = 10
+
+
+def chain_total(run: Run) -> float | None:
+    """Seconds from the first blast to the last bomb of the row going off."""
+    t0 = _ev(run, 'blast')
+    ends = [rows[-1][0] for i in range(CHAIN_COUNT) if (rows := _s(run, f'k{i}'))]
+    return round(max(ends) - t0, 4) if t0 is not None and len(ends) == CHAIN_COUNT else None
+
+
+def chain_links(run: Run) -> float | None:
+    """Bombs of the row that went off within 2.5 s (the rest waited for their fuse)."""
+    t0 = _ev(run, 'blast')
+    if t0 is None:
+        return None
+    return float(sum(1 for i in range(CHAIN_COUNT)
+                     if (rows := _s(run, f'k{i}')) and rows[-1][0] - t0 <= 2.5))
+
+
+METRICS['chain_10_total'] = ('chain_10', chain_total)
+METRICS['chain_10_links'] = ('chain_10', chain_links)
 for _f in BLAST_FRACTIONS:
+    for _t in BOMB_TYPES:
+        _sc = f'bt_{_t}_{_f:02d}'
+        METRICS[f'{_sc}_distance'] = (_sc, event_value('blast_distance'))
+        METRICS[f'{_sc}_damage'] = (_sc, damage_after('blast', 0.15))
+        METRICS[f'{_sc}_ko'] = (_sc, knocked('blast'))
+        METRICS[f'{_sc}_launch_h'] = (_sc, launch('blast', 'h'))
+        METRICS[f'{_sc}_launch_v'] = (_sc, launch('blast', 'v'))
+        METRICS[f'{_sc}_flight_h'] = (_sc, flight('blast', 'h'))
+        METRICS[f'{_sc}_flight_v'] = (_sc, flight('blast', 'v'))
     _sc = f'blast_{_f:02d}'
     METRICS[f'{_sc}_distance'] = (_sc, event_value('blast_distance'))
     METRICS[f'{_sc}_damage'] = (_sc, damage_after('blast', 0.15))

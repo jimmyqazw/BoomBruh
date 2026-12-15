@@ -70,8 +70,9 @@ class Probe:
         self.samples[name] = []
         return spaz
 
-    def bomb(self, name: str, x: float, y: float = 0.3) -> Bomb:
-        bomb = Bomb(position=(x, y, LANE_Z)).autoretain()
+    def bomb(self, name: str, x: float, y: float = 0.3,
+             bomb_type: str = 'normal') -> Bomb:
+        bomb = Bomb(position=(x, y, LANE_Z), bomb_type=bomb_type).autoretain()
         self.subjects[name] = bomb
         self.samples[name] = []
         return bomb
@@ -297,10 +298,19 @@ BLAST_RADIUS = 2.0
 BLAST_FRACTIONS = (0.10, 0.25, 0.50, 0.75, 0.95)
 
 
-def _blast_at(p: Probe, fraction: float) -> Script:
+# M2 (T-298): bomb types and their blast radii (PY/actor/bomb.py: ice x1.2, impact and
+# land mine x0.7 of the standard 2.0).
+BOMB_TYPES = {'ice': ('ice', 2.4), 'sticky': ('sticky', 2.0),
+              'impact': ('impact', 1.4), 'mine': ('land_mine', 1.4)}
+CHAIN_COUNT = 10
+CHAIN_SPACING = 1.5
+
+
+def _blast_at(p: Probe, fraction: float, bomb_type: str = 'normal',
+              radius: float = BLAST_RADIUS) -> Script:
     p.spaz('b', 0.0, angle=270.0)
     yield 1.1
-    k = p.bomb('k', -fraction * BLAST_RADIUS)
+    k = p.bomb('k', -fraction * radius, bomb_type=bomb_type)
     # Detonate in the spawn step, before contacts can push the bomb away.
     p.mark('blast')
     p.mark('blast_distance', round(abs(
@@ -309,10 +319,20 @@ def _blast_at(p: Probe, fraction: float) -> Script:
     yield 3.0
 
 
-def _make_blast(frac: float) -> Callable[[Probe], Script]:
+def _make_blast(frac: float, bomb_type: str = 'normal',
+                radius: float = BLAST_RADIUS) -> Callable[[Probe], Script]:
     def _sc(p: Probe) -> Script:
-        yield from _blast_at(p, frac)
+        yield from _blast_at(p, frac, bomb_type, radius)
     return _sc
+
+
+def sc_chain(p: Probe) -> Script:
+    bombs = [p.bomb(f'k{i}', -float(i) * CHAIN_SPACING)
+             for i in range(CHAIN_COUNT)]
+    yield 0.3
+    p.mark('blast')
+    bombs[0].handlemessage(ExplodeMessage())
+    yield 4.0
 
 
 def sc_spawn_protect(p: Probe) -> Script:
@@ -527,6 +547,9 @@ SCENARIOS: dict[str, Callable[[Probe], Script]] = {
 }
 for _f in BLAST_FRACTIONS:
     SCENARIOS[f'blast_{int(_f * 100):02d}'] = _make_blast(_f)
+    for _name, (_type, _radius) in BOMB_TYPES.items():
+        SCENARIOS[f'bt_{_name}_{int(_f * 100):02d}'] = _make_blast(_f, _type, _radius)
+SCENARIOS['chain_10'] = sc_chain
 
 
 # ------------------------------------------------------------------- runner

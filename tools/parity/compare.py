@@ -107,6 +107,25 @@ CATALOG.update({
     'grab_reach': ('M', '抓倒地者的最遠距離（中心距）', 'm', 'B', 0.15, 0.1, 'measured'),
     'drop_recover': ('M', '跑著從 2 m 落地到恢復 2 m/s 的時間', 's', 'B', 0.15, STEP, 'measured'),
 })
+_ZH_TYPES = {'ice': ('冰凍彈', 'T-202'), 'sticky': ('黏性彈', 'T-203'),
+             'impact': ('觸發彈', 'T-204'), 'mine': ('地雷', 'T-204')}
+for _f in metrics.BLAST_FRACTIONS:
+    for _t, (_zh, _task) in _ZH_TYPES.items():
+        _b = f'bt_{_t}_{_f:02d}'
+        _r = 'PY/actor/bomb.py'
+        CATALOG.update({
+            f'{_b}_distance': (_task, f'{_zh} {_f}% 半徑：實際距離', 'm', 'info', 0.0, 0.0, _r),
+            f'{_b}_damage': (_task, f'{_zh} {_f}% 半徑：傷害', PCT, 'B', 0.15, 2.0, _r),
+            f'{_b}_ko': (_task, f'{_zh} {_f}% 半徑：是否倒地', '0/1', 'A', 0.0, 0.5, _r),
+            f'{_b}_launch_h': (_task, f'{_zh} {_f}% 半徑：水平擊飛速度', 'm/s', 'B', 0.15, 0.3, _r),
+            f'{_b}_launch_v': (_task, f'{_zh} {_f}% 半徑：向上擊飛速度', 'm/s', 'B', 0.15, 0.3, _r),
+            f'{_b}_flight_h': (_task, f'{_zh} {_f}% 半徑：飛行水平距離', 'm', 'B', 0.15, 0.1, _r),
+            f'{_b}_flight_v': (_task, f'{_zh} {_f}% 半徑：飛行最高點', 'm', 'B', 0.15, 0.1, _r),
+        })
+CATALOG.update({
+    'chain_10_total': ('T-206', '10 顆間隔 1.5 m 的連鎖總時間', 's', 'B', 0.15, 0.05, 'PY/actor/bomb.py'),
+    'chain_10_links': ('T-206', '2.5 秒內被連鎖引爆的顆數', '顆', 'B', 0.0, 1.0, 'PY/actor/bomb.py'),
+})
 CLASS_ORDER = {'A': 0, 'B': 1, 'C': 2, 'M': 3, 'info': 4}
 
 
@@ -127,7 +146,8 @@ def build_baseline(paths: list[str], out: str) -> dict[str, Any]:
         r = results.get(mid, {})
         prev = old.get(mid, {})
         items.append({
-            'id': mid, 'milestone': 'M1', 'plan_item': plan, 'label': label,
+            'id': mid, 'milestone': 'M2' if plan.startswith('T-2') else 'M1',
+            'plan_item': plan, 'label': label,
             'original': r.get('median'), 'unit': unit, 'class': cls,
             'tolerance_pct': tol_pct, 'tolerance_abs': round(tol_abs, 4),
             'source': f'bs_probe {version} headless, median of {r.get("n", 0)}',
