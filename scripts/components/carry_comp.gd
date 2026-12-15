@@ -23,11 +23,12 @@ const HOLDER_META: StringName = &"bombgame_carry_owner"
 @onready var _movement: MovementComponent = get_node_or_null("../Movement") as MovementComponent
 @onready var _health: HealthComponent = get_node_or_null("../Health") as HealthComponent
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
+@onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
 
 var _drop_pending: bool = false
 var _held: RigidBody3D
 var _held_ragdoll: RagdollComponent
-var _owned_bomb: BombBase
+var _owned_bombs: Array[BombBase] = []
 var _was_frozen: bool
 var _freeze_mode: RigidBody3D.FreezeMode
 var _ignore_actor: bool
@@ -181,9 +182,20 @@ func _grabbable_awake(standing: CharacterBody3D) -> RagdollComponent:
 
 
 func _spawn_bomb() -> void:
-	if _usable(_owned_bomb) or not is_instance_valid(bomb_scene):
+	var live: Array[BombBase] = []
+	for owned: Variant in _owned_bombs:
+		if is_instance_valid(owned) and _usable(owned as Node) and (owned as BombBase)._can_explode():
+			live.append(owned as BombBase)
+	_owned_bombs = live
+	var capacity: int = _status.bomb_capacity() if _usable(_status) else 1
+	if _owned_bombs.size() >= capacity:
 		return
-	var instance: Node = bomb_scene.instantiate()
+	var scene: PackedScene = _status.next_bomb_scene() if _usable(_status) else null
+	if not is_instance_valid(scene):
+		scene = bomb_scene
+	if not is_instance_valid(scene):
+		return
+	var instance: Node = scene.instantiate()
 	var bomb: BombBase = instance as BombBase
 	if not is_instance_valid(bomb):
 		if is_instance_valid(instance):
@@ -208,7 +220,9 @@ func _spawn_bomb() -> void:
 	parent.add_child(bomb)
 	if not _usable(bomb):
 		return
-	_owned_bomb = bomb
+	_owned_bombs.append(bomb)
+	if _usable(_status):
+		_status.consume_bomb(scene)
 	_attach(bomb)
 
 
@@ -438,6 +452,7 @@ func _input_prefix() -> String:
 
 func _can_act() -> bool:
 	return _usable(_actor) and (not _usable(_health) or not _health.is_dead) \
+		and (not _usable(_status) or not _status.is_frozen()) \
 		and (not _usable(_ragdoll) or not _ragdoll.is_ragdolled())
 
 

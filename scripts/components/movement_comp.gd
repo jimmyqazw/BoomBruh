@@ -112,6 +112,8 @@ func _gravity() -> float:
 
 
 func _direction() -> Vector2:
+	if _is_frozen():
+		return Vector2.ZERO
 	var direction: Vector2 = Input.get_vector(_left, _right, _up, _down)
 	return direction if direction.is_finite() else Vector2.ZERO
 
@@ -132,7 +134,7 @@ func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -
 	var run_strength: float = _positive_limit(Input.get_action_strength(_run), 1.0)
 	if _is_carrying():
 		run_strength = minf(run_strength, _positive_limit(feel_config.carry_run_ratio, 1.0))
-	var speed: float = lerpf(feel_config.walk_speed, feel_config.run_speed, run_strength)
+	var speed: float = lerpf(feel_config.walk_speed, feel_config.run_speed, run_strength) * _speed_multiplier()
 	var acceleration: float = lerpf(feel_config.walk_acceleration, feel_config.run_acceleration, run_strength)
 	acceleration = _positive_limit(acceleration, MAX_ACCELERATION)
 	if not on_ground:
@@ -141,6 +143,8 @@ func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -
 
 
 func _try_jump(gravity: float) -> void:
+	if _is_frozen():
+		return
 	if _jump_started or _jump_cooldown_left > 0.0 or not _body.is_on_floor():
 		return
 	var jump_speed: float = clampf(feel_config.jump_speed(gravity), 0.0, MAX_SPEED)
@@ -158,3 +162,18 @@ func _positive_limit(value: float, limit: float) -> float:
 func _is_carrying() -> bool:
 	var carry: CarryComponent = get_node_or_null("../Carry") as CarryComponent
 	return is_instance_valid(carry) and carry.is_inside_tree() and carry.held_body() != null
+
+
+func _status() -> StatusComponent:
+	var status: StatusComponent = get_node_or_null("../Status") as StatusComponent
+	return status if is_instance_valid(status) and status.is_inside_tree() else null
+
+
+func _is_frozen() -> bool:
+	var status: StatusComponent = _status()
+	return status != null and status.is_frozen()
+
+
+func _speed_multiplier() -> float:
+	var status: StatusComponent = _status()
+	return status.speed_multiplier() if status != null else 1.0

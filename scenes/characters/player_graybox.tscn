@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://bx64n5jixnrc5" path="res://scripts/components/health_comp.gd" id="3_rp5of"]
 [ext_resource type="Script" uid="uid://dtow2upcq5clu" path="res://scripts/components/punch_comp.gd" id="4_rp5of"]
 [ext_resource type="Script" uid="uid://dndnaqm07wbyk" path="res://scripts/components/carry_comp.gd" id="5_pfin2"]
+[ext_resource type="Script" path="res://scripts/components/status_comp.gd" id="6_status"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_revgd"]
 radius = 0.3
@@ -72,3 +73,6 @@ script = ExtResource("4_rp5of")
 [node name="Carry" type="Node3D" parent="." unique_id=23814005]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.77, -0.05)
 script = ExtResource("5_pfin2")
+
+[node name="Status" type="Node" parent="." unique_id=1450277311]
+script = ExtResource("6_status")

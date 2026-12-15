@@ -18,6 +18,7 @@ const CHEST_OFFSET: Vector3 = Vector3(0.0, 0.12, 0.0)
 @onready var _movement: MovementComponent = get_node_or_null("../Movement") as MovementComponent
 @onready var _health: HealthComponent = get_node_or_null("../Health") as HealthComponent
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
+@onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
 @onready var _fist: MeshInstance3D = get_node_or_null("../Visuals/PunchFist") as MeshInstance3D
 
 var _shape: SphereShape3D = SphereShape3D.new()
@@ -87,6 +88,11 @@ func try_punch() -> bool:
 	_hit_end = _windup + _limit(feel.punch_hit_seconds, 1.0)
 	_duration = maxf(_hit_end, _limit(feel.punch_duration_seconds, 2.0))
 	_cooldown = _limit(feel.punch_cooldown_seconds, 5.0)
+	if _usable(_status):
+		var boost: float = _status.punch_multiplier()
+		_damage = minf(_damage * boost, MAX_DAMAGE_OR_STUN)
+		_impulse = minf(_impulse * boost, MAX_SPEED)
+		_cooldown = _limit(_status.punch_cooldown(_cooldown), 5.0)
 	_elapsed = 0.0
 	_swinging = true
 	_hit_entities.clear()
@@ -199,6 +205,7 @@ func _tuning() -> FeelConfig:
 
 func _can_punch() -> bool:
 	return _usable(self) and _usable(_actor) and _actor.global_position.is_finite() \
+		and (not _usable(_status) or not _status.is_frozen()) \
 		and (not _usable(_health) or not _health.is_dead) \
 		and (not _usable(_ragdoll) or not _ragdoll.is_ragdolled())
 

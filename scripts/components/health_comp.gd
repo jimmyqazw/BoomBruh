@@ -18,6 +18,7 @@ var _protection_left: float = 0.0
 
 @onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
+@onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
 var _stun_threshold: float
 
 
@@ -54,6 +55,13 @@ func apply_hit(damage: float, stun_amount: float) -> bool:
 		return false
 	if not is_finite(damage) or damage < 0.0 or not is_finite(stun_amount) or stun_amount < 0.0:
 		return false
+	if _usable_status():
+		var shattering: bool = _status.should_shatter(damage)
+		damage = _status.absorb_damage(damage)
+		if shattering and damage > 0.0:
+			_status.notify_shattered()
+			_die()
+			return true
 	var damage_percent: float = damage / _config.max_health * 100.0 if _config.max_health > 0.0 else 0.0
 	current_health -= minf(current_health, damage)
 	if current_health <= 0.0:
@@ -76,6 +84,18 @@ func apply_hit(damage: float, stun_amount: float) -> bool:
 	return true
 
 
+func heal(amount: float) -> void:
+	if is_dead or not is_finite(amount) or amount <= 0.0:
+		return
+	current_health = minf(_config.max_health, current_health + amount)
+
+
+## Immediate death that ignores protection (curse blasts, scripted kills).
+func kill() -> void:
+	if not is_dead and _actor_is_live():
+		_die()
+
+
 ## A fast object struck this character's head; relative_speed is in m/s.
 func apply_impact(relative_speed: float) -> bool:
 	if is_dead or not _actor_is_live() or is_invincible():
@@ -84,6 +104,8 @@ func apply_impact(relative_speed: float) -> bool:
 	if intensity <= 0.0:
 		return false
 	var damage: float = _config.max_health * _config.impact_damage_percent_per_intensity * intensity / 100.0
+	if _usable_status():
+		damage = _status.absorb_damage(damage)
 	current_health -= minf(current_health, damage)
 	if current_health <= 0.0:
 		_die()
@@ -130,6 +152,10 @@ func _die() -> void:
 func _actor_is_live() -> bool:
 	return is_inside_tree() and not is_queued_for_deletion() and is_instance_valid(_actor) \
 		and _actor.is_inside_tree() and not _actor.is_queued_for_deletion()
+
+
+func _usable_status() -> bool:
+	return is_instance_valid(_status) and _status.is_inside_tree() and not _status.is_queued_for_deletion()
 
 
 func _has_ragdoll() -> bool:

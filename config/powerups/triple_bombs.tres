@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="PowerupResource" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/powerup_resource.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+powerup_id = &"triple_bombs"
+status_effect = &"triple_bombs"
+duration_seconds = 20.0
+spawn_weight = 3.0
+bomb_capacity = 3
