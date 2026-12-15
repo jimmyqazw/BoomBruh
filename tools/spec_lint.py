@@ -2,6 +2,7 @@
 """Check the project's governance files without reading archived documents."""
 
 from dataclasses import dataclass, field
+from datetime import date
 from graphlib import CycleError, TopologicalSorter
 from itertools import combinations
 from pathlib import Path
@@ -10,6 +11,7 @@ import re
 
 
 TASK_ID = re.compile(r"T-(?!000)[0-9]{3}[a-z]*")
+CLAIMANT = re.compile(r"[^/\s]+/[^/\s]+ / \S.*")
 STATUSES = {"TODO", "IN_PROGRESS", "DONE", "BLOCKED"}
 REVIEW_LEVELS = {"R1", "R2", "R3", "M-GATE"}
 MILESTONES = set(range(10))
@@ -22,6 +24,7 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 class Result:
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    details: list[str] = field(default_factory=list)
     skipped: str = ""
 
     def error(self, message):
@@ -125,6 +128,7 @@ def parse_ids(value, location, result):
 
 def parse_board(board, result):
     lines = list(markdown_lines(board))
+    raw_lines = board.splitlines()
     indices = []
     for number, line in lines:
         if re.match(r"#{2,6}\s", line):
@@ -143,6 +147,10 @@ def parse_board(board, result):
 
     tasks = {}
     for number, cells in table_rows(lines):
+        separator = cells and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
+        compact = [":---"] * len(cells) if separator else cells
+        if raw_lines[number - 1] != "| " + " | ".join(compact) + " |":
+            result.error(f"gaps.md:{number} 表格欄位須使用單一空白，分隔列統一使用 :---")
         if not cells or not cells[0].strip("`").startswith("T-"):
             continue
         identifier = cells[0].strip("`")
@@ -161,6 +169,8 @@ def parse_board(board, result):
             result.error(f"{location} 同時出現在活躍看板與 Archived DONE")
         if status not in STATUSES:
             result.error(f"{location} 狀態不合法（{status}）")
+        if status == "IN_PROGRESS" and not CLAIMANT.fullmatch(cells[6]):
+            result.error(f"{location} 認領者須填寫「人名/AgentID / 時間」")
     if not tasks and not archived:
         result.error("gaps.md 找不到活躍或封存任務")
     return tasks, archived
@@ -321,11 +331,29 @@ def check_collision_layers(root, result):
             result.error(f"project.godot 碰撞層 {layer} 為 {actual[layer]!r}，規範要求 {expected[layer]!r}")
 
 
-def check_token_budget(agents, dev_log, tasks, result):
-    entries = sum(bool(re.match(r"###\s+\[.*\]\s+Task:", line))
-                  for _, line in markdown_lines(dev_log))
+def check_task_logs(root, result):
+    logs = {}
+    for path in sorted((root / "docs/devlog").glob("*.md")):
+        task_date, separator, identifier = path.stem.partition("_")
+        location = path.relative_to(root)
+        if (not path.is_file() or not separator or not TASK_ID.fullmatch(identifier)
+                or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", task_date)):
+            result.error(f"{location} 日誌檔名須為 YYYY-MM-DD_T-xxx.md")
+            continue
+        try:
+            date.fromisoformat(task_date)
+        except ValueError:
+            result.error(f"{location} 日誌日期不合法")
+            continue
+        if identifier in logs:
+            result.error(f"{location} 與 {logs[identifier]} 重複記錄任務 {identifier}")
+            continue
+        logs[identifier] = location
+    result.details.append(f"docs/devlog/ 逐任務日誌 {len(logs)} 筆")
+
+
+def check_token_budget(agents, tasks, result):
     for label, count, limit in (
-        ("docs/DEV_LOG.md 日誌筆數", entries, 15),
         ("gaps.md DONE 任務數", sum(task.status == "DONE" for task in tasks.values()), 15),
         ("AGENTS.md 總行數", len(agents.splitlines()), 220),
     ):
@@ -341,7 +369,6 @@ def main():
     board = dependencies.read(root, "gaps.md")
     roadmap = cross_document.read(root, "ROADMAP.md")
     design = cross_document.read(root, "docs/DESIGN_ACTIVE.md")
-    dev_log = tokens.read(root, "docs/DEV_LOG.md")
 
     check_file_map(root, agents, file_map)
     tasks, archived = parse_board(board, dependencies)
@@ -349,16 +376,19 @@ def main():
     check_locks(tasks, locks)
     check_cross_document(agents, roadmap, board, design, tasks, cross_document)
     check_collision_layers(root, collision)
-    check_token_budget(agents, dev_log, tasks, tokens)
+    check_task_logs(root, tokens)
+    check_token_budget(agents, tasks, tokens)
 
     labels = ("檔案地圖同步", "DAG 依賴與狀態", "互斥鎖與 M-GATE", "跨文件一致性",
-              "Godot 碰撞層同步", "Token 膨脹預警")
+              "Godot 碰撞層同步", "逐任務日誌與 Token 膨脹預警")
     for number, (label, result) in enumerate(zip(labels, results), 1):
         status = ("ERROR" if result.errors else "WARNING" if result.warnings else
                   "SKIP" if result.skipped else "PASS")
         print(f"Check {number} {label} — {status}")
         if result.skipped:
             print(f"  SKIP {result.skipped}")
+        for message in result.details:
+            print(f"  INFO {message}")
         for message in result.errors:
             print(f"  ERROR {message}")
         for message in result.warnings:
