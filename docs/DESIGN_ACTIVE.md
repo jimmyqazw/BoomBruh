@@ -124,8 +124,8 @@
 [基礎兵種參數與目標選擇](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazbot.py#L67-L188) [炸彈兵、拳手、衝鋒兵與重裝參照](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazbot.py#L577-L737) [觸發、黏性與自爆兵](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazbot.py#L784-L906)
 
 - **目標與提前量**。選最近活玩家，略過比自己低 5 以上的目標。選定後將位置、速度投影至 XZ。瞄點 `p目標 + v目標 × 距離 × 0.3 × lead`，通常遠投 `lead = 0.4–1.0`、近投 `0.1–0.5`。進入投擲狀態後，預定等待 `(0.8–<2.1 s) / throw_rate`，投擲距離大於 5 時先跳，再由抓取鍵釋放。攻擊距離小於 1.2（跑動 1.6）才抽拳擊。靜態兵在等待狀態只短暫調整朝向。 [目標高度、預測與放手](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazbot.py#L161-L184) [投擲狀態](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazbot.py#L266-L351) [狀態轉移與出拳](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazbot.py#L398-L483)
-+- **懸崖與閃避**。原版以地圖 `is_point_near_edge` 輔助決定追擊／撤退，另有投彈離手後遠離目標的行為。所查共用決策未掃描腳邊炸彈或計算敵彈引信。M3 以可走區域與前方落腳探測限制追擊、後撤和側閃，探測距離至少覆蓋煞車距離 `v²/(2a) + 膠囊半徑`。當當前位置落在預測的爆發區且可安全抵達區外，優先選最短的安全側向路徑，避免被逼下懸崖。對無安全出口的案例，優先守住有支撐的有效路徑。
-+- **生成與波次接口**。原版 `SpazBotSet` 預設有 3 s 出生預告，出生後才納入活動清單。全清條件同時考慮存活與等待生成的 Bot。AI 每 `0.05 s` 更新五組中的一組，每組約 `0.25 s`。本專案由波次資料決定兵種、生成點與預告延遲，離場時取消延後生成與投擲。驗收擊倒最後一名現存 Bot、下一名仍在預告時，波次不得提前結束。 [地圖邊緣接口](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1/_map.py#L324-L337) [Bot 集合、生成與排程](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazbot.py#L970-L1114)
+- **懸崖與閃避**。原版以地圖 `is_point_near_edge` 輔助決定追擊／撤退，另有投彈離手後遠離目標的行為。所查共用決策未掃描腳邊炸彈或計算敵彈引信。M3 以可走區域與前方落腳探測限制追擊、後撤和側閃，探測距離至少覆蓋煞車距離 `v²/(2a) + 膠囊半徑`。當當前位置落在預測的爆發區且可安全抵達區外，優先選最短的安全側向路徑，避免被逼下懸崖。對無安全出口的案例，優先守住有支撐的有效路徑。
+- **生成與波次接口**。原版 `SpazBotSet` 預設有 3 s 出生預告，出生後才納入活動清單。全清條件同時考慮存活與等待生成的 Bot。AI 每 `0.05 s` 更新五組中的一組，每組約 `0.25 s`。本專案由波次資料決定兵種、生成點與預告延遲，離場時取消延後生成與投擲。驗收擊倒最後一名現存 Bot、下一名仍在預告時，波次不得提前結束。 [地圖邊緣接口](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1/_map.py#L324-L337) [Bot 集合、生成與排程](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazbot.py#L970-L1114)
 
 ### 3.2 六張經典競技場的量化參照
 
@@ -237,6 +237,6 @@ M6／M7 驗收時逐一跑過三種玩法入口、裝置離開與重新加入、
 ---
 
 ## 6. PO（總監）手感翻譯字典（Director Prompt Dictionary）
-- 「爆炸不夠爽」→ 調高 `feel_config.tres` 的 `explosion_impulse` +20%、`upward_lift` +15%、微增 `hitstop_duration`。
+- 「爆炸不夠爽」→ 調高對應 `WeaponResource` 的 `explosion_impulse` 約 20%、`upward_lift` 約 15%，並微增 `feel_config.tres` 的 `hitstop_duration`。
 - 「丟炸彈手感太死板」→ 提高 `throw_velocity_inherit_ratio`（速度繼承比例），強化甩動加成。
 - 「鏡頭太晃／太遠看不清」→ 降低 `camera_shake_max`、縮小鏡頭包圍盒 `padding_margin`。

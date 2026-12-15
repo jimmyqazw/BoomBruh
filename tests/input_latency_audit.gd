@@ -1,6 +1,6 @@
 extends SceneTree
 ## Standalone smoke test: godot --path . --script tests/input_latency_audit.gd
-## Add --headless to check only physics actions and dropped inputs.
+## Add --headless to check action timing and dropped inputs without rendering.
 ## In a gameplay scene, preload this script and add its Probe as a child.
 ## Call Probe.start() for a mapped action and retain each injected event until
 ## the actual action occurs. Then pass the same event to acknowledge_action().
@@ -201,20 +201,14 @@ class Demo extends ColorRect:
 	const ACTION: StringName = &"_input_latency_audit_demo"
 
 	var probe: Probe
-	var _events: Array[InputEvent] = []
 
 	func _input(event: InputEvent) -> void:
-		if event.is_action_pressed(ACTION) and event.has_meta(Probe.INJECTED_AT):
-			_events.append(event)
-
-	func _physics_process(_delta: float) -> void:
-		if not is_instance_valid(probe) or not probe.is_inside_tree():
-			_events.clear()
+		if not event.is_action_pressed(ACTION) or not event.has_meta(Probe.INJECTED_AT):
 			return
-		for event: InputEvent in _events:
-			position.x += 2.0
-			probe.acknowledge_action(event)
-		_events.clear()
+		if not is_instance_valid(probe) or not probe.is_inside_tree():
+			return
+		position.x += 2.0
+		probe.acknowledge_action(event)
 
 
 func _initialize() -> void:
@@ -222,6 +216,7 @@ func _initialize() -> void:
 
 
 func _run_demo() -> void:
+	Input.use_accumulated_input = false
 	InputMap.add_action(Demo.ACTION)
 	var fixture: Demo = Demo.new()
 	fixture.size = Vector2(128, 128)
@@ -232,6 +227,14 @@ func _run_demo() -> void:
 	root.add_child(fixture)
 	probe.finished.connect(_on_demo_finished)
 	var require_frame: bool = DisplayServer.get_name() != "headless"
+	if require_frame:
+		# Present the initial state before timing the first visible movement.
+		for frame: int in range(3):
+			await process_frame
+		if not is_instance_valid(probe) or not probe.is_inside_tree():
+			print("INPUT_LATENCY FAIL: the smoke-test target was removed during warmup")
+			quit(1)
+			return
 	if not probe.start(Demo.ACTION, 120, Probe.DEFAULT_INTERVAL_USEC, require_frame):
 		print("INPUT_LATENCY FAIL: unable to start the smoke test")
 		quit(1)

@@ -5,6 +5,9 @@ extends Node3D
 ## Rendering, presented frame time, and process peak memory require external evidence.
 
 const WEAPON = preload("res://scripts/resources/weapon_resource.gd")
+const THEME = preload("res://scripts/resources/theme_config.gd")
+const BENCHMARK = preload("res://tests/m0_benchmark.tscn")
+const BENCHMARK_SCRIPT = preload("res://tests/m0_benchmark.gd")
 const PERF_AUDIT = preload("res://tests/perf_audit.gd")
 const LATENCY_AUDIT = preload("res://tests/input_latency_audit.gd")
 const WORLD_LAYER: int = 1
@@ -13,6 +16,9 @@ const BOMB_LAYER: int = 1 << 4
 const BLAST_MASK: int = CHARACTER_LAYER | (1 << 3) | BOMB_LAYER | (1 << 6)
 const BOMB_COUNT: int = 100
 const STEP_COUNT: int = 3
+const ROUND_COUNT: int = 5
+const ROUND_STEPS: int = 60
+const MEMORY_DRIFT_BYTES: int = 1_048_576
 const ORIGIN: Vector3 = Vector3(0.0, 2.0, 0.0)
 const ACTION: StringName = &"_stress_runner_action"
 
@@ -73,6 +79,8 @@ func _run() -> void:
 	await _lag_spike()
 	await _destruction_during_hit(template)
 	await _lifecycle()
+	await _resource_swaps(template)
+	await _soak(template)
 	await _run_latency()
 	if not capture_path.is_empty():
 		_replay_performance(capture_path)
@@ -229,6 +237,76 @@ func _lifecycle() -> void:
 	_record("Boundary values / lifecycle", success and is_zero_approx(orphan_delta), "30 events, 50 lifecycles, orphan delta=%s" % orphan_delta)
 
 
+func _resource_swaps(template: WEAPON) -> void:
+	var fixture: BENCHMARK_SCRIPT = BENCHMARK.instantiate() as BENCHMARK_SCRIPT
+	_fixtures.add_child(fixture)
+	var original: THEME = BENCHMARK_SCRIPT.DEFAULT_THEME
+	var alternate: THEME = THEME.new()
+	alternate.theme_id = &"m0_test_theme"
+	alternate.key_light_energy = 0.5
+	var light: DirectionalLight3D = fixture.get_node("KeyLight") as DirectionalLight3D
+	var swapped: bool = (
+		is_instance_valid(light) and light.is_inside_tree()
+		and not fixture.apply_theme(null)
+		and is_equal_approx(light.light_energy, original.key_light_energy)
+		and fixture.apply_theme(alternate)
+		and is_equal_approx(light.light_energy, alternate.key_light_energy)
+		and fixture.apply_theme(original)
+		and is_equal_approx(light.light_energy, original.key_light_energy)
+	)
+	await _clear_fixtures()
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	var test_weapon: WEAPON = WEAPON.new()
+	test_weapon.weapon_id = &"m0_test_weapon"
+	test_weapon.explosion_impulse = 12.0
+	var target: RigidBody3D = _rigid(ORIGIN, CHARACTER_LAYER)
+	await _physics_steps(STEP_COUNT)
+	var initial_impulse: float = template.explosion_impulse
+	var hits: int = _detonate(ORIGIN, test_weapon)
+	await _physics_steps(STEP_COUNT)
+	var weapon_valid: bool = (
+		test_weapon.is_valid() and hits == 1 and _body_is_finite(target)
+		and target.linear_velocity.is_equal_approx(Vector3.UP * test_weapon.explosion_impulse)
+		and is_equal_approx(template.explosion_impulse, initial_impulse)
+	)
+	await _clear_fixtures()
+	_record("Resource decoupling", swapped and weapon_valid, "Theme swap and restore: %s; independent weapon hit: %s." % [swapped, weapon_valid])
+
+
+func _soak(template: WEAPON) -> void:
+	var baseline_nodes: float = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	var baseline_orphans: float = Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var baseline_memory: float = 0.0
+	var peak_drift: float = 0.0
+	var round_ends: Array[int] = []
+	var observe: Callable = func(winning_ids: Array[int]) -> void:
+		round_ends.append_array(winning_ids)
+	EventBus.round_ended.connect(observe)
+	var success: bool = true
+	for round_id: int in range(1, ROUND_COUNT + 1):
+		await _simultaneous_blasts(template)
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
+		var winners: Array[int] = [round_id]
+		var settled: bool = EventBus.publish_round_end(winners)
+		await _physics_steps(ROUND_STEPS)
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
+		var memory: float = Performance.get_monitor(Performance.MEMORY_STATIC)
+		if round_id == 1:
+			baseline_memory = memory
+		peak_drift = maxf(peak_drift, memory - baseline_memory)
+		success = (
+			success and settled and round_ends.size() == round_id and round_ends.back() == round_id
+			and is_equal_approx(Performance.get_monitor(Performance.OBJECT_NODE_COUNT), baseline_nodes)
+			and is_equal_approx(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), baseline_orphans)
+		)
+	EventBus.round_ended.disconnect(observe)
+	_record("Five-round soak", success and baseline_memory > 0.0 and peak_drift <= MEMORY_DRIFT_BYTES,
+		"%d settlements, no node or orphan growth, post-round static memory drift %.0f B." % [round_ends.size(), peak_drift])
+
+
 func _performance() -> void:
 	var bodies: Array[RigidBody3D] = []
 	for index: int in range(8):
@@ -299,7 +377,30 @@ func _run_latency() -> void:
 	target.collision_mask = WORLD_LAYER
 	target.add_child(_sphere_collision(0.25))
 	target.add_child(target.probe)
+	var rendered: bool = DisplayServer.get_name() != "headless"
+	if rendered:
+		var marker: MeshInstance3D = MeshInstance3D.new()
+		marker.mesh = BoxMesh.new()
+		var material: StandardMaterial3D = StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		marker.material_override = material
+		target.add_child(marker)
+		var camera: Camera3D = Camera3D.new()
+		camera.position = Vector3(-1.4, 2.0, 7.0)
+		_fixtures.add_child(camera)
+		camera.make_current()
 	_fixtures.add_child(target)
+	if rendered:
+		# Draw the marker before measuring movement so its first shader compilation
+		# is part of scene setup, like the performance benchmark warmup.
+		for frame: int in range(3):
+			await get_tree().process_frame
+			if not is_instance_valid(self) or not is_inside_tree():
+				return
+		if not is_instance_valid(target) or not target.is_inside_tree():
+			InputMap.erase_action(ACTION)
+			_record("Input latency", false, "The rendered target was removed during warmup.")
+			return
 	_latency_report = {}
 	target.probe.finished.connect(_receive_latency, CONNECT_ONE_SHOT)
 	var previous_frame_cap: int = Engine.max_fps
@@ -309,7 +410,6 @@ func _run_latency() -> void:
 	Engine.max_fps = 240
 	OS.low_processor_usage_mode = false
 	Input.use_accumulated_input = false
-	var rendered: bool = DisplayServer.get_name() != "headless"
 	if target.probe.start(ACTION, 120, LATENCY_AUDIT.Probe.DEFAULT_INTERVAL_USEC, rendered):
 		var deadline: int = Time.get_ticks_usec() + 5_000_000
 		while _latency_report.is_empty() and Time.get_ticks_usec() < deadline:
