@@ -22,6 +22,7 @@ var _boxes: Array[PowerupBox] = []
 
 
 func _ready() -> void:
+	add_to_group(&"round_reset")
 	if random_seed != 0:
 		_rng.seed = random_seed
 	else:
@@ -73,6 +74,15 @@ func spawn_box(at: Vector3, powerup: PowerupResource = null) -> PowerupBox:
 	_boxes.append(box)
 	box_spawned.emit(box)
 	return box
+
+
+## A new round removes the old boxes and drops a fresh one at once (the original drops at start).
+func reset_round() -> void:
+	for box: PowerupBox in _live_boxes():
+		box.queue_free()
+	_boxes.clear()
+	_force_health = false
+	_left = 0.0 if spawn_on_start else _interval()
 
 
 func live_box_count() -> int:

@@ -157,6 +157,9 @@ func _reset_round() -> void:
 	scores_changed.emit(_scores.duplicate())
 	for slot: int in SLOTS:
 		spawn_player(slot)
+	# Round-scoped systems (e.g. PowerupSpawner) reset themselves without a direct dependency.
+	if is_inside_tree():
+		get_tree().call_group(&"round_reset", &"reset_round")
 
 
 func _remove_actor(slot: int) -> void:

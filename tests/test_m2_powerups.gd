@@ -144,6 +144,20 @@ func _boundaries() -> void:
 	_check(_spawner.live_box_count() <= PowerupSpawner.MAX_BOXES, "rapid spawning is capped at %d boxes" % PowerupSpawner.MAX_BOXES)
 	empty.queue_free()
 	nulls.queue_free()
+	var spawned: Array[int] = [0]
+	_spawner.box_spawned.connect(func(_box: PowerupBox) -> void: spawned[0] += 1)
+	var stale: PowerupBox = _spawner.spawn_box(Vector3(0.0, 0.0, -14.0))
+	var marker: Marker3D = Marker3D.new()
+	marker.position = Vector3(0.0, 0.5, 14.0)
+	_spawner.add_child(marker)
+	spawned[0] = 0
+	_spawner.active = true
+	get_tree().call_group(&"round_reset", &"reset_round")
+	await _frames(3)
+	_check(not is_instance_valid(stale) and _spawner.live_box_count() == 1 and spawned[0] == 1,
+		"a round reset clears old boxes and drops one fresh box")
+	_spawner.active = false
+	marker.queue_free()
 	await _seconds(7.3)
 	_check(_spawner.live_box_count() == 0, "every box expires")
 	var before: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
