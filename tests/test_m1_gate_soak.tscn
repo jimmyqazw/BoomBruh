@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/test_m1_gate_soak.gd" id="1"]
+
+[node name="M1GateSoak" type="Node"]
+script = ExtResource("1")

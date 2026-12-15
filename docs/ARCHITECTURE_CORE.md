@@ -37,3 +37,4 @@
 ## 5. 歷史避坑精華（從 DEV_LOG 提煉之永久教訓）
 - **[初始化基線]** 任何計時器（`SceneTreeTimer`）或延遲回呼（`await`）恢復執行後，存取任何節點前必須先檢查 `is_instance_valid(node)` 與 `is_inside_tree()`。
 - Godot 4.8 的 Jolt `get_process_info()` 固定回傳 0。效能審查須以場景內未凍結、未休眠的 `RigidBody3D`，以及正在模擬且未休眠的 `PhysicalBone3D` 計算活躍剛體。[Godot 4.8 Jolt 原始碼](https://github.com/godotengine/godot/blob/4.8-stable/modules/jolt_physics/jolt_physics_server_3d.cpp#L1568-L1570)
+- **[字型記憶體]** UI 文字一旦含中日韓字元，Godot 會載入作業系統的 CJK 後備字型。M1 實測峰值 RSS 因此增加約 90 MB（灰盒主場景 368 → 275 MB），超出 350 MB 預算。中文 UI 須內嵌只含所需字元的子集字型，並以 `perf_audit.gd` 重新量測峰值記憶體。
