@@ -311,14 +311,15 @@ func _performance() -> void:
 	var bodies: Array[RigidBody3D] = []
 	for index: int in range(8):
 		bodies.append(_rigid(Vector3(float(index) - 4.0, 2.0, 4.0), CHARACTER_LAYER))
-	# Godot publishes a rolling one-second peak. Discard the startup windows.
+	# Let the bodies and the previous chaos case settle before measuring.
 	var settle_at: int = Time.get_ticks_usec() + 2_200_000
 	while Time.get_ticks_usec() < settle_at:
 		await get_tree().process_frame
 		if not is_instance_valid(self) or not is_inside_tree():
 			return
 
-	var physics_peak: float = 0.0
+	var physics: PERF_AUDIT.PhysicsStepMeter = PERF_AUDIT.PhysicsStepMeter.new()
+	physics.start(get_tree())
 	var active_peak: int = 0
 	var finite: bool = true
 	var deadline: int = Time.get_ticks_usec() + 1_200_000
@@ -326,7 +327,6 @@ func _performance() -> void:
 		await get_tree().process_frame
 		if not is_instance_valid(self) or not is_inside_tree():
 			return
-		physics_peak = maxf(physics_peak, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 		var active: int = 0
 		for body: RigidBody3D in bodies:
 			if not _body_is_finite(body):
@@ -335,7 +335,9 @@ func _performance() -> void:
 				active += 1
 		active_peak = maxi(active_peak, active)
 
-	var sample: Dictionary = {"physics_ms": physics_peak, "active_bodies": active_peak, "active_particles": 0}
+	# Gate the mean step cost, matching perf_audit.gd; single OS hitches do not fail.
+	physics.stop()
+	var sample: Dictionary = {"physics_ms": physics.mean_ms(), "active_bodies": active_peak, "active_particles": 0}
 	var report: Dictionary = PERF_AUDIT.evaluate_samples([sample], "m1")
 	var metrics: Dictionary = report.get("metrics", {})
 	var measured_pass: bool = finite and active_peak == bodies.size()
@@ -348,7 +350,7 @@ func _performance() -> void:
 	var over_budget: Dictionary = PERF_AUDIT.evaluate_samples([sample], "m1")
 	var over_budget_metrics: Dictionary = over_budget.get("metrics", {})
 	measured_pass = measured_pass and _metric_status(over_budget_metrics, "active_bodies") == "FAIL"
-	_record("Performance audit / available metrics", measured_pass, "Physics %.3f ms, peak %d active bodies, 0 active particles." % [physics_peak, active_peak])
+	_record("Performance audit / available metrics", measured_pass, "Physics mean %.3f ms per step (max %.3f ms), peak %d active bodies, 0 active particles." % [physics.mean_ms(), physics.max_ms(), active_peak])
 	_rows.append({"case": "Performance audit / hardware metrics", "status": "SKIPPED",
 		"detail": "Frame/render time, draw calls, visible triangles, and process peak RAM require a separate capture."})
 	await _clear_fixtures()

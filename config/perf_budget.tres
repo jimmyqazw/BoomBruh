@@ -10,12 +10,12 @@ data = {
 "memory_bytes": 350000000
 },
 "profiles": {
-"iphone7": {
-"label": "iPhone 7 (A10 / 2 GB RAM) at 60 FPS",
-"limits": {"frame_ms": 16.67}
+"iphone_xr": {
+"label": "iPhone XR/XS (A12), average >= 50 FPS",
+"limits": {"frame_ms": 20.0}
 },
 "m1": {
-"label": "Apple M1 equivalent-load benchmark",
+"label": "Apple M1 equivalent-load benchmark, window averages",
 "limits": {"frame_ms": 4.5, "physics_ms": 1.5, "render_ms": 2.5}
 }
 }

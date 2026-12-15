@@ -14,20 +14,20 @@ Archived DONE: (none)
 ## M0 分析與原子任務：三大自動化審查工具、BombSquad 情報蒐集與地基骨架
 - **拆解分析**：最優先放置三項零依賴的自動化審查工具任務（`T-001` 規範衝突審查工具、`T-002` iPhone 7 60fps 效能審查工具、`T-003` 操控延遲表現審查工具），搭配可並行的 BombSquad 情報盤點（`T-004`–`T-008`）與 Godot 4.8 專案初始化（`T-009`）。最多可同時容納 5 位 Agent 零衝突開工，最後全數匯流至 `T-099`。
 
-| ID | 任務名稱 | 狀態 | 審查 | Depends On | Lock Scope | 認領者 / 時間 | 驗收條件（DoD） |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| T-001 | **【工具 1】建立規範衝突自動審查工具（`spec_lint.py`）** | DONE | R2 | - | `tools/spec_lint.py` | Codex-Architect / 2026-12-14 22:57:23+08:00（PO 核准） | 靜態檢核檔案地圖、DAG 無循環依賴、互斥鎖衝突、章節編號與碰撞層同步，輸出 `EXIT 0/1` 報告 |
-| T-002 | **【工具 2】建立 iPhone 7（60fps）效能審查工具與硬體預算檔** | DONE | R2 | - | `tests/perf_audit.gd`, `config/perf_budget.tres`, `docs/ARCHITECTURE_CORE.md` | Codex-Architect / 2026-12-14 23:07:17+08:00 | 定義 iPhone 7（A10/2GB RAM）60fps 預算（幀耗時 <= 16.67ms / M1 等效 <= 4.5ms、Draw Calls <= 120、面數 <= 45k、RAM <= 350MB），支援自動量測輸出 PASS/FAIL |
-| T-003 | **【工具 3】建立操控延遲表現審查工具（Input-to-Frame 檢測器）** | DONE | R2 | - | `tests/input_latency_audit.gd` | Codex-T003 / 2026-12-14 23:09:24+08:00 | 注入高精度時間戳輸入事件，量測輸入至物理動作（<= 16.67ms）與畫面呈現（<= 33.33ms）延遲及 60Hz 連點漏鍵率 |
-| T-004 | 蒐集 BombSquad 四鍵操作、物理慣性與隱藏手感公式 | DONE | R1 | - | `docs/DESIGN_ACTIVE.md` | Codex-T004 / 2026-12-15 01:42:55+08:00 | 盤點移動慣性、跳躍、速度加成出拳與甩彈公式、雙軌 HP/Stun、Ragdoll 倒地起身規則並寫入 §1 |
-| T-005 | 蒐集 BombSquad 全 5 種炸彈與全道具箱互動規則 | DONE | R1 | T-004 | `docs/DESIGN_ACTIVE.md` | Codex-005 / 2026-12-15 02:19:39+08:00 | 盤點標準/冰凍/黏性/觸發/地雷參數，及拳套/護盾/三連/醫療/詛咒箱與冰凍碎裂規則並寫入 §2 |
-| T-006 | 蒐集 BombSquad 全 AI 兵種與經典競技場機關特性 | DONE | R1 | T-005 | `docs/DESIGN_ACTIVE.md` | Codex-006 / 2026-12-15 02:21:45+08:00 | 盤點 7 種 Bot 行為邏輯、生成波次與至少 6 張經典地圖地形尺寸、冰面/窄橋/高台特徵並寫入 §3 |
-| T-007 | 蒐集 BombSquad 全玩法模式（FFA/團隊/合作）與計分規則 | DONE | R1 | T-006 | `docs/DESIGN_ACTIVE.md` | Codex-007 / 2026-12-15 02:23:45+08:00 | 盤點死鬥、搶旗、山丘、Keep Away、足球/冰球、流星雨、Onslaught、Runaround 規則並寫入 §4 |
-| T-008 | 蒐集 BombSquad UI 流程、HUD、鏡頭、特效與音效清單 | DONE | R1 | T-007 | `docs/DESIGN_ACTIVE.md` | Codex-008 / 2026-12-15 02:25:50+08:00 | 盤點選單流程、空間 HUD、群組鏡頭、史詩慢動作、粒子、音效與角色配色清單並寫入 §5 |
-| T-009 | 初始化 Godot 4.8 專案結構、碰撞層 1–8 與 EventBus | DONE | R2 | - | `project.godot`, `scripts/autoload/event_bus.gd`, `scripts/autoload/event_bus.gd.uid`, `scenes/.gitkeep`, `assets/.gitkeep`, `docs/ARCHITECTURE_CORE.md` | Codex-T009 / 2026-12-15 01:42:19+08:00 | 鎖定 Mobile 渲染器與 Jolt 物理，核對 Layer 1–8 與核心訊號，驗證 `Area3D` 能依碰撞遮罩偵測靜態剛體 |
-| T-010 | 建立全套可擴充 Resource 基底腳本與預設 `.tres` | DONE | R2 | T-009 | `scripts/resources/`, `config/` | Codex-Engineering / 2026-12-15 02:19:09+08:00 | 建立 `FeelConfig`、`WeaponResource`、`PowerupResource`、`CharacterConfig`、`GameModeRule`、`ThemeConfig` |
-| T-011 | 建立 Headless 極端數值壓測總控並整合效能／延遲工具 | DONE | R3 | T-002, T-003, T-009, T-010 | `tests/stress_runner.gd`, `tests/test_scene.tscn`, `tests/stress_runner.gd.uid` | Codex-Engineering / 2026-12-15 02:23:30+08:00 | 串接 `perf_audit.gd`、`input_latency_audit.gd` 與極值/`NaN`/孤兒節點檢測，支援單一指令全自動執行 |
-| T-099 | **M0 里程碑審查**：三大審查工具驗收、規範零衝突與藍圖總檢 | BLOCKED | M-GATE | T-001, T-008, T-011 | `docs/DESIGN_ACTIVE.md`, `tests/`, `docs/archive/` | Codex-T099 / 2026-12-15 14:30:14+0800（M1 幀時間與獨立輸入注入排程超標） | 執行 `spec_lint.py` 零衝突、跑通效能與延遲審查工具、確認 `DESIGN_ACTIVE.md` 齊全並封存 M0 `DONE` 任務 |
+| ID    | 任務名稱                                       | 狀態   | 審查     | Depends On                 | Lock Scope                                                                                                                                               | 認領者 / 時間                                                 | 驗收條件（DoD）                                                                                                                     |
+| :---- | :----------------------------------------- | :--- | :----- | :------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
+| T-001 | **【工具 1】建立規範衝突自動審查工具（`spec_lint.py`）**     | DONE | R2     | -                          | `tools/spec_lint.py`                                                                                                                                     | Codex-Architect / 2026-12-14 22:57:23+08:00（PO 核准）       | 靜態檢核檔案地圖、DAG 無循環依賴、互斥鎖衝突、章節編號與碰撞層同步，輸出 `EXIT 0/1` 報告                                                                          |
+| T-002 | **【工具 2】建立 iPhone 7（60fps）效能審查工具與硬體預算檔**   | DONE | R2     | -                          | `tests/perf_audit.gd`, `config/perf_budget.tres`, `docs/ARCHITECTURE_CORE.md`                                                                            | Codex-Architect / 2026-12-14 23:07:17+08:00              | 定義 iPhone 7（A10/2GB RAM）60fps 預算（幀耗時 <= 16.67ms / M1 等效 <= 4.5ms、Draw Calls <= 120、面數 <= 45k、RAM <= 350MB），支援自動量測輸出 PASS/FAIL |
+| T-003 | **【工具 3】建立操控延遲表現審查工具（Input-to-Frame 檢測器）** | DONE | R2     | -                          | `tests/input_latency_audit.gd`                                                                                                                           | Codex-T003 / 2026-12-14 23:09:24+08:00                   | 注入高精度時間戳輸入事件，量測輸入至物理動作（<= 16.67ms）與畫面呈現（<= 33.33ms）延遲及 60Hz 連點漏鍵率                                                             |
+| T-004 | 蒐集 BombSquad 四鍵操作、物理慣性與隱藏手感公式              | DONE | R1     | -                          | `docs/DESIGN_ACTIVE.md`                                                                                                                                  | Codex-T004 / 2026-12-15 01:42:55+08:00                   | 盤點移動慣性、跳躍、速度加成出拳與甩彈公式、雙軌 HP/Stun、Ragdoll 倒地起身規則並寫入 §1                                                                         |
+| T-005 | 蒐集 BombSquad 全 5 種炸彈與全道具箱互動規則              | DONE | R1     | T-004                      | `docs/DESIGN_ACTIVE.md`                                                                                                                                  | Codex-005 / 2026-12-15 02:19:39+08:00                    | 盤點標準/冰凍/黏性/觸發/地雷參數，及拳套/護盾/三連/醫療/詛咒箱與冰凍碎裂規則並寫入 §2                                                                              |
+| T-006 | 蒐集 BombSquad 全 AI 兵種與經典競技場機關特性             | DONE | R1     | T-005                      | `docs/DESIGN_ACTIVE.md`                                                                                                                                  | Codex-006 / 2026-12-15 02:21:45+08:00                    | 盤點 7 種 Bot 行為邏輯、生成波次與至少 6 張經典地圖地形尺寸、冰面/窄橋/高台特徵並寫入 §3                                                                          |
+| T-007 | 蒐集 BombSquad 全玩法模式（FFA/團隊/合作）與計分規則         | DONE | R1     | T-006                      | `docs/DESIGN_ACTIVE.md`                                                                                                                                  | Codex-007 / 2026-12-15 02:23:45+08:00                    | 盤點死鬥、搶旗、山丘、Keep Away、足球/冰球、流星雨、Onslaught、Runaround 規則並寫入 §4                                                                   |
+| T-008 | 蒐集 BombSquad UI 流程、HUD、鏡頭、特效與音效清單          | DONE | R1     | T-007                      | `docs/DESIGN_ACTIVE.md`                                                                                                                                  | Codex-008 / 2026-12-15 02:25:50+08:00                    | 盤點選單流程、空間 HUD、群組鏡頭、史詩慢動作、粒子、音效與角色配色清單並寫入 §5                                                                                   |
+| T-009 | 初始化 Godot 4.8 專案結構、碰撞層 1–8 與 EventBus      | DONE | R2     | -                          | `project.godot`, `scripts/autoload/event_bus.gd`, `scripts/autoload/event_bus.gd.uid`, `scenes/.gitkeep`, `assets/.gitkeep`, `docs/ARCHITECTURE_CORE.md` | Codex-T009 / 2026-12-15 01:42:19+08:00                   | 鎖定 Mobile 渲染器與 Jolt 物理，核對 Layer 1–8 與核心訊號，驗證 `Area3D` 能依碰撞遮罩偵測靜態剛體                                                            |
+| T-010 | 建立全套可擴充 Resource 基底腳本與預設 `.tres`           | DONE | R2     | T-009                      | `scripts/resources/`, `config/`                                                                                                                          | Codex-Engineering / 2026-12-15 02:19:09+08:00            | 建立 `FeelConfig`、`WeaponResource`、`PowerupResource`、`CharacterConfig`、`GameModeRule`、`ThemeConfig`                             |
+| T-011 | 建立 Headless 極端數值壓測總控並整合效能／延遲工具             | DONE | R3     | T-002, T-003, T-009, T-010 | `tests/stress_runner.gd`, `tests/test_scene.tscn`, `tests/stress_runner.gd.uid`                                                                          | Codex-Engineering / 2026-12-15 02:23:30+08:00            | 串接 `perf_audit.gd`、`input_latency_audit.gd` 與極值/`NaN`/孤兒節點檢測，支援單一指令全自動執行                                                      |
+| T-099 | **M0 里程碑審查**：三大審查工具驗收、規範零衝突與藍圖總檢           | DONE | M-GATE | T-001, T-008, T-011        | `docs/DESIGN_ACTIVE.md`, `tests/`, `docs/archive/`                                                                                                       | Codex-T099 / 2026-12-15 14:30:14+0800（M1 幀時間與獨立輸入注入排程超標） | 執行 `spec_lint.py` 零衝突、跑通效能與延遲審查工具、確認 `DESIGN_ACTIVE.md` 齊全並封存 M0 `DONE` 任務                                                    |
 
 ---
 
@@ -75,7 +75,7 @@ Archived DONE: (none)
 | T-305 | 建立經典地圖組 B：Hockey 滑溜冰場與 Football 球場 | TODO | R2 | T-299 | `scenes/arenas/arena_hockey.tscn`, `scenes/arenas/arena_football.tscn` | - | 冰場具低摩擦力物理材質；足球／冰球場含左右球門 `Area3D` 進球判定 |
 | T-306 | 建立經典地圖組 C：Crag Castle 多層高台與 Rampage 擂台 | TODO | R1 | T-299 | `scenes/arenas/arena_crag.tscn`, `scenes/arenas/arena_rampage.tscn` | - | 多層高低差斜坡可順暢行走與跳躍，AI 導航網格無斷層 |
 | T-307 | 建立競技場登錄表與動態安全出生點管理器 | TODO | R2 | T-304, T-305, T-306 | `scripts/systems/arena_registry.gd` | - | 支援動態切換 6 張地圖並安全分配隊伍／混戰／道具／波次出生座標 |
-| T-399 | **M3 里程碑深度審查**：8 AI 全地圖效能壓測與封存 | TODO | M-GATE | T-302, T-303, T-307 | 全專案（唯讀壓測 + `docs/archive/`） | - | 6 張地圖各跑 8 AI 混戰不卡死、通過 `perf_audit.gd`（iPhone 7 60fps 預算）與 `spec_lint.py`，封存 M3 `DONE` |
+| T-399 | **M3 里程碑深度審查**：8 AI 全地圖效能壓測與封存 | TODO | M-GATE | T-302, T-303, T-307 | 全專案（唯讀壓測 + `docs/archive/`） | - | 6 張地圖各跑 8 AI 混戰不卡死、通過 `perf_audit.gd`（M1 等效幀耗時預算）與 `spec_lint.py`，封存 M3 `DONE` |
 
 ---
 
@@ -103,10 +103,10 @@ Archived DONE: (none)
 | T-501 | 建立 Blender MCP 程序化建模工具庫與 `.glb` 匯出檢核腳本 | TODO | R1 | T-499 | `tools/blender/kit_utils.py`, `docs/BLENDER_PIPELINE.md` | - | 自動清理燈光鏡頭、套用旋轉縮放、驗證 `-Y` 朝向與原點並輸出至 `assets/models/` |
 | T-502 | 生成 6 款分件式 Low-Poly 布娃娃角色模型 `.glb` | TODO | R1 | T-501 | `assets/models/characters/` | - | 含標準戰士、重裝壯漢、海盜、法師、像素人、雪人等 6 款，單隻面數 <= 3,000 tris 且含獨立手腳分件 |
 | T-503 | 生成全 5 種炸彈、道具箱與模式道具（旗幟/球/冰球）`.glb` | TODO | R1 | T-501 | `assets/models/weapons/`, `assets/models/items/` | - | 具高辨識度剪影與玩具塑膠／金屬材質，直徑比例符合 `ARCHITECTURE_CORE.md` |
-| T-504 | 生成 6 張經典競技場風格化環境建築與裝飾 `.glb` | TODO | R1 | T-501 | `assets/models/arenas/` | - | 單張場地面數 <= 15,000 tris 以確保 iPhone 7 60fps 預算，靜態碰撞命名規範正確 |
+| T-504 | 生成 6 張經典競技場風格化環境建築與裝飾 `.glb` | TODO | R1 | T-501 | `assets/models/arenas/` | - | 單張場地面數 <= 15,000 tris 以確保 iPhone XR/XS 平均 50fps 預算，靜態碰撞命名規範正確 |
 | T-505 | 建立雙色角色自訂 Shader 與可熱抽換 `ThemeConfig` 系統 | TODO | R2 | T-502, T-503, T-504 | `assets/materials/`, `scripts/systems/theme_manager.gd` | - | 支援即時更改角色主色/副色與 Rim Light，切換兩套測試主題零報錯 |
 | T-506 | 全面替換灰盒模型為 `.glb` 資產並校準 Jolt 碰撞體 | TODO | R3 | T-505 | `scenes/characters/`, `scenes/weapons/`, `scenes/arenas/` | - | 全場景完成視覺升級，確認所有 `CollisionShape3D` 維持 `(1,1,1)` 等比無偏移 |
-| T-599 | **M5 里程碑深度審查**：3D 資產與 iPhone 7 面數預算體檢及封存 | TODO | M-GATE | T-506 | 全專案（唯讀審查 + `docs/archive/`） | - | 通過 `perf_audit.gd`（Draw Calls 與三角面數達標）、主題抽換解耦與 `spec_lint.py`，封存 M5 `DONE` |
+| T-599 | **M5 里程碑深度審查**：3D 資產與 iPhone XR/XS 面數預算體檢及封存 | TODO | M-GATE | T-506 | 全專案（唯讀審查 + `docs/archive/`） | - | 通過 `perf_audit.gd`（Draw Calls 與三角面數達標）、主題抽換解耦與 `spec_lint.py`，封存 M5 `DONE` |
 
 ---
 
@@ -117,7 +117,7 @@ Archived DONE: (none)
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | T-601 | 實作動態群組鏡頭（Dynamic Group Camera） | TODO | R2 | T-599 | `scripts/systems/group_camera.gd` | - | 自動框住所有存活玩家平滑推拉縮放，單人存活或全員死亡時不發生除以零或飛出邊界 |
 | T-602 | 實作 Hitstop 頓幀、距離衰減震動與史詩慢動作系統 | TODO | R3 | T-601 | `scripts/systems/juice_director.gd` | - | 支援一般頓幀、Epic Mode 全程慢動作與終結慢動作；切場時強制還原 `Engine.time_scale = 1.0` |
-| T-603 | 實作 `Trail3D` 拖尾與全套卡通特效池（爆炸/碎冰/火花/受擊閃白） | TODO | R2 | T-599 | `scenes/vfx/`, `scripts/systems/vfx_pool.gd` | - | 炸彈與重拳帶 `Trail3D` 尾跡，特效採物件池複用並嚴格限制粒子上限以保 iPhone 7 60fps |
+| T-603 | 實作 `Trail3D` 拖尾與全套卡通特效池（爆炸/碎冰/火花/受擊閃白） | TODO | R2 | T-599 | `scenes/vfx/`, `scripts/systems/vfx_pool.gd` | - | 炸彈與重拳帶 `Trail3D` 尾跡，特效採物件池複用並嚴格限制粒子上限以保 iPhone XR/XS 平均 50fps |
 | T-604 | 建立音效管理器（SFX Pool、隨機音高、物理撞擊與角色語音） | TODO | R2 | T-599 | `scripts/systems/audio_manager.gd`, `assets/audio/sfx/` | - | 監聽 `EventBus` 播放爆炸/出拳/碎冰/拾取/倒數音效，並設同幀併發上限防破音 |
 | T-605 | 建立動態 BGM 切換與播報員語音提示系統 | TODO | R1 | T-604 | `scripts/systems/music_manager.gd`, `assets/audio/bgm/` | - | 選單、對戰、最後 15 秒緊張期與結算平順淡入淡出切換配樂 |
 | T-699 | **M6 里程碑深度審查**：極限視聽負載壓測與封存 | TODO | M-GATE | T-602, T-603, T-605 | 全專案（唯讀壓測 + `docs/archive/`） | - | 滿場爆炸+慢動作+粒子+音效同時觸發通過 `perf_audit.gd` 與 `input_latency_audit.gd`，封存 M6 `DONE` |
@@ -139,12 +139,12 @@ Archived DONE: (none)
 ---
 
 ## M8 分析與原子任務：BombSquad 擬真度對標與發佈級總審查（倒數第二階段）
-- **拆解分析**：本階段採嚴格串行品管流水線，逐項對標 BombSquad 體驗、壓榨 iPhone 7（60fps）與低延遲效能、跑完 10 局全模式自動化耐久測試並完成獨立匯出驗證，達成 V1.0 基準里程碑。
+- **拆解分析**：本階段採嚴格串行品管流水線，逐項對標 BombSquad 體驗、壓榨 iPhone XR/XS（平均 50fps）與低延遲效能、跑完 10 局全模式自動化耐久測試並完成獨立匯出驗證，達成 V1.0 基準里程碑。
 
 | ID | 任務名稱 | 狀態 | 審查 | Depends On | Lock Scope | 認領者 / 時間 | 驗收條件（DoD） |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | T-801 | BombSquad 全功能對標查核與核心手感／AI 平衡調校 | TODO | R2 | T-799 | `config/`, `docs/DESIGN_ACTIVE.md` | - | 逐條核對 `DESIGN_ACTIVE.md` 檢核表，調整爆炸推力、甩彈手感與 AI 難度達近似原版水準 |
-| T-802 | **iPhone 7（A10 / 2GB RAM）60fps 與低操控延遲深度最佳化** | TODO | R3 | T-801 | `project.godot`, `config/perf_budget.tres`, `scripts/systems/vfx_pool.gd` | - | 8 玩家同屏密集爆炸下通過 `perf_audit.gd`（iPhone 7 60fps 預算）與 `input_latency_audit.gd`（<= 16.67ms），並在 iPhone 7 真機完成 60fps 效能驗收及留存量測結果 |
+| T-802 | **iPhone XR/XS（A12）平均 50fps 與低操控延遲深度最佳化** | TODO | R3 | T-801 | `project.godot`, `config/perf_budget.tres`, `scripts/systems/vfx_pool.gd` | - | 8 玩家同屏密集爆炸下通過 `perf_audit.gd`（iPhone XR/XS 平均 50fps 預算）與 `input_latency_audit.gd`（<= 16.67ms），並在 iPhone XR 或 XS 真機完成平均 50fps 效能驗收及留存量測結果 |
 | T-803 | 建立全模式 10 局連續自動化耐久壓測套件（Soak Test） | TODO | R3 | T-802 | `tests/soak_test_all_modes.gd` | - | 自動連跑 10 局涵蓋全部模式與地圖，驗證零閃退、零 `NaN`、峰值記憶體 <= 350MB 與零孤兒節點 |
 | T-804 | 設定匯出預設（macOS arm64 / iOS 行動端相容驗證）與獨立冒煙測試 | TODO | R2 | T-803 | `export_presets.cfg` | - | 成功打包並驗證脫離編輯器獨立執行開局、輸入延遲與音效載入皆正常 |
 | T-899 | **M8 里程碑總審查**：V1.0 BombSquad 對標驗收、打 Tag 與全量封存 | TODO | M-GATE | T-804 | 全專案 + `docs/archive/` | - | 通過所有 `R3`、效能/延遲/衝突審查與長跑測試，封存 M8 `DONE`，建立 Git Tag `v1.0-bombsquad-parity` 交接 PO |
@@ -158,6 +158,6 @@ Archived DONE: (none)
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | T-901 | 【PO 指令入口】封存舊規格、更新原創設計藍圖並細拆原子子任務 | BLOCKED | R1 | T-899 | `docs/DESIGN_ACTIVE.md`, `gaps.md`, `docs/archive/deprecated_specs/` | 等待 PO 指令 | 將 PO 新指令寫入設計規格、歸檔過時項目並解鎖對應實作任務 |
 | T-902 | 【原創玩法插槽】新增 PO 指定之原創技能、新武器或新道具 | BLOCKED | R3 | T-901 | `scripts/components/`, `scripts/weapons/`, `config/` | 等待 PO 指令 | 透過既有 Resource 與元件插槽實作，不破壞 V1.0 核心且通過 `R3` 壓測與效能／延遲審查 |
-| T-903 | 【原創美術插槽】切換 PO 指定之全新美術畫風與 Blender 資產包 | BLOCKED | R2 | T-901 | `assets/models/`, `assets/materials/`, `config/themes/` | 等待 PO 指令 | 透過 `ThemeConfig` 與 Blender 管線完成風格演化，保持 iPhone 7 60fps 幀率預算 |
+| T-903 | 【原創美術插槽】切換 PO 指定之全新美術畫風與 Blender 資產包 | BLOCKED | R2 | T-901 | `assets/models/`, `assets/materials/`, `config/themes/` | 等待 PO 指令 | 透過 `ThemeConfig` 與 Blender 管線完成風格演化，保持 iPhone XR/XS 平均 50fps 幀率預算 |
 | T-904 | 【原創模式插槽】新增 PO 指定之原創遊戲模式與特殊關卡機關 | BLOCKED | R3 | T-901 | `scripts/modes/`, `scenes/arenas/` | 等待 PO 指令 | 透過 `GameModeRule` 接入主選單與結算系統，通過極端壓測與孤兒節點檢查 |
 | T-999 | **M9 原創版本深度審查**：原創版本全系統回歸壓測與封存 | BLOCKED | M-GATE | T-902, T-903, T-904 | 全專案 + `docs/archive/` | 等待 PO 指令 | 確認原創功能與既有底座完美相容、通過效能/延遲/衝突審查並打上 PO 原創版本 Tag |

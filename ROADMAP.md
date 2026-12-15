@@ -1,7 +1,7 @@
 # ROADMAP.md — 專案戰略路線圖（BombSquad 完整復刻 → PO 原創演化）
 
 > **文件定位**：定義由 M0 至 M9 的完整戰略里程碑、硬體與延遲品質紅線、可玩交付物與擴充插槽。所有原子工單、依賴關係與檔案互斥鎖詳見 `gaps.md`。
-> **演化原則**：M0–M8 以「接近 BombSquad 完整體驗並通過 iPhone 7 60fps 與低延遲硬指標」為基準目標，同時在底層保留擴充插槽；M9 保留給 PO 隨時下達原創需求或改版方向。標記 `[Mutable]` 之區塊可由 PO 隨時推翻，舊規格移入 `docs/archive/deprecated_specs/`。
+> **演化原則**：M0–M8 以「接近 BombSquad 完整體驗並通過 iPhone XR/XS 平均 50fps 與低延遲硬指標」為基準目標，同時在底層保留擴充插槽；M9 保留給 PO 隨時下達原創需求或改版方向。標記 `[Mutable]` 之區塊可由 PO 隨時推翻，舊規格移入 `docs/archive/deprecated_specs/`。
 
 ---
 
@@ -11,9 +11,10 @@
 
 1. **規範零衝突紅線（`tools/spec_lint.py`）**：
    - 任何規範文件異動後必須執行靜態檢查器，確保跨檔案路徑、任務依賴圖（DAG）、檔案互斥鎖與碰撞層定義零衝突。
-2. **最低硬體效能基準：iPhone 7（2016，Apple A10 Fusion / 2GB RAM）穩定 60fps（`tests/perf_audit.gd`）**：
-   - **目標幀時間**：真機目標 <= 16.67 ms（60fps）；在 M1 Apple Silicon 開發機上執行壓測時，必須保留約 3.5 倍算力餘裕，單幀總耗時須控制在 **<= 4.5 ms**（物理步進 <= 1.5 ms、算繪 <= 2.5 ms）。
-   - **A10 GPU 與記憶體硬上限**：同屏 Draw Calls <= 120、同屏可見三角面數 <= 45,000 tris、活躍 Jolt 剛體 <= 80、活躍粒子數 <= 400、遊戲峰值記憶體占用 <= 350 MB（避免觸發 iOS 2GB 裝置 Jetsam 閃退）。
+2. **最低硬體效能基準：iPhone XR/XS（2018，Apple A12 Bionic）平均 50fps（`tests/perf_audit.gd`）**：
+   - **目標幀時間**：真機量測窗口**平均幀率 >= 50fps**（平均幀耗時 <= 20 ms）即合格。M1 開發機須保留約 4.4 倍算力餘裕，平均幀耗時 <= 4.5 ms（物理每步平均 <= 1.5 ms、算繪平均 <= 2.5 ms）。單幀最大值、中位數與 p99 僅列報告參考，不作判定（PO 於 2026-12-15 核准）。
+   - **機型下限**：Godot 4.8 以 `Mobile` 渲染器匯出 iOS 時強制要求 A12 以上晶片，因此不支援 iPhone X（A11）與更舊機型。
+   - **GPU 與記憶體硬上限**：同屏 Draw Calls <= 120、同屏可見三角面數 <= 45,000 tris、活躍 Jolt 剛體 <= 80、活躍粒子數 <= 400、遊戲峰值記憶體占用 <= 350 MB（避免觸發 iOS Jetsam 記憶體閃退）。
 3. **操控延遲表現基準（`tests/input_latency_audit.gd`）**：
    - **輸入到邏輯響應延遲（Input-to-Action）**：按下按鍵／手把至角色移動、出拳或投擲狀態觸發，必須在 **<= 1 frame（16.67 ms）** 內完成（60Hz 物理步進下零跨幀積壓）。
    - **端到端畫面呈現延遲（Input-to-Frame）**：自輸入事件注入至 `RenderingServer` 完成該幀繪製提交，在滿載混戰下須維持 **<= 2 frames（33.33 ms）**，且 60Hz 高頻連點測試零漏鍵（Dropped Input = 0）。
@@ -34,7 +35,7 @@
 
 ### M0：三大自動化審查工具、BombSquad 情報蒐集與地基骨架（Audit Tools, Research & Core Infrastructure）
 - **階段目標**：
-  1. **最優先建置三大自動化審查工具**：規範衝突自動檢查器（`tools/spec_lint.py`）、iPhone 7（A10 / 2GB RAM）60fps 效能審查工具（`tests/perf_audit.gd`）與操控延遲表現審查工具（`tests/input_latency_audit.gd`）。
+  1. **最優先建置三大自動化審查工具**：規範衝突自動檢查器（`tools/spec_lint.py`）、iPhone XR/XS（A12）平均 50fps 效能審查工具（`tests/perf_audit.gd`）與操控延遲表現審查工具（`tests/input_latency_audit.gd`）。
   2. **全面蒐集 BombSquad 設計藍圖**：盤點操作手感、隱藏物理公式、全炸彈／道具箱、AI 兵種、經典地圖、所有玩法模式、UI/UX 流程與視聽回饋，寫入 `docs/DESIGN_ACTIVE.md`。
   3. **建立 Godot 4.8 可擴充地基**：鎖定 Mobile 渲染器與 Jolt 物理、碰撞層 1–8、`EventBus`、全套資料驅動 `Resource` 基底與 Headless 極端壓測框架。
 - **階段門檻**：通過 `T-099`（`M-GATE`），確認三大審查工具可獨立執行且回傳正確報告、設計藍圖無缺漏。
@@ -49,15 +50,15 @@
 
 ### M3：進階 AI 兵種系統與多樣化經典競技場（AI Archetypes & Iconic Arenas）
 - **階段目標**：實作具備懸崖閃避、目標評估與投擲提前量的 AI 系統，涵蓋 7 種經典敵人流派（拳擊手、標準炸彈兵、衝鋒兵、黏性彈兵、觸發彈兵、自爆兵、重裝兵）；並建立涵蓋不同物理機關的 6 張經典競技場灰盒版（標準圓盤、窄橋、滑溜冰面、足球場、多層高台、高處擂台）。
-- **階段門檻**：通過 `T-399`（`M-GATE`），8 隻 AI 混戰不卡死、不異常跳崖且通過 iPhone 7 等效幀耗時預算。
+- **階段門檻**：通過 `T-399`（`M-GATE`），8 隻 AI 混戰不卡死、不異常跳崖且通過 M1 等效幀耗時預算。
 
 ### M4：完整玩法模式套件（FFA、團隊對戰與合作闖關）
 - **階段目標**：基於可插拔 `GameModeRule` 實作 BombSquad 全部核心玩法：混戰／團隊死鬥、搶旗、山丘之王、佔物生存（Keep Away）、炸彈足球／冰球、流星雨（Meteor Shower），以及合作闖關模式（Onslaught 波次生存、Runaround 路徑防禦）與播放清單、獎牌星等系統。
 - **階段門檻**：通過 `T-499`（`M-GATE`），全模式連續輪播切換無狀態殘留與記憶體洩漏。
 
 ### M5：Blender MCP 3D 美術資產管線與多角色系統（3D Assets, Characters & Themes）
-- **階段目標**：透過 Blender MCP 程序化生成全套 BombSquad 風格圓潤低多邊形 `.glb` 資產——至少 6 款可支援布娃娃分件的角色模型（嚴格控管面數以符合 iPhone 7 預算）、5 種炸彈、道具箱、旗幟／球類與 6 張地圖場景物件；導入主色／副色雙色自訂 Shader 與可即時抽換的 `ThemeConfig`，全面替換灰盒模型。
-- **階段門檻**：通過 `T-599`（`M-GATE`），確認所有 `.glb` 比例軸向正確、Draw Calls 與三角面數完全落在 iPhone 7 60fps 預算內。
+- **階段目標**：透過 Blender MCP 程序化生成全套 BombSquad 風格圓潤低多邊形 `.glb` 資產——至少 6 款可支援布娃娃分件的角色模型（嚴格控管面數以符合 iPhone XR/XS 預算）、5 種炸彈、道具箱、旗幟／球類與 6 張地圖場景物件；導入主色／副色雙色自訂 Shader 與可即時抽換的 `ThemeConfig`，全面替換灰盒模型。
+- **階段門檻**：通過 `T-599`（`M-GATE`），確認所有 `.glb` 比例軸向正確、Draw Calls 與三角面數完全落在 iPhone XR/XS 平均 50fps 預算內。
 
 ### M6：視聽打擊感、動態鏡頭與史詩慢動作（Game Juice, Camera & Audio）
 - **階段目標**：拉齊 BombSquad 標誌性的爽感表現——動態群組包圍盒鏡頭（平滑縮放且清晰保留懸崖邊界）、Hitstop 頓幀、距離衰減震動、史詩慢動作（Epic Mode 與終結特寫）、`Trail3D` 飛行與拳擊尾跡、物件池化膨脹卡通煙霧與碎冰粒子、音高隨機化音效庫、播報員語音提示與動態配樂。
@@ -67,12 +68,12 @@
 - **階段目標**：完成完整遊戲循環介面——主選單、模式與清單選擇器、角色外型與雙色設定檔編輯器、地圖預覽、局內空間提示 HUD（頭頂名牌、護盾、詛咒倒數、旗幟箭頭、波次進度）、暫停與設定選單（影音／按鍵重綁／觸控虛擬搖桿預留接口）、結算頒獎台（MVP 與趣味獎項）；並支援鍵盤分區與多支藍牙／USB 手把多人遊玩及本機存檔。
 - **階段門檻**：通過 `T-799`（`M-GATE`），驗證多裝置熱插拔、低輸入延遲與全流程操作零死路。
 
-### M8：BombSquad 擬真度對標、iPhone 7（60fps）效能調校與發佈級總審查（Near-BombSquad Parity & Polish）
+### M8：BombSquad 擬真度對標、iPhone XR/XS（平均 50fps）效能調校與發佈級總審查（Near-BombSquad Parity & Polish）
 - **階段目標（倒數第二里程碑 — 達成接近 BombSquad 完整水準）**：
   1. 逐項對照 `docs/DESIGN_ACTIVE.md` 檢核表，微調物理手感、AI 難度曲線、炸彈平衡與視聽節奏，達成近似原版的遊戲完整度。
-  2. 執行 **iPhone 7（A10 / 2GB RAM）60fps 基準全場壓測**與 **操控延遲極限測試**（粒子物件池上限鎖定、Mobile 算繪合批、Jolt 求解器調校），確保在最低目標機型上仍能穩跑 60fps 且操控跟手。
+  2. 執行 **iPhone XR/XS（A12）平均 50fps 基準全場壓測**與 **操控延遲極限測試**（粒子物件池上限鎖定、Mobile 算繪合批、Jolt 求解器調校），確保在最低目標機型上平均幀率仍達 50fps 以上且操控跟手。
   3. 執行全模式 10 局連續自動化長跑壓測與獨立匯出冒煙測試，完成所有前期任務封存。
-- **階段門檻**：通過 `T-899`（`M-GATE`），產出穩定、無崩潰、接近 BombSquad 水準且達標 iPhone 7 60fps 的 V1.0 基準版本並建立 Git Tag `v1.0-bombsquad-parity`。
+- **階段門檻**：通過 `T-899`（`M-GATE`），產出穩定、無崩潰、接近 BombSquad 水準且達標 iPhone XR/XS 平均 50fps 的 V1.0 基準版本並建立 Git Tag `v1.0-bombsquad-parity`。
 
 ### M9：PO 專屬原創擴充與風格演化區（PO Custom Expansion & Evolution）[Mutable]
 - **階段目標（最終里程碑 — PO 自由主導）**：在 `v1.0-bombsquad-parity` 穩固底座上，完全依照 PO 指令疊加原創技能、新武器、自訂關卡機制、線上多人或全新美術畫風改版。

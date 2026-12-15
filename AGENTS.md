@@ -26,7 +26,7 @@
 | `docs/ARCHITECTURE_CORE.md` | **不變底層合約**：比例、Jolt 物理、碰撞層 1–8、元件插槽與避坑精華                    | 涉及程式、物理、架構時**必讀**；可追加避坑精華          |
 | `docs/DESIGN_ACTIVE.md`     | **當前有效設計規格（§1–§6）**：BombSquad 模仿基準與現行美術手感                  | 美術、手感、玩法開發時**必讀**；M0 研究與 PO 改版時寫入  |
 | `docs/BLENDER_PIPELINE.md`  | **3D 建模管線規範**：比例、`-Y` 朝向、原點、面數上限與 `.glb` 匯出                | 使用 Blender MCP 前**必讀**；M5 工具建置時可補強 |
-| `docs/REVIEW_POLICY.md`     | **分級審查與壓測標準**：`R1`/`R2`/`R3`/`M-GATE`、iPhone 7 60fps 與延遲驗收 | 進入審查階段時**必讀**；僅 PO 核准或補強壓測項時寫入     |
+| `docs/REVIEW_POLICY.md`     | **分級審查與壓測標準**：`R1`/`R2`/`R3`/`M-GATE`、iPhone XR/XS 平均 50fps 與延遲驗收 | 進入審查階段時**必讀**；僅 PO 核准或補強壓測項時寫入     |
 | `docs/DEV_LOG.md` | **日誌說明與既有紀錄** | 更新日誌規範時修訂說明，既有紀錄原地保留 |
 | `docs/devlog/` | **逐任務開發與除錯日誌** | 開工取最新 5 個檔案，結案前更新本任務檔案 |
 | `tools/spec_lint.py`        | **規範衝突檢查器**：零 Token 靜態檢核跨檔依賴、鎖衝突與格式一致性                     | 修改任一規範檔後、`M-GATE` 或 PO 要求時**必跑**   |
@@ -36,7 +36,7 @@
 - **引擎環境**：Godot 4.8（GDScript 標準版）、M1 Apple Silicon 開發、渲染器鎖定 `Mobile`、物理引擎 `Jolt Physics`。
 - **MCP 優先**：操作場景樹、屬性與讀報錯優先使用 `godot-mcp-toolkit`，避免盲目手改 `.tscn` 破壞 UID；3D 建模優先使用 `blender` MCP 執行 `bpy` 腳本。
 - **合法目錄**：`scenes/`、`scripts/`、`config/`、`assets/`、`tests/`、`tools/`、`docs/`（含 `docs/archive/`）。
-- **硬體與延遲品質紅線**：所有實作必須符合 **iPhone 7（A10 / 2GB RAM）60fps 預算**（真機幀耗時 <= 16.67ms、M1 開發機等效壓測 <= 4.5ms、Draw Calls <= 120、三角面 <= 45,000、RAM <= 350MB）與 **低操控延遲標準**（輸入到動作 <= 16.67ms、端到端 <= 33.33ms）。
+- **硬體與延遲品質紅線**：所有實作必須符合 **iPhone XR/XS（A12）平均 50fps 預算**（真機量測窗口平均幀耗時 <= 20ms；M1 開發機平均幀耗時 <= 4.5ms；Draw Calls <= 120、三角面 <= 45,000、RAM <= 350MB）與 **低操控延遲標準**（輸入到動作 <= 16.67ms、端到端 <= 33.33ms）。
 - **先對標 BombSquad（M0–M8）、後自由演化（M9）**：所有武器、道具、角色、模式與視覺主題必須透過 **Resource 資料驅動**（`FeelConfig`、`WeaponResource`、`PowerupResource`、`CharacterConfig`、`GameModeRule`、`ThemeConfig`）與 **元件化組合**實作，跨系統一律透過 `EventBus` 解耦。M9 任務預設 `BLOCKED`，未獲 PO 明確指令前禁止解鎖。
 
 ## 4. 兩台電腦遠端協作與任務認領（`gaps.md`）

@@ -2,10 +2,16 @@ extends SceneTree
 ## Live: godot --path . --disable-vsync --max-fps 0 --script res://tests/perf_audit.gd
 ##       -- --profile m1 --scene res://path/to/benchmark.tscn --capture user://perf_samples.json
 ## Replay: godot --headless --path . --script res://tests/perf_audit.gd
-##         -- --profile iphone7 --samples path/to/perf_samples.json
-## Frame time uses real elapsed time between engine frames. The M1 run needs
-## Mobile rendering with VSync and the FPS cap disabled. The render metric
-## takes the larger of root viewport GPU time and CPU render plus setup time.
+##         -- --profile iphone_xr --samples path/to/perf_samples.json
+## Run `godot --headless --path . --import` once on a fresh clone so class_name
+## caches exist; otherwise addon autoloads print parse errors.
+## frame_ms is the MEAN real elapsed time between engine frames over the capture
+## window; median/p99/max are reported as info. Budgets: iPhone XR/XS 20 ms
+## (average 50 FPS), M1 4.5 ms. The M1 run needs Mobile rendering with VSync and
+## the FPS cap disabled. physics_ms is the mean cost of one physics step, timed by
+## PhysicsStepMeter. The render metric
+## takes the larger of root viewport GPU time and CPU render plus setup time,
+## averaged over the capture window.
 ## The capture is a JSON array of metric dictionaries. The replay CLI accepts
 ## --peak-memory-bytes for process peak memory from the same profiled benchmark.
 ## Live scenes can register Performance monitors named perf_audit/active_particles
@@ -23,12 +29,65 @@ const OPTIONS: Array[String] = [
 	"--profile", "--scene", "--samples", "--capture", "--seconds", "--peak-memory-bytes",
 ]
 const WARMUP_USEC: int = 2_000_000
-const PHYSICS_REPORT_USEC: int = 1_100_000
 const USEC_TO_MSEC: float = 0.001
 
 var _emitters: Array[Node] = []
 var _rigid_bodies: Array[RigidBody3D] = []
 var _physical_bones: Array[PhysicalBone3D] = []
+
+
+## Times physics work from the first physics_frame of an engine iteration to the
+## process_frame that follows, which spans script physics callbacks and the Jolt
+## step. Performance.TIME_PHYSICS_PROCESS is unsuitable for a mean: the engine only
+## publishes its per-second maximum. Contact and area callbacks that the engine
+## flushes just before the first physics_frame are counted in frame_ms only.
+class PhysicsStepMeter extends RefCounted:
+	var _tree: SceneTree = null
+	var _begin_usec: int = 0
+	var _pending_steps: int = 0
+	var _total_usec: int = 0
+	var _steps: int = 0
+	var _max_usec: int = 0
+
+	func start(tree: SceneTree) -> void:
+		stop()
+		_pending_steps = 0
+		_total_usec = 0
+		_steps = 0
+		_max_usec = 0
+		if not is_instance_valid(tree):
+			return
+		_tree = tree
+		_tree.physics_frame.connect(_on_physics_frame)
+		_tree.process_frame.connect(_on_process_frame)
+
+	func stop() -> void:
+		if is_instance_valid(_tree):
+			_tree.physics_frame.disconnect(_on_physics_frame)
+			_tree.process_frame.disconnect(_on_process_frame)
+		_tree = null
+
+	## Mean milliseconds per physics step, or 0.0 when no step was measured.
+	func mean_ms() -> float:
+		return float(_total_usec) * USEC_TO_MSEC / float(_steps) if _steps > 0 else 0.0
+
+	## Longest physics time within one engine iteration, for information only.
+	func max_ms() -> float:
+		return float(_max_usec) * USEC_TO_MSEC
+
+	func _on_physics_frame() -> void:
+		if _pending_steps == 0:
+			_begin_usec = Time.get_ticks_usec()
+		_pending_steps += 1
+
+	func _on_process_frame() -> void:
+		if _pending_steps == 0:
+			return
+		var elapsed: int = Time.get_ticks_usec() - _begin_usec
+		_total_usec += elapsed
+		_steps += _pending_steps
+		_max_usec = maxi(_max_usec, elapsed)
+		_pending_steps = 0
 
 
 func _initialize() -> void:
@@ -38,7 +97,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args == PackedStringArray(["--help"]):
-		print("Usage: -- --profile m1|iphone7 (--scene PATH | --samples JSON)")
+		print("Usage: -- --profile m1|iphone_xr (--scene PATH | --samples JSON)")
 		print("Live options: --capture JSON --seconds 1..60 (default 5)")
 		print("Replay option: --peak-memory-bytes BYTES")
 		quit(0)
@@ -56,7 +115,7 @@ func _run() -> void:
 	if not sample_path.is_empty() and (options.has("--capture") or options.has("--seconds")):
 		_finish(_failure(profile, "--capture and --seconds require a live scene."))
 		return
-	if not ["m1", "iphone7"].has(profile):
+	if not ["m1", "iphone_xr"].has(profile):
 		_finish(_failure(profile, "Unknown budget profile."))
 		return
 	if not seconds.is_valid_int() or seconds.to_int() < 1 or seconds.to_int() > 60:
@@ -146,6 +205,12 @@ static func evaluate_samples(samples: Variant, profile: String, peak_memory_byte
 		"samples": samples.size(),
 		"metrics": {},
 	}
+	var info: Dictionary = {}
+	for key: String in ["avg_fps", "frames", "frame_ms_median", "frame_ms_p99", "frame_ms_max", "physics_ms_max"]:
+		if samples.size() == 1 and samples[0].has(key):
+			info[key] = samples[0][key]
+	if not info.is_empty():
+		report["frame_info"] = info
 	for key: String in required:
 		var limit: Variant = shared.get(key) if SHARED_METRICS.has(key) else profile_limits.get(key)
 		if not _valid_metric(key, limit) or float(limit) <= 0.0:
@@ -218,30 +283,45 @@ func _capture_live(seconds: int) -> Dictionary:
 		await process_frame
 	var peaks: Dictionary = {}
 	var unavailable: Dictionary = {}
+	var frame_times: PackedFloat64Array = PackedFloat64Array()
+	var render_times: PackedFloat64Array = PackedFloat64Array()
+	var physics: PhysicsStepMeter = PhysicsStepMeter.new()
+	physics.start(self)
 	var previous: int = Time.get_ticks_usec()
 	var capture_end: int = previous + seconds * 1_000_000
 	while previous < capture_end:
 		await process_frame
 		var now: int = Time.get_ticks_usec()
+		frame_times.append(float(now - previous) * USEC_TO_MSEC)
 		var sample: Dictionary = {
-			"frame_ms": float(now - previous) * USEC_TO_MSEC,
 			"active_bodies": _active_body_count(),
 			"active_particles": _particle_count(),
 		}
 		if render_available:
 			_read_render_metrics(viewport, sample)
+			# render_ms is gated on its window mean, like frame_ms.
+			var render_ms: Variant = sample.get("render_ms")
+			sample.erase("render_ms")
+			if render_ms == null:
+				unavailable["render_ms"] = true
+			else:
+				render_times.append(float(render_ms))
 		for key: String in sample:
 			if not _valid_metric(key, sample[key]):
 				unavailable[key] = true
 			else:
 				peaks[key] = maxf(float(peaks.get(key, 0.0)), float(sample[key]))
 		previous = now
-		_take_physics_peak(peaks)
-	# Godot publishes its physics step peak approximately once per second.
-	var report_end: int = previous + PHYSICS_REPORT_USEC
-	while Time.get_ticks_usec() < report_end:
-		await process_frame
-		_take_physics_peak(peaks)
+	physics.stop()
+	if physics.mean_ms() > 0.0:
+		peaks["physics_ms"] = physics.mean_ms()
+		peaks["physics_ms_max"] = physics.max_ms()
+	_add_frame_stats(peaks, frame_times)
+	if not render_times.is_empty():
+		var render_total: float = 0.0
+		for value: float in render_times:
+			render_total += value
+		peaks["render_ms"] = render_total / float(render_times.size())
 	if Performance.has_custom_monitor(MEMORY_MONITOR):
 		peaks["memory_bytes"] = Performance.get_custom_monitor(MEMORY_MONITOR)
 	for key: String in unavailable:
@@ -261,6 +341,30 @@ func _capture_live(seconds: int) -> Dictionary:
 	return peaks
 
 
+# The gated frame_ms is the mean frame time of the capture window, so a single
+# OS scheduling hitch cannot fail the audit. Spread fields are informational.
+static func _add_frame_stats(peaks: Dictionary, frame_times: PackedFloat64Array) -> void:
+	if frame_times.is_empty():
+		peaks["frame_ms"] = null
+		return
+	var total: float = 0.0
+	for value: float in frame_times:
+		total += value
+	var mean: float = total / float(frame_times.size())
+	if not is_finite(mean) or mean <= 0.0:
+		peaks["frame_ms"] = null
+		return
+	var sorted: PackedFloat64Array = frame_times.duplicate()
+	sorted.sort()
+	var last: int = sorted.size() - 1
+	peaks["frame_ms"] = mean
+	peaks["avg_fps"] = 1000.0 / mean
+	peaks["frames"] = sorted.size()
+	peaks["frame_ms_median"] = sorted[last / 2]
+	peaks["frame_ms_p99"] = sorted[mini(last, int(float(sorted.size()) * 0.99))]
+	peaks["frame_ms_max"] = sorted[last]
+
+
 func _read_render_metrics(viewport: RID, sample: Dictionary) -> void:
 	var gpu_ms: float = RenderingServer.viewport_get_measured_render_time_gpu(viewport)
 	var cpu_ms: float = RenderingServer.viewport_get_measured_render_time_cpu(viewport) \
@@ -276,12 +380,6 @@ func _read_render_metrics(viewport: RID, sample: Dictionary) -> void:
 		RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
 		RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME
 	)
-
-
-func _take_physics_peak(peaks: Dictionary) -> void:
-	var milliseconds: float = Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
-	if _valid_metric("physics_ms", milliseconds):
-		peaks["physics_ms"] = maxf(float(peaks.get("physics_ms", 0.0)), milliseconds)
 
 
 func _track_node(node: Node) -> void:

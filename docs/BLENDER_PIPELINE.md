@@ -1,6 +1,6 @@
 # BLENDER_PIPELINE.md — 3D 資產與 Blender MCP 建模規範
 
-> 所有透過 Blender MCP 執行的 `bpy` 腳本必須遵守本規範，確保模型匯入 Godot 4.8 後比例、軸向、關節、材質與 iPhone 7 60fps 面數預算完全一致。
+> 所有透過 Blender MCP 執行的 `bpy` 腳本必須遵守本規範，確保模型匯入 Godot 4.8 後比例、軸向、關節、材質與 iPhone XR/XS 平均 50fps 面數預算完全一致。
 
 ## 1. 空間、原點與命名規範
 - **單位與比例**：Blender 場景單位設為 `METRIC`（`1.0 = 1m`），角色總高 `1.6m`，標準炸彈直徑 `0.45m`。
@@ -10,8 +10,8 @@
   - 炸彈與球體投擲物：原點設在**幾何中心 `(0, 0, 0)`**。
 - **匯出路徑與命名**：統一匯出至 `res://assets/models/<類別>/<名稱>.glb`（例如 `res://assets/models/bombs/bomb_basic.glb`），全小寫蛇形命名（`snake_case`）。
 
-## 2. BombSquad 風格化建模與 iPhone 7 面數預算
-- **幾何造型**：採用圓潤低多邊形（Low-Poly + Bevel 倒角或 Subdivision Level 1），單一角色總面數控制在 **`<= 3,000 tris`**，單張競技場控制在 **`<= 15,000 tris`**，確保 iPhone 7（A10）同屏 8 角色與大量爆炸時穩跑 60fps。
+## 2. BombSquad 風格化建模與 iPhone XR/XS 面數預算
+- **幾何造型**：採用圓潤低多邊形（Low-Poly + Bevel 倒角或 Subdivision Level 1），單一角色總面數控制在 **`<= 3,000 tris`**，單張競技場控制在 **`<= 15,000 tris`**，確保 iPhone XR/XS（A12）同屏 8 角色與大量爆炸時平均達 50fps 以上。
 - **角色分件規範（支援 Active Ragdoll）**：
   - 角色模型禁止合併成單一死板網格，必須拆分為獨立子物件並清楚命名：`Head`、`Torso`、`Hand_L`、`Hand_R`、`Foot_L`、`Foot_R`，各部件連接處保持球形圓潤，彎曲或進入布娃娃狀態時不破面。
 - **材質規範**：

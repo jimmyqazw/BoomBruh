@@ -232,7 +232,7 @@ M4 由 `GameModeRule` 決定計分、重生、地圖資格與波次資料。驗�
 
 原版爆炸從多個樣本抽選，出拳與腳步亦有分級或樣本變體。專案以 `EventBus` 事件驅動 SFX 池與畫面元素，音色、取樣、音樂及特效造型使用本專案素材。 [武器音效樣本](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/bomb.py#L139-L285) [角色與護盾](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazfactory.py#L115-L227) [冰球音效](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/game/hockey.py#L173-L206) [合作波次音效](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/game/onslaught.py#L186-L191)
 
-M6／M7 驗收時逐一跑過三種玩法入口、裝置離開與重新加入、窄／寬視窗、局內切換暫停、顏色保存及系列終局。測試多處同時爆發、快切場與終結瞬間輸入，驗證鏡頭與音效回收、幀預算與輸入延遲；完整 iPhone 7 60 fps 仍依里程碑真機規則驗證。
+M6／M7 驗收時逐一跑過三種玩法入口、裝置離開與重新加入、窄／寬視窗、局內切換暫停、顏色保存及系列終局。測試多處同時爆發、快切場與終結瞬間輸入，驗證鏡頭與音效回收、幀預算與輸入延遲；完整 iPhone XR/XS 平均 50 fps 仍依里程碑真機規則驗證。
 
 ---
 
