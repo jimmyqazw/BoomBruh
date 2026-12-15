@@ -159,9 +159,12 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 		return
 	_hit_entities[entity_id] = true
 	_apply_push(entity)
-	# Punches bat bombs away. Their fuse continues to own detonation.
+	# Punches bat bombs away. Their fuse continues to own detonation, except bombs that react to
+	# punches themselves (impact bombs and land mines, as in the original).
 	if (collider.collision_layer & BOMB_LAYER) == 0:
 		EventBus.publish_entity_hit(entity, _damage, _stun)
+	elif collider.has_method(&"on_punched"):
+		collider.call(&"on_punched")
 
 
 func _apply_push(body: Node3D) -> void:
