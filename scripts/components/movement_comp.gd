@@ -130,6 +130,8 @@ func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -
 		var brake: float = _positive_limit(feel_config.brake_acceleration, MAX_ACCELERATION)
 		return planar.move_toward(Vector2.ZERO, brake * step)
 	var run_strength: float = _positive_limit(Input.get_action_strength(_run), 1.0)
+	if _is_carrying():
+		run_strength = minf(run_strength, _positive_limit(feel_config.carry_run_ratio, 1.0))
 	var speed: float = lerpf(feel_config.walk_speed, feel_config.run_speed, run_strength)
 	var acceleration: float = lerpf(feel_config.walk_acceleration, feel_config.run_acceleration, run_strength)
 	acceleration = _positive_limit(acceleration, MAX_ACCELERATION)
@@ -151,3 +153,8 @@ func _try_jump(gravity: float) -> void:
 
 func _positive_limit(value: float, limit: float) -> float:
 	return clampf(value, 0.0, limit) if is_finite(value) else 0.0
+
+
+func _is_carrying() -> bool:
+	var carry: CarryComponent = get_node_or_null("../Carry") as CarryComponent
+	return is_instance_valid(carry) and carry.is_inside_tree() and carry.held_body() != null

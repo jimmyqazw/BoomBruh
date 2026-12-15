@@ -26,6 +26,12 @@ func _run() -> void:
 	await _frames(10)
 
 	await _spawned()
+	_check(_protected(1) and _protected(2), "fresh spawns get the original 1 second of spawn protection")
+	EventBus.publish_entity_hit(_main.get_actor(2), 50.0, 0.0)
+	await _frames(1)
+	_check(is_equal_approx((_main.get_actor(2).get_node("Health") as HealthComponent).current_health, 100.0),
+		"spawn protection blocks damage")
+	_unprotect()
 	await _movement()
 	await _punch()
 	await _bomb()
@@ -179,6 +185,7 @@ func _round_end() -> void:
 	while not _main.is_round_over() and guard < 10:
 		guard += 1
 		var p2: CharacterBody3D = _main.get_actor(2)
+		_unprotect()
 		if p2 != null:
 			EventBus.publish_entity_hit(p2, 999.0, 0.0)
 		await _seconds(0.25)
@@ -243,6 +250,20 @@ func _respawn_both() -> void:
 	_main.spawn_player(1)
 	_main.spawn_player(2)
 	await _frames(8)
+	_unprotect()
+
+
+func _protected(slot: int) -> bool:
+	var actor: CharacterBody3D = _main.get_actor(slot)
+	return actor != null and (actor.get_node("Health") as HealthComponent).is_invincible()
+
+
+## The checks below hit players right after spawning; clear the spawn protection first.
+func _unprotect() -> void:
+	for slot: int in [1, 2]:
+		var actor: CharacterBody3D = _main.get_actor(slot)
+		if actor != null:
+			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 
 
 func _press(action: StringName, pressed: bool) -> void:

@@ -167,8 +167,8 @@ func _zero_distance(weapon: WEAPON) -> void:
 	await _physics_steps(STEP_COUNT)
 	var success: bool = (
 		affected == 1 and _body_is_finite(body)
-		and body.linear_velocity.is_equal_approx(Vector3.UP * weapon.explosion_impulse)
-		and body.global_position.y > ORIGIN.y
+		and body.linear_velocity.is_equal_approx(weapon.calculate_explosion_impulse(ORIGIN, ORIGIN))
+		and body.linear_velocity.y > 0.0 and body.global_position.y > ORIGIN.y
 	)
 	_record("Zero-distance overlap", success, "Coincident target receives a finite upward impulse.")
 	await _clear_fixtures()
@@ -192,11 +192,14 @@ func _distance_falloff(weapon: WEAPON) -> void:
 	await _physics_steps(STEP_COUNT)
 	var affected: int = await _detonate(ORIGIN, weapon)
 	EventBus.entity_hit.disconnect(observe)
-	var strength: Vector2 = Vector2(weapon.damage, weapon.stun_amount)
+	# T-200b: damage follows the original's curve, stun stays linear.
+	var expect: Callable = func(distance: float) -> Vector2:
+		return Vector2(weapon.damage * weapon.damage_falloff(distance),
+			weapon.stun_amount * (1.0 - distance / weapon.explosion_radius))
 	var success: bool = (
-		affected == 3 and hits.get(near.get_instance_id()) == strength * 0.75
-		and hits.get(far.get_instance_id()) == strength * 0.25
-		and hits.get(pickup.get_instance_id()) == strength * 0.5
+		affected == 3 and (hits.get(near.get_instance_id(), Vector2.INF) as Vector2).is_equal_approx(expect.call(0.5))
+		and (hits.get(far.get_instance_id(), Vector2.INF) as Vector2).is_equal_approx(expect.call(1.5))
+		and (hits.get(pickup.get_instance_id(), Vector2.INF) as Vector2).is_equal_approx(expect.call(1.0))
 		and near.velocity.y > far.velocity.y and far.velocity.y > 0.0
 		and near.velocity.length() > far.velocity.length() and outside.velocity == Vector3.ZERO
 	)
@@ -345,7 +348,7 @@ func _resource_swaps(template: WEAPON) -> void:
 	await _physics_steps(STEP_COUNT)
 	var weapon_valid: bool = (
 		test_weapon.is_valid() and hits == 1 and _body_is_finite(target)
-		and target.linear_velocity.is_equal_approx(Vector3.UP * test_weapon.explosion_impulse)
+		and target.linear_velocity.is_equal_approx(test_weapon.calculate_explosion_impulse(ORIGIN, ORIGIN))
 		and is_equal_approx(template.explosion_impulse, initial_impulse)
 	)
 	await _clear_fixtures()

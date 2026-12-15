@@ -80,6 +80,7 @@ func spawn_player(slot: int) -> CharacterBody3D:
 	actor.transform = _spawn_transform(slot)
 	_tint(actor, slot)
 	players_root.add_child(actor)
+	health.grant_spawn_protection()
 	health.died.connect(_on_player_died.bind(slot, actor), CONNECT_ONE_SHOT)
 	_actors[slot] = actor
 	player_spawned.emit(slot, actor)

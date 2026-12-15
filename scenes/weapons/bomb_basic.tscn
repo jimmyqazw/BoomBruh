@@ -7,15 +7,15 @@ friction = 0.65
 bounce = 0.45
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_32iun"]
-radius = 0.225
+radius = 0.3
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_m22oa"]
 albedo_color = Color(0.14, 0.18, 0.24, 1)
 
 [sub_resource type="SphereMesh" id="SphereMesh_eu7r1"]
 material = SubResource("StandardMaterial3D_m22oa")
-radius = 0.225
-height = 0.45
+radius = 0.3
+height = 0.6
 radial_segments = 12
 rings = 4
 
@@ -47,7 +47,7 @@ shape = SubResource("SphereShape3D_32iun")
 mesh = SubResource("SphereMesh_eu7r1")
 
 [node name="FuseMarker" type="MeshInstance3D" parent="." unique_id=1063295500]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.234, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, 0)
 mesh = SubResource("SphereMesh_4qcx7")
 
 [node name="Blast" type="Area3D" parent="." unique_id=1230372456]

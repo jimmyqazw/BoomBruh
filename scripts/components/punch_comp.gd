@@ -70,13 +70,17 @@ func try_punch() -> bool:
 	_forward = heading.normalized()
 	var planar: Vector3 = _actor.velocity
 	planar.y = 0.0
-	var run_speed: float = _limit(feel.run_speed, MAX_SPEED)
-	var ratio: float = minf(_bounded_velocity(planar).length() / run_speed, 1.0) if run_speed > 0.0 else 0.0
+	var full_speed: float = _limit(feel.punch_full_speed, MAX_SPEED)
+	var linear: float = minf(_bounded_velocity(planar).length() / full_speed, 1.0) if full_speed > 0.0 else 0.0
+	# Original punches grow steeply with speed: walking is ~13% of a full-speed punch, not 40%.
+	var ratio: float = pow(linear, clampf(feel.punch_speed_exponent, 0.1, 8.0)) \
+		if is_finite(feel.punch_speed_exponent) else linear
 	var base_impulse: float = _limit(feel.punch_base_impulse, MAX_SPEED)
 	var base_stun: float = _limit(feel.punch_base_stun, MAX_DAMAGE_OR_STUN)
 	_impulse = lerpf(base_impulse, maxf(base_impulse, _limit(feel.punch_run_impulse, MAX_SPEED)), ratio)
 	_stun = lerpf(base_stun, maxf(base_stun, _limit(feel.punch_run_stun, MAX_DAMAGE_OR_STUN)), ratio)
-	_damage = _limit(feel.punch_damage, MAX_DAMAGE_OR_STUN)
+	var base_damage: float = _limit(feel.punch_damage, MAX_DAMAGE_OR_STUN)
+	_damage = lerpf(base_damage, maxf(base_damage, _limit(feel.punch_run_damage, MAX_DAMAGE_OR_STUN)), ratio)
 	_reach = _limit(feel.punch_reach, 2.0)
 	_shape.radius = maxf(0.01, _limit(feel.punch_radius, 1.0))
 	_windup = _limit(feel.punch_windup_seconds, 1.0)

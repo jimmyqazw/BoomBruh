@@ -21,7 +21,11 @@ extends Resource
 @export var punch_hit_seconds: float = 0.05
 @export var punch_duration_seconds: float = 0.28
 @export var punch_cooldown_seconds: float = 0.4
-@export var punch_damage: float = 10.0
+## Damage standing still; rises to punch_run_damage at punch_full_speed along (v / full)^exponent.
+@export var punch_damage: float = 4.6
+@export var punch_run_damage: float = 59.9
+@export var punch_full_speed: float = 5.4
+@export var punch_speed_exponent: float = 2.26
 @export var punch_base_impulse: float = 4.0
 @export var punch_run_impulse: float = 12.0
 @export var punch_base_stun: float = 25.0
@@ -29,10 +33,24 @@ extends Resource
 
 @export_group("Carry")
 @export var grab_radius: float = 0.70
+## Throw with a direction held (stick fully pushed).
 @export var throw_speed: float = 10.0
 @export_range(0.0, 89.0) var bomb_throw_elevation: float = 45.0
+## Throw with no direction held; partial stick input blends between the two.
+@export var idle_throw_speed: float = 10.0
+@export_range(0.0, 89.0) var idle_throw_elevation: float = 45.0
 @export_range(0.0, 89.0) var character_throw_elevation: float = 45.0
 @export var throw_velocity_inherit_ratio: float = 1.0
+## Throwing soon after picking up keeps only part of the horizontal speed.
+@export var quick_throw_seconds: float = 0.5
+@export_range(0.0, 1.0) var quick_throw_min_ratio: float = 0.4
+## Upward speed a just-picked-up object still has (the original pick-up lifts it); fades over quick_throw_seconds.
+@export var quick_throw_lift_speed: float = 0.0
+## Holding the bomb button and throwing with another button lobs lightly backwards.
+@export var back_throw_speed: float = 0.45
+@export_range(0.0, 89.0) var back_throw_elevation: float = 15.0
+## Carrying something limits the run input to this share (the original disables running).
+@export_range(0.0, 1.0) var carry_run_ratio: float = 0.0
 
 @export_group("Impacts")
 @export var hitstop_duration: float = 0.035
@@ -47,8 +65,10 @@ func is_valid() -> bool:
 		walk_speed, run_speed, walk_acceleration, run_acceleration, brake_acceleration, turn_damping,
 		jump_height, jump_cooldown, air_control_ratio, punch_reach, punch_radius,
 		punch_windup_seconds, punch_hit_seconds, punch_duration_seconds, punch_cooldown_seconds,
-		punch_damage, punch_base_impulse, punch_run_impulse, punch_base_stun, punch_run_stun,
-		grab_radius, throw_speed, bomb_throw_elevation, character_throw_elevation, throw_velocity_inherit_ratio,
+		punch_damage, punch_run_damage, punch_full_speed, punch_speed_exponent, punch_base_impulse, punch_run_impulse, punch_base_stun, punch_run_stun,
+		grab_radius, throw_speed, bomb_throw_elevation, idle_throw_speed, idle_throw_elevation,
+		character_throw_elevation, throw_velocity_inherit_ratio, quick_throw_seconds, quick_throw_min_ratio, quick_throw_lift_speed,
+		back_throw_speed, back_throw_elevation, carry_run_ratio,
 		hitstop_duration, camera_shake_max, padding_margin,
 	]:
 		if not is_finite(value) or value < 0.0:

@@ -370,7 +370,9 @@ func _play(scenario: String) -> String:
 		"spawn_protect":
 			var k: BombBase = _bomb("k", -0.5)
 			await _wait(0.4)
-			_spawn("b", 0.0, -1.0, 0.0, 2)
+			var fresh: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, 2)
+			# Mirrors the original probe's Spaz(start_invincible=True), as match spawners do.
+			(fresh.get_node("Health") as HealthComponent).grant_spawn_protection()
 			await _wait(0.3)
 			_mark("blast")
 			if _live(k):
@@ -453,7 +455,13 @@ func _sc_blast(fraction: float) -> void:
 	var b: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, 2)
 	await _wait(1.1)
 	var k: BombBase = _bomb("k", -fraction * BLAST_RADIUS)
-	# Detonate in the spawn step, before contacts can push the bomb away.
+	# The original detonates in the spawn step. Here the blast runs one step later, so the bomb
+	# gets no contacts meanwhile: at 10% of the radius it overlaps the target, which would
+	# otherwise slide out of it first.
+	k.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	k.freeze = true
+	k.collision_layer = 0
+	k.collision_mask = 0
 	_mark("blast")
 	_mark("blast_distance", snappedf(absf(b.global_position.x - k.global_position.x), 0.0001))
 	if _live(k):
