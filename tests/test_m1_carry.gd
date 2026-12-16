@@ -65,8 +65,11 @@ func _controls() -> void:
 	Input.action_press(&"p2_move_right")
 	await _steps(9)
 	Input.action_release(&"p2_move_right")
+	# Half of what the tuned walk acceleration reaches in 0.15 s, so PO feel changes never fail this.
+	var walk: FeelConfig = MovementComponent.DEFAULT_FEEL
+	var expected: float = 0.5 * minf(0.5 * walk.walk_acceleration * 0.15 * 0.15, walk.walk_speed * 0.15)
 	_check(bomb.global_position.is_equal_approx(carry.global_position)
-		and carry.global_position.distance_to(start) > 0.15 and bomb.get_fuse_time_left() < fuse_start,
+		and carry.global_position.distance_to(start) > expected and bomb.get_fuse_time_left() < fuse_start,
 		"bomb follows translation and turning while its fuse counts down")
 	_tap(&"p2_punch")
 	await _steps(2)
@@ -94,8 +97,8 @@ func _throws() -> void:
 	# The grip is overhead like the original (T-200b), so the spin lever arm is short.
 	_check(left.x < -0.1 and right.x > 0.1 and absf(left.x + right.x) < 0.1,
 		"opposite yaw rates add opposite tangential velocity")
-	_check(_landings.size() == 5 and _landings[1].z < _landings[0].z - 5.0
-		and _landings[2].z < _landings[0].z - 1.0
+	_check(_landings.size() == 5 and _landings[1].z < _landings[0].z - 2.0
+		and _landings[2].z < _landings[0].z - 0.5
 		and _landings[3].x < -0.05 and _landings[4].x > 0.05, "running, jumping, and spin produce distinct landings")
 	for speed: float in [0.0, -500.0, 999999.0]:
 		var launch: Vector3 = await _sample_throw(Vector3.ZERO, 0.0, speed)

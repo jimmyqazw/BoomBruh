@@ -123,7 +123,8 @@ func _bomb_capacity() -> void:
 		if carry.held_body() != null:
 			thrown += 1
 			_tap(&"p1_bomb")
-			await _frames(6)
+			# Wait for the bomb to leave the hand area; weaker tuned throws take longer.
+			await _frames(30)
 	_check(thrown == 3, "only 3 bombs can be in play at once (got %d)" % thrown)
 	await _seconds(3.2)
 	_tap(&"p1_bomb")

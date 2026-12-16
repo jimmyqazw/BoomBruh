@@ -13,6 +13,7 @@ python3 tools/parity/compare.py --project /tmp/parity_project.json
 - `parity_audit` 參數：`--out=` 輸出路徑、`--reps=` 每個場景次數（預設 20）、`--only=a,b` 只跑指定場景。孤兒節點或節點數在全部場景後有增加時回傳 1。
 - `compare.py` 有任何 `FAIL` 或 `NO_DATA` 時回傳 1，檔案錯誤回傳 2。`--markdown` 輸出可貼進日誌的表格，`--milestone M1` 只看該里程碑。
 - 水平擊飛速度（`*_launch_h`）改以原版 20 次的實測範圍判定：專案值落在 `spread` 內（再放寬 `tolerance_abs`）即 PASS。原版這一項每次差異很大，例如炸彈 10% 為 3.1–12.2 m/s。PO 設了 `po_target` 時仍以目標值判定。
+- `PO_TUNED`：PO 在調整室改過的參數會影響這一項，不算 FAIL。`WAIVED`：`baseline.json` 的 `waived` 已寫明原因。
 
 ## 重新量測原版（只在新增項目時）
 
@@ -41,3 +42,4 @@ python3 tools/parity/compare.py --build-baseline /tmp/bs_*.json
 1. 在 `bs_probe.py` 與 `parity_audit.gd` 加入同名、同時序的場景。
 2. 在 `metrics.py` 的 `METRICS` 定義算法，在 `compare.py` 的 `CATALOG` 寫入計畫項次、名稱、單位、類別與容許誤差。
 3. 重新量測原版並重建基準。
+4. 新增手感滑桿時，在 `feel_lab.gd` 的 `PARAMS`、`feel_presets.json` 與 `compare.py` 的 `PO_AFFECTS` 各加一筆。

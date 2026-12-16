@@ -238,4 +238,4 @@ M6／M7 驗收時逐一跑過三種玩法入口、裝置離開與重新加入、
 
 ## 6. PO（總監）手感翻譯字典（Director Prompt Dictionary）
 
-手感字典統一維護在 `docs/parity/PLAN.md` §12.4，避免兩份不同步。
+手感字典統一維護在 `docs/parity/PLAN.md` §12.4，避免兩份不同步。PO 已微調的數值見 `config/po_feel.json`，優先於本文件。

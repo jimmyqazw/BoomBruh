@@ -71,7 +71,9 @@ func _movement() -> void:
 	_press(&"p1_move_up", false)
 	await _frames(2)
 	p1 = _main.get_actor(1)
-	_check(p1 != null and p1.global_position.z < start.z - 0.3, "player 1 moves from keyboard actions")
+	var feel: FeelConfig = MovementComponent.DEFAULT_FEEL
+	var expected: float = 0.5 * minf(0.5 * feel.walk_acceleration / 9.0, feel.walk_speed / 3.0)
+	_check(p1 != null and p1.global_position.z < start.z - expected, "player 1 moves from keyboard actions")
 
 
 func _punch() -> void:

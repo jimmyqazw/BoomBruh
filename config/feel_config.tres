@@ -5,14 +5,14 @@
 [resource]
 script = ExtResource("1")
 walk_speed = 2.3
-run_speed = 6.5
-walk_acceleration = 18.0
-run_acceleration = 12.0
-brake_acceleration = 18.0
+run_speed = 6.2
+walk_acceleration = 7.0
+run_acceleration = 2.5
+brake_acceleration = 12.0
 turn_damping = 8.0
 jump_height = 0.45
 jump_cooldown = 0.25
-air_control_ratio = 0.2
+air_control_ratio = 0.05
 punch_reach = 0.63
 punch_radius = 0.25
 punch_windup_seconds = 0.08

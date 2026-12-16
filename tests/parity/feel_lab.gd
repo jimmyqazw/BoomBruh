@@ -4,6 +4,9 @@ extends Node3D
 ## Run: godot --path . res://tests/parity/feel_lab.tscn
 ## Keys: 1-5 station, R restart, F1/F2/F3 parameter set, B detonate (blast station), Esc release mouse.
 ## Player 1 controls (WASD/arrows per Input Map, run, jump, punch, grab, bomb) drive the test character.
+## Saving writes config/*.tres and project.godot directly and records the choice in
+## config/po_feel.json. Development continues with those values; anything not listed there
+## follows the original game (feel_presets.json). Nothing waits for the PO.
 ## Self-test: godot --headless --path . res://tests/parity/feel_lab.tscn -- --selftest
 
 const PLAYER: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
@@ -12,8 +15,20 @@ const BASE_FEEL: FeelConfig = preload("res://config/feel_config.tres")
 const BASE_WEAPON: WeaponResource = preload("res://config/weapon_resource.tres")
 const BASE_CHARACTER: CharacterConfig = preload("res://config/character_config.tres")
 const PRESETS_PATH: String = "res://tests/parity/feel_presets.json"
-const CANDIDATE_PATH: String = "res://tests/parity/feel_candidate.json"
-const SET_NAMES: Array[String] = ["F1 最接近原版", "F2 目前專案", "F3 PO 調整中"]
+const TUNING_FILE: String = "config/po_feel.json"
+const BLIND_PATH: String = "user://feel_blind.json"
+const OWNER_FILES: Dictionary = {
+	"feel": "config/feel_config.tres", "weapon": "config/weapon_resource.tres",
+	"character": "config/character_config.tres", "world": "project.godot",
+}
+const GRAVITY_KEY: String = "3d/default_gravity"
+## Every other explosive keeps its ratio to the basic bomb when the PO changes a blast slider.
+const OTHER_BLASTS: Array[String] = [
+	"config/weapons/ice_bomb.tres", "config/weapons/sticky_bomb.tres",
+	"config/weapons/impact_bomb.tres", "config/weapons/land_mine.tres",
+	"config/powerups/curse_blast.tres",
+]
+const SET_NAMES: Array[String] = ["F1 最接近原版", "F2 目前專案", "F3 我的調整"]
 const STATIONS: Array[String] = ["1 跑道", "2 跳台", "3 投擲靶", "4 爆炸假人", "5 出拳假人"]
 const STATION_ORIGINS: Array[Vector3] = [
 	Vector3(-14.0, 0.0, -20.0), Vector3(0.0, 0.0, -20.0), Vector3(-14.0, 0.0, 0.0),
@@ -22,26 +37,28 @@ const STATION_ORIGINS: Array[Vector3] = [
 const BLAST_FRACTIONS: Array[float] = [0.10, 0.25, 0.50, 0.75, 0.95]
 
 ## Every slider: id, plain label, owner (feel / weapon / character / world), property, min, max, step,
-## and the stations where it is shown (PLAN §12.1: only the 2-4 relevant sliders per station).
+## and the stations where it is shown. "linked" properties of the same owner keep their ratio to it.
 const PARAMS: Array[Dictionary] = [
-	{"id": "run_acceleration", "label": "起步快慢", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
+	{"id": "walk_speed", "label": "走多快", "owner": "feel", "min": 1.0, "max": 6.0, "step": 0.1, "st": [0]},
+	{"id": "walk_acceleration", "label": "走路起步快慢", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
+	{"id": "run_acceleration", "label": "跑步起步快慢", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
 	{"id": "run_speed", "label": "跑多快", "owner": "feel", "min": 2.0, "max": 12.0, "step": 0.1, "st": [0]},
 	{"id": "brake_acceleration", "label": "放手停多快（越大滑越短）", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
 	{"id": "turn_damping", "label": "轉向靈活", "owner": "feel", "min": 1.0, "max": 30.0, "step": 0.5, "st": [0]},
 	{"id": "gravity", "label": "下墜快慢（重力）", "owner": "world", "min": 5.0, "max": 40.0, "step": 0.5, "st": [1, 2]},
 	{"id": "jump_height", "label": "跳多高", "owner": "feel", "min": 0.1, "max": 1.5, "step": 0.01, "st": [1]},
 	{"id": "air_control_ratio", "label": "空中改向", "owner": "feel", "min": 0.0, "max": 1.0, "step": 0.01, "st": [1]},
-	{"id": "throw_speed", "label": "丟多遠", "owner": "feel", "min": 1.0, "max": 20.0, "step": 0.1, "st": [2]},
-	{"id": "bomb_throw_elevation", "label": "丟多高（仰角）", "owner": "feel", "min": 0.0, "max": 85.0, "step": 1.0, "st": [2]},
+	{"id": "throw_speed", "label": "丟多遠", "owner": "feel", "min": 1.0, "max": 20.0, "step": 0.1, "st": [2], "linked": ["idle_throw_speed"]},
+	{"id": "bomb_throw_elevation", "label": "丟多高（仰角）", "owner": "feel", "min": 1.0, "max": 85.0, "step": 0.1, "st": [2], "linked": ["idle_throw_elevation"]},
 	{"id": "throw_velocity_inherit_ratio", "label": "甩彈帶速度", "owner": "feel", "min": 0.0, "max": 2.0, "step": 0.05, "st": [2]},
-	{"id": "explosion_impulse", "label": "炸飛多遠", "owner": "weapon", "min": 0.0, "max": 60.0, "step": 0.5, "st": [3]},
+	{"id": "explosion_impulse", "label": "炸飛力道", "owner": "weapon", "min": 0.0, "max": 60.0, "step": 0.5, "st": [3]},
 	{"id": "upward_lift", "label": "炸飛多高", "owner": "weapon", "min": 0.0, "max": 1.0, "step": 0.01, "st": [3]},
 	{"id": "damage", "label": "炸彈傷害", "owner": "weapon", "min": 0.0, "max": 200.0, "step": 1.0, "st": [3]},
-	{"id": "stun_amount", "label": "炸彈擊倒力", "owner": "weapon", "min": 0.0, "max": 600.0, "step": 5.0, "st": [3]},
-	{"id": "ragdoll_recovery_seconds", "label": "倒地多久", "owner": "character", "min": 0.1, "max": 4.0, "step": 0.05, "st": [3, 4]},
-	{"id": "punch_run_impulse", "label": "拳頭力道", "owner": "feel", "min": 0.0, "max": 40.0, "step": 0.5, "st": [4]},
-	{"id": "punch_run_stun", "label": "重拳擊倒力", "owner": "feel", "min": 0.0, "max": 300.0, "step": 5.0, "st": [4]},
-	{"id": "punch_damage", "label": "出拳傷害", "owner": "feel", "min": 0.0, "max": 100.0, "step": 1.0, "st": [4]},
+	{"id": "knockout_damage_percent", "label": "多重的傷害才會倒地（%）", "owner": "character", "min": 1.0, "max": 100.0, "step": 0.1, "st": [3, 4]},
+	{"id": "max_knockout_seconds", "label": "倒地多久", "owner": "character", "min": 0.1, "max": 4.0, "step": 0.001, "st": [3, 4], "linked": ["knockout_seconds_per_percent", "ragdoll_recovery_seconds"]},
+	{"id": "punch_run_impulse", "label": "跑步拳擊退力道", "owner": "feel", "min": 0.0, "max": 40.0, "step": 0.5, "st": [4]},
+	{"id": "punch_run_damage", "label": "跑步拳傷害", "owner": "feel", "min": 0.0, "max": 100.0, "step": 0.1, "st": [4]},
+	{"id": "punch_damage", "label": "站著拳傷害", "owner": "feel", "min": 0.0, "max": 100.0, "step": 0.1, "st": [4]},
 ]
 
 var _sets: Array[Dictionary] = [{}, {}, {}]
@@ -57,6 +74,9 @@ var _player: CharacterBody3D
 var _ui_rows: Dictionary = {}
 var _panel: VBoxContainer
 var _status: Label
+var _message: String = ""
+## Project folder that saving writes to. The self-test points it at a scratch copy.
+var _root: String = "res://"
 var _camera: Camera3D
 var _selftest_failures: int = 0
 
@@ -120,13 +140,23 @@ func _write(param: Dictionary, value: float) -> void:
 	match String(param.owner):
 		"feel":
 			_feel.set(param.id, value)
+			_write_linked(param, value, _feel, BASE_FEEL)
 		"weapon":
 			_weapon.set(param.id, value)
 		"character":
 			_character.set(param.id, value)
+			_write_linked(param, value, _character, BASE_CHARACTER)
 		"world":
 			if is_inside_tree():
 				PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, value)
+
+
+func _write_linked(param: Dictionary, value: float, target: Resource, base: Resource) -> void:
+	var before: float = float(base.get(param.id))
+	if before <= 0.0:
+		return
+	for key: String in param.get("linked", []):
+		target.set(key, float(base.get(key)) * value / before)
 
 
 func set_param(id: String, value: float) -> void:
@@ -287,7 +317,8 @@ func _build_ui() -> void:
 		_panel.add_child(row)
 		_ui_rows[param.id] = [row, label, slider]
 	var buttons: HBoxContainer = HBoxContainer.new()
-	for spec: Array in [["還原", _reset_po_set], ["存成候選", save_candidate], ["盲測", start_blind_test]]:
+	for spec: Array in [["儲存並套用", save_tuning], ["放棄未儲存", _reset_po_set],
+			["本頁恢復原版", restore_station], ["盲測", start_blind_test]]:
 		var button: Button = Button.new()
 		button.text = spec[0]
 		button.focus_mode = Control.FOCUS_NONE
@@ -312,8 +343,9 @@ func _refresh_ui() -> void:
 	var set_label: String = SET_NAMES[_current_set]
 	if _blind:
 		set_label = "盲測組 %s" % ["A", "B", "C"][_blind_order.find(_current_set)]
-	_status.text = "%s ｜ %s\n數字鍵切換測試站、R 重來、F1/F2/F3 切換參數組%s" % [
-		STATIONS[_station], set_label, "、B 引爆" if _station == 3 else ""]
+	_status.text = "%s ｜ %s\n數字鍵切換測試站、R 重來、F1/F2/F3 切換參數組%s%s" % [
+		STATIONS[_station], set_label, "、B 引爆" if _station == 3 else "",
+		"" if _message.is_empty() else "\n" + _message]
 	var values: Dictionary = _sets[_current_set]
 	for param: Dictionary in PARAMS:
 		var row: Array = _ui_rows[param.id]
@@ -329,22 +361,145 @@ func _refresh_ui() -> void:
 
 
 func _reset_po_set() -> void:
+	_message = ""
 	_sets[2] = _sets[1].duplicate()
 	_apply_set(2)
 
 
-func save_candidate() -> bool:
-	var data: Dictionary = {
-		"saved_at": Time.get_datetime_string_from_system(false, true),
-		"station": STATIONS[_station], "values": _sets[2], "project": _sets[1], "original": _sets[0],
-	}
-	var file: FileAccess = FileAccess.open(CANDIDATE_PATH, FileAccess.WRITE)
-	if file == null:
-		push_warning("feel_lab: cannot write %s" % CANDIDATE_PATH)
-		return false
-	file.store_string(JSON.stringify(data, "\t"))
-	file.close()
+## Puts this station's sliders back on the original game's values. Saving makes it permanent.
+func restore_station() -> void:
+	for param: Dictionary in PARAMS:
+		if (param.st as Array).has(_station):
+			_sets[2][param.id] = _sets[0][param.id]
+	_message = "本頁已換成原版值，按「儲存並套用」才會生效"
+	_apply_set(2)
+
+
+## Writes the PO set into the project's own config files. Returns false and changes nothing
+## when any file cannot be read or lacks a key.
+func save_tuning() -> bool:
+	var texts: Dictionary = {}
+	var record: Dictionary = _load_tuning()
+	var tuned: Dictionary = record.get("tuned", {})
+	var changes: PackedStringArray = []
+	for param: Dictionary in PARAMS:
+		var id: String = param.id
+		var before: float = float(_sets[1][id])
+		var value: float = float(_sets[2][id])
+		var original: float = float(_sets[0][id])
+		if not _same(value, before):
+			if not _patch_param(texts, param, before, value):
+				_say("儲存失敗，專案沒有變更")
+				return false
+			changes.append("%s %s → %s" % [param.label, _short(before), _short(value)])
+		if _same(value, original):
+			tuned.erase(id)
+		elif not _same(value, before) or tuned.has(id):
+			tuned[id] = {
+				"label": param.label, "file": OWNER_FILES[param.owner],
+				"key": GRAVITY_KEY if param.owner == "world" else id,
+				"value": value, "original": original,
+			}
+	if changes.is_empty():
+		_say("沒有變更")
+		return true
+	record["tuned"] = tuned
+	record["saved_at"] = Time.get_datetime_string_from_system(false, true)
+	record["last_change"] = changes
+	texts[TUNING_FILE] = JSON.stringify(record, "\t", false) + "\n"
+	for path: String in texts:
+		var file: FileAccess = FileAccess.open(_root.path_join(path), FileAccess.WRITE)
+		if file == null or not file.store_string(texts[path]):
+			_say("無法寫入 %s" % path)
+			return false
+		file.close()
+	if _root == "res://":
+		_adopt_saved_values()
+	_sets[1] = _sets[2].duplicate()
+	_say("已儲存並套用：" + "、".join(changes))
 	return true
+
+
+func _load_tuning() -> Dictionary:
+	var path: String = _root.path_join(TUNING_FILE)
+	if FileAccess.file_exists(path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary:
+			return parsed
+	return {"_note": "PO 在手感調整室儲存的數值。沒列在 tuned 的項目一律依原版。", "tuned": {}}
+
+
+func _patch_param(texts: Dictionary, param: Dictionary, before: float, value: float) -> bool:
+	var path: String = OWNER_FILES[param.owner]
+	if param.owner == "world":
+		return _patch(texts, path, GRAVITY_KEY, value)
+	if not _patch(texts, path, param.id, value):
+		return false
+	if before <= 0.0:
+		return true
+	for key: String in param.get("linked", []):
+		if not _scale(texts, path, key, value / before):
+			return false
+	if param.owner == "weapon":
+		for other: String in OTHER_BLASTS:
+			if not _scale(texts, other, param.id, value / before):
+				return false
+	return true
+
+
+func _scale(texts: Dictionary, path: String, key: String, ratio: float) -> bool:
+	var found: RegExMatch = _find_key(texts, path, key)
+	return found != null and _patch(texts, path, key, found.get_string(2).to_float() * ratio)
+
+
+func _patch(texts: Dictionary, path: String, key: String, value: float) -> bool:
+	var found: RegExMatch = _find_key(texts, path, key)
+	if found == null or not is_finite(value):
+		return false
+	var text: String = texts[path]
+	texts[path] = text.substr(0, found.get_start(2)) + _number(value) + text.substr(found.get_end(2))
+	return true
+
+
+func _find_key(texts: Dictionary, path: String, key: String) -> RegExMatch:
+	if not texts.has(path):
+		texts[path] = FileAccess.get_file_as_string(_root.path_join(path))
+	var regex: RegEx = RegEx.create_from_string("(?m)^(%s\\s*=\\s*)([-+0-9.eE]+)[ \\t]*$" % key)
+	return regex.search(texts[path])
+
+
+func _adopt_saved_values() -> void:
+	for param: Dictionary in PARAMS:
+		var value: float = float(_sets[2][param.id])
+		match String(param.owner):
+			"feel":
+				_write_linked(param, value, BASE_FEEL, BASE_FEEL)
+				BASE_FEEL.set(param.id, value)
+			"weapon":
+				BASE_WEAPON.set(param.id, value)
+			"character":
+				_write_linked(param, value, BASE_CHARACTER, BASE_CHARACTER)
+				BASE_CHARACTER.set(param.id, value)
+			"world":
+				ProjectSettings.set_setting("physics/" + GRAVITY_KEY, value)
+
+
+func _say(text: String) -> void:
+	_message = text
+	_refresh_ui()
+
+
+func _same(a: float, b: float) -> bool:
+	return absf(a - b) < 0.0005
+
+
+func _number(value: float) -> String:
+	var text: String = String.num(value, 4)
+	return text if text.contains(".") else text + ".0"
+
+
+func _short(value: float) -> String:
+	return String.num(value, 2)
 
 
 func start_blind_test() -> void:
@@ -360,8 +515,9 @@ func pick_blind(choice: int) -> int:
 	var picked: int = _blind_order[choice]
 	_blind = false
 	_status.text = "盲測結果：%s 是 %s" % [["A", "B", "C"][choice], SET_NAMES[picked]]
+	_message = _status.text
 	var log: Dictionary = {"blind_pick": SET_NAMES[picked], "order": _blind_order}
-	var file: FileAccess = FileAccess.open(CANDIDATE_PATH.replace(".json", "_blind.json"), FileAccess.WRITE)
+	var file: FileAccess = FileAccess.open(BLIND_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(log))
 		file.close()
@@ -416,7 +572,7 @@ func _selftest() -> void:
 	# Reset, candidate file, blind test, rapid station switching.
 	_reset_po_set()
 	_check(is_equal_approx(_feel.run_speed, BASE_FEEL.run_speed), "reset restores the project set")
-	_check(save_candidate() and FileAccess.file_exists(CANDIDATE_PATH), "candidate file is written")
+	_selftest_save()
 	start_blind_test()
 	var picked: int = pick_blind(1)
 	_check(picked >= 0 and not _blind, "blind test reveals the picked set")
@@ -435,11 +591,67 @@ func _selftest() -> void:
 		detonate_blast()
 		await get_tree().create_timer(0.05).timeout
 	_check(_player.global_position.is_finite(), "30 rapid detonations stay finite")
-	if FileAccess.file_exists(CANDIDATE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(CANDIDATE_PATH))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(CANDIDATE_PATH.replace(".json", "_blind.json")))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(BLIND_PATH))
 	print("FEEL_LAB SELFTEST %s (%d failures)" % ["PASS" if _selftest_failures == 0 else "FAIL", _selftest_failures])
 	get_tree().quit(0 if _selftest_failures == 0 else 1)
+
+
+## Saves into a scratch copy so the real project is never touched by the self-test.
+func _selftest_save() -> void:
+	var files: Array[String] = OTHER_BLASTS.duplicate()
+	files.append_array(OWNER_FILES.values())
+	files.append("config/po_feel.json")
+	var scratch: String = "user://feel_selftest"
+	for path: String in files:
+		DirAccess.make_dir_recursive_absolute(scratch.path_join(path).get_base_dir())
+		var copy: FileAccess = FileAccess.open(scratch.path_join(path), FileAccess.WRITE)
+		if copy:
+			copy.store_string(FileAccess.get_file_as_string("res://" + path) if FileAccess.file_exists("res://" + path) else "{}")
+			copy.close()
+	var real_before: String = FileAccess.get_file_as_string("res://config/feel_config.tres")
+	var project: Dictionary = _sets[1].duplicate()
+	_root = scratch
+	for param: Dictionary in PARAMS:
+		# Raise every value 10%, staying inside the slider range.
+		set_param(param.id, minf(float(project[param.id]) * 1.1, float(param.max)))
+	_check(save_tuning(), "saving writes the config files")
+	var tuned: Dictionary = _load_tuning().get("tuned", {})
+	var texts: Dictionary = {}
+	for param: Dictionary in PARAMS:
+		var key: String = GRAVITY_KEY if param.owner == "world" else String(param.id)
+		var found: RegExMatch = _find_key(texts, OWNER_FILES[param.owner], key)
+		_check(found != null and absf(found.get_string(2).to_float() - float(_sets[2][param.id])) < 0.001,
+			"%s is saved" % param.id)
+		_check(tuned.has(param.id) or _same(_sets[2][param.id], _sets[0][param.id]), "%s is recorded" % param.id)
+		for linked: String in param.get("linked", []):
+			var base: Resource = BASE_FEEL if param.owner == "feel" else BASE_CHARACTER
+			var ratio: float = float(_sets[2][param.id]) / float(project[param.id])
+			_check(absf(_find_key(texts, OWNER_FILES[param.owner], linked).get_string(2).to_float()
+				- float(base.get(linked)) * ratio) < 0.001, "%s follows %s" % [linked, param.id])
+	var mine: WeaponResource = load("res://config/weapons/land_mine.tres")
+	_check(absf(_find_key(texts, "config/weapons/land_mine.tres", "explosion_impulse").get_string(2).to_float()
+		- mine.explosion_impulse * 1.1) < 0.01, "other bombs keep their ratio")
+	_check(save_tuning() and _message == "沒有變更", "saving twice changes nothing")
+	for i: int in range(STATIONS.size()):
+		_station = i
+		restore_station()
+	_check(save_tuning() and (_load_tuning().get("tuned", {"x": 1}) as Dictionary).is_empty(),
+		"restoring the original clears the record")
+	# A missing key must abort before any file is written.
+	var broken: FileAccess = FileAccess.open(scratch.path_join("config/weapons/ice_bomb.tres"), FileAccess.WRITE)
+	broken.store_string("[resource]\n")
+	broken.close()
+	var weapon_before: String = FileAccess.get_file_as_string(scratch.path_join("config/weapon_resource.tres"))
+	set_param("damage", 55.0)
+	_check(not save_tuning(), "a missing key is reported")
+	_check(FileAccess.get_file_as_string(scratch.path_join("config/weapon_resource.tres")) == weapon_before,
+		"a failed save changes nothing")
+	for path: String in files:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(scratch.path_join(path)))
+	_root = "res://"
+	_sets[1] = project
+	_reset_po_set()
+	_check(FileAccess.get_file_as_string("res://config/feel_config.tres") == real_before, "the self-test leaves the project untouched")
 
 
 func _live_value(param: Dictionary) -> float:

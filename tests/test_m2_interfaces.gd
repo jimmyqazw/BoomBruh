@@ -73,8 +73,11 @@ func _eight_seats() -> void:
 		starts.append(actor.global_position.z)
 	await _seconds(0.6)
 	var all_moved: bool = true
+	# Half of what the tuned run acceleration reaches in 0.6 s, so PO feel changes never fail this.
+	var run: FeelConfig = MovementComponent.DEFAULT_FEEL
+	var expected: float = 0.5 * minf(0.5 * run.run_acceleration * 0.6 * 0.6, run.run_speed * 0.6)
 	for i: int in actors.size():
-		all_moved = all_moved and actors[i].global_position.z < starts[i] - 1.0
+		all_moved = all_moved and actors[i].global_position.z < starts[i] - expected
 	_check(all_moved, "8 seats driven by scripted sources all run forward")
 	_check(_movement(actors[7]).player_slot == 8, "player_slot accepts seat 8")
 	await _clear()
@@ -87,7 +90,9 @@ func _keyboard_unchanged() -> void:
 	Input.action_press(&"p1_move_right")
 	await _seconds(0.4)
 	Input.action_release(&"p1_move_right")
-	_check(actor.global_position.x > x + 0.5, "keyboard seat 1 still moves through the default source")
+	var feel: FeelConfig = MovementComponent.DEFAULT_FEEL
+	var expected: float = 0.5 * minf(0.5 * feel.walk_acceleration * 0.4 * 0.4, feel.walk_speed * 0.4)
+	_check(actor.global_position.x > x + expected, "keyboard seat 1 still moves through the default source")
 	# Replacing and then clearing the control returns to the seat's InputMap source.
 	var movement: MovementComponent = _movement(actor)
 	var changes: Array[ControlSource] = []

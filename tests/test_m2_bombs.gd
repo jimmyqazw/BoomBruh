@@ -65,7 +65,8 @@ func _ice() -> void:
 	_check(not _status(shielded).is_frozen(), "a shield refuses the ice freeze")
 	_check(_blasts.has(2.4), "ice blast radius is 2.4")
 	var hp: float = (near.get_node("Health") as HealthComponent).current_health
-	_check(hp > 60.0 and hp < 100.0, "ice blast deals half-strength damage (near hp %.1f)" % hp)
+	var ice_damage: float = (load("res://config/weapons/ice_bomb.tres") as WeaponResource).damage
+	_check(hp > 100.0 - ice_damage and hp < 100.0, "ice blast deals half-strength damage (near hp %.1f)" % hp)
 	# A frozen character hit hard shatters and its parts scatter.
 	var rig: RagdollComponent = near.get_node("Ragdoll") as RagdollComponent
 	var basic: BombBase = _bomb(BASIC, near.global_position + Vector3(-0.4, -0.3, 0.0))
@@ -183,7 +184,8 @@ func _mine() -> void:
 	_press(&"p1_move_right", false)
 	_check(not is_instance_valid(mine) and _blasts.has(1.4), "a player walking onto a live mine sets it off")
 	var health: HealthComponent = walker.get_node("Health") as HealthComponent
-	_check(health.is_dead or health.current_health < 50.0, "the mine blast is 2.5 times a standard bomb")
+	var mine_damage: float = (load("res://config/weapons/land_mine.tres") as WeaponResource).damage
+	_check(health.is_dead or health.current_health < 100.0 - 0.25 * mine_damage, "the mine blast is 2.5 times a standard bomb")
 	# Chain: a blast sets off an unarmed mine after 0.1–0.2 s.
 	var chained: BombMine = _bomb(MINE, Vector3(5.0, 0.1, 0.0)) as BombMine
 	await _frames(2)

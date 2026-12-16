@@ -11,3 +11,6 @@ mass = 1.0
 max_health = 100.0
 stun_threshold = 100.0
 ragdoll_recovery_seconds = 1.0
+knockout_damage_percent = 26.4
+knockout_seconds_per_percent = 0.0379
+max_knockout_seconds = 1.083

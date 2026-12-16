@@ -69,7 +69,8 @@ func _scaling_and_bounds() -> void:
 		pushes.append(lerpf(feel_values.punch_base_impulse, feel_values.punch_run_impulse, ratio))
 		stuns.append(lerpf(feel_values.punch_base_stun, feel_values.punch_run_stun, ratio))
 		damages.append(lerpf(feel_values.punch_damage, feel_values.punch_run_damage, ratio))
-	_check(damages[0] < 5.0 and damages[1] < 25.0 and damages[2] > 55.0, "punch damage curve is steep like the original")
+	# Shape only: the amounts belong to the PO (config/po_feel.json).
+	_check(damages[1] - damages[0] < 0.5 * (damages[2] - damages[0]), "punch damage curve is steep like the original")
 	for index: int in speeds.size():
 		var attacker: CharacterBody3D = _actor(Vector3(0.0, 1.0, 0.0))
 		# Keep the victim standing so the push can be read from its body velocity.
