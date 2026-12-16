@@ -17,6 +17,9 @@ const CHAIN_DELAY_MAX: float = 0.2
 @onready var _blast: Area3D = $Blast
 @onready var _blast_sphere: SphereShape3D = $Blast/Collision.shape as SphereShape3D
 
+## The character that planted this bomb, credited for its hits. Null for world bombs.
+var source: Node3D
+
 var _fuse_remaining: float = 0.0
 var _explosion_requested: bool = false
 var _exploded: bool = false
@@ -186,7 +189,8 @@ func _apply_blast(target: Node3D, origin: Vector3, data: WeaponResource) -> void
 		_apply_impulse(target, impulse)
 	var damage: float = maxf(0.0, data.damage) if is_finite(data.damage) else 0.0
 	var stun: float = maxf(0.0, data.stun_amount) if is_finite(data.stun_amount) else 0.0
-	EventBus.publish_entity_hit(target, damage * damage_falloff, stun * falloff)
+	var cause: Node3D = source if is_instance_valid(source) and source != target else null
+	EventBus.publish_entity_hit(target, damage * damage_falloff, stun * falloff, cause, data.weapon_id)
 
 
 func _apply_impulse(target: Node3D, impulse: Vector3) -> void:
@@ -195,14 +199,22 @@ func _apply_impulse(target: Node3D, impulse: Vector3) -> void:
 		var rigid: RigidBody3D = target
 		if not rigid.freeze and is_finite(rigid.mass) and rigid.mass > 0.0:
 			rigid.sleeping = false
-			rigid.linear_velocity = _after_impulse(rigid.linear_velocity, impulse, rigid.mass)
+			var kick: Vector3 = impulse / rigid.mass
+			if rigid.get_parent() is RagdollComponent:
+				kick = _character_kick(kick)
+			rigid.linear_velocity = _after_impulse(rigid.linear_velocity, kick, 1.0)
 	elif target is CharacterBody3D:
 		var character: CharacterBody3D = target
-		character.velocity = _after_impulse(character.velocity, impulse, 1.0)
+		character.velocity = _after_impulse(character.velocity, _character_kick(impulse), 1.0)
 	elif target is PhysicalBone3D:
 		var bone: PhysicalBone3D = target
 		if bone.is_simulating_physics() and is_finite(bone.mass) and bone.mass > 0.0:
 			bone.linear_velocity = _after_impulse(bone.linear_velocity, impulse, bone.mass)
+
+
+## Speed change a character keeps from this blast. Bomb types override it (land mine cap).
+func _character_kick(kick: Vector3) -> Vector3:
+	return kick if kick.is_finite() else Vector3.ZERO
 
 
 static func _after_impulse(velocity: Vector3, impulse: Vector3, body_mass: float) -> Vector3:

@@ -12,6 +12,7 @@ Compare a project audit run with the baseline (exit 1 on any FAIL)::
 Judging (docs/parity/PLAN.md §1): A = rule value, B = result within the
 tolerance, C = feel (PO), M = measure-only item from §5, info = context only.
 The target is ``po_target`` when the PO set one, otherwise the original value.
+Items changed by the PO in the feel lab (config/po_feel.json) report PO_TUNED, never FAIL.
 """
 
 from __future__ import annotations
@@ -28,6 +29,30 @@ import metrics  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE = os.path.join(ROOT, 'tests', 'parity', 'baseline.json')
+PO_FEEL = os.path.join(ROOT, 'config', 'po_feel.json')
+# Feel-lab slider -> prefixes of the measurements it changes. A difference on these items is the
+# PO's choice (config/po_feel.json), so it reports PO_TUNED instead of FAIL.
+_BLASTS = ('blast_', 'bt_', 'chain_')
+PO_AFFECTS: dict[str, tuple[str, ...]] = {
+    'walk_speed': ('walk_', 'carry_run', 'punch_walk', 'drop_recover'),
+    'walk_acceleration': ('walk_', 'carry_run', 'punch_walk', 'drop_recover', 'air_control'),
+    'run_speed': ('run_', 'reverse_', 'turn90_', 'punch_run', 'throw_run', 'drop_recover'),
+    'run_acceleration': ('run_', 'reverse_', 'turn90_', 'punch_run', 'throw_run', 'drop_recover'),
+    'turn_rate': ('reverse_', 'turn90_'),
+    'brake_acceleration': ('walk_slide', 'run_slide'),
+    'turn_damping': (),  # facing only since T-298; sharp turns follow turn_rate
+    'gravity': ('gravity', 'jump_', 'run_jump', 'air_control', 'throw_', 'drop_recover', 'fall_',
+                *_BLASTS),
+    'jump_height': ('jump_', 'run_jump', 'air_control'),
+    'air_control_ratio': ('air_control', 'run_jump'),
+    'throw_speed': ('throw_',),
+    'bomb_throw_elevation': ('throw_',),
+    'throw_velocity_inherit_ratio': ('throw_',),
+    'explosion_impulse': _BLASTS, 'upward_lift': _BLASTS, 'damage': _BLASTS,
+    'knockout_damage_percent': (*_BLASTS, 'punch_'),
+    'max_knockout_seconds': (*_BLASTS, 'punch_'),
+    'punch_run_impulse': ('punch_',), 'punch_run_damage': ('punch_',), 'punch_damage': ('punch_',),
+}
 STEP = 1.0 / 60.0
 PCT = 'pp'  # percentage points of max health
 
@@ -173,6 +198,25 @@ def _target(item: dict[str, Any]) -> Optional[float]:
     return item.get('original')
 
 
+# The original's horizontal knock speed scatters widely between identical runs (bomb 10%: 3.1–12.2
+# m/s over 20 runs), so its median is no target. These items pass anywhere inside the measured
+# range, widened by tolerance_abs (T-298). A PO target still overrides this.
+SPREAD_JUDGED_SUFFIXES = ('_launch_h',)
+
+
+def _spread_judged(item: dict[str, Any]) -> bool:
+    spread = item.get('spread') or [None, None]
+    return (item['id'].endswith(SPREAD_JUDGED_SUFFIXES) and not isinstance(item.get('po_target'), dict)
+            and None not in spread and item.get('n', 0) >= 10)
+
+
+def _po_prefixes() -> tuple[str, ...]:
+    if not os.path.exists(PO_FEEL):
+        return ()
+    tuned = _load_json(PO_FEEL).get('tuned', {})
+    return tuple(p for key in tuned for p in PO_AFFECTS.get(key, ()))
+
+
 def judge(item: dict[str, Any], project: Optional[float]) -> str:
     if item.get('waived'):
         return 'WAIVED'
@@ -183,6 +227,10 @@ def judge(item: dict[str, Any], project: Optional[float]) -> str:
         return 'NO_DATA'
     if item['class'] == 'C':
         return 'PO'
+    if _spread_judged(item):
+        low, high = item['spread']
+        slack = item['tolerance_abs']
+        return 'PASS' if low - slack - 1e-9 <= project <= high + slack + 1e-9 else 'FAIL'
     limit = max(item['tolerance_pct'] * abs(target), item['tolerance_abs'])
     return 'PASS' if abs(project - target) <= limit + 1e-9 else 'FAIL'
 
@@ -190,6 +238,7 @@ def judge(item: dict[str, Any], project: Optional[float]) -> str:
 def compare(baseline: dict[str, Any], project_paths: list[str]) -> list[dict[str, Any]]:
     results = metrics.evaluate(metrics.load(project_paths)['runs'])
     rows = []
+    po_prefixes = _po_prefixes()
     for item in baseline['items']:
         p = results.get(item['id'], {}).get('median')
         target = _target(item)
@@ -197,12 +246,15 @@ def compare(baseline: dict[str, Any], project_paths: list[str]) -> list[dict[str
         if p is not None and target not in (None, 0):
             err = (p - target) / abs(target) * 100.0
         po = item.get('po_confirmed')
+        verdict = judge(item, p)
+        if verdict == 'FAIL' and po_prefixes and item['id'].startswith(po_prefixes):
+            verdict = 'PO_TUNED'
         rows.append({
             'id': item['id'], 'plan': item['plan_item'], 'label': item['label'],
             'unit': item['unit'], 'class': item['class'], 'original': item.get('original'),
             'target': target, 'project': p, 'error_pct': err,
-            'verdict': judge(item, p),
-            'po': po if po else ('未確認' if item['class'] in ('B', 'C', 'M') else '-'),
+            'verdict': verdict,
+            'po': '已微調' if po_prefixes and item['id'].startswith(po_prefixes) else (po or '-'),
         })
     return rows
 

@@ -5,8 +5,18 @@ extends Resource
 @export_group("Movement")
 @export var walk_speed: float = 2.3
 @export var run_speed: float = 6.5
+## Start-up acceleration up to walk speed (also the first stage of a run start).
 @export var walk_acceleration: float = 18.0
+## Second stage of a run start: from walk speed up to run speed (original two-stage start).
 @export var run_acceleration: float = 12.0
+## While running faster than walk speed, the velocity heading turns toward the stick at this rate
+## (rad/s) instead of braking through zero, so hard turns carve an arc (original sharp turns).
+## 0 turns instantly.
+@export var turn_rate: float = 0.0
+## After landing from a fall, the ground acceleration toward the stick is at least this for
+## landing_boost_seconds (original landing burst: 0 → 3 m/s within 0.1 s). 0 disables it.
+@export var landing_acceleration: float = 0.0
+@export var landing_boost_seconds: float = 0.12
 ## Ground deceleration with no direction input (independent from start-up acceleration).
 @export var brake_acceleration: float = 18.0
 @export var turn_damping: float = 8.0
@@ -62,7 +72,8 @@ extends Resource
 
 func is_valid() -> bool:
 	for value: float in [
-		walk_speed, run_speed, walk_acceleration, run_acceleration, brake_acceleration, turn_damping,
+		walk_speed, run_speed, walk_acceleration, run_acceleration, turn_rate, landing_acceleration,
+		landing_boost_seconds, brake_acceleration, turn_damping,
 		jump_height, jump_cooldown, air_control_ratio, punch_reach, punch_radius,
 		punch_windup_seconds, punch_hit_seconds, punch_duration_seconds, punch_cooldown_seconds,
 		punch_damage, punch_run_damage, punch_full_speed, punch_speed_exponent, punch_base_impulse, punch_run_impulse, punch_base_stun, punch_run_stun,

@@ -19,6 +19,8 @@ var _protection_left: float = 0.0
 @onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
 @onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
+
+var _last_attacker: WeakRef
 var _stun_threshold: float
 
 
@@ -60,6 +62,7 @@ func apply_hit(damage: float, stun_amount: float) -> bool:
 		damage = _status.absorb_damage(damage)
 		if shattering and damage > 0.0:
 			_status.notify_shattered()
+			EventBus.publish_shattered(_actor)
 			_die()
 			if _has_ragdoll():
 				_ragdoll.shatter()
@@ -130,7 +133,16 @@ func _physics_process(delta: float) -> void:
 
 func _on_entity_hit(entity: Node3D, damage: float, stun_amount: float) -> void:
 	if is_instance_valid(entity) and entity == _actor:
+		var cause: Node3D = EventBus.hit_source
+		if is_instance_valid(cause) and cause != _actor and damage > 0.0 and not is_dead and not is_invincible():
+			_last_attacker = weakref(cause)
 		apply_hit(damage, stun_amount)
+
+
+## The last other character that damaged this one in its current life, or null.
+func last_attacker() -> Node3D:
+	var attacker: Node3D = _last_attacker.get_ref() as Node3D if _last_attacker != null else null
+	return attacker if is_instance_valid(attacker) and attacker.is_inside_tree() else null
 
 
 func _on_entity_fell_out(entity: Node3D) -> void:
@@ -149,6 +161,8 @@ func _die() -> void:
 	if _has_ragdoll():
 		_ragdoll.prevent_recovery()
 	died.emit()
+	if is_instance_valid(_actor):
+		EventBus.publish_character_died(_actor, last_attacker())
 
 
 func _actor_is_live() -> bool:

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from graphlib import CycleError, TopologicalSorter
 from itertools import combinations
+import json
 from pathlib import Path
 import posixpath
 import re
@@ -351,6 +352,25 @@ def check_task_logs(root, result):
     result.details.append(f"docs/devlog/ 逐任務日誌 {len(logs)} 筆")
 
 
+def check_po_feel(root, result):
+    """Values the PO saved in the feel lab must still be what the game uses."""
+    path = root / "config/po_feel.json"
+    if not path.exists():
+        result.skipped = "PO 尚未微調，全部依原版"
+        return
+    try:
+        tuned = json.loads(path.read_text(encoding="utf-8")).get("tuned", {})
+        for identifier, entry in tuned.items():
+            text = (root / entry["file"]).read_text(encoding="utf-8")
+            found = re.search(rf"(?m)^{re.escape(entry['key'])}\s*=\s*([-+0-9.eE]+)\s*$", text)
+            if not found or abs(float(found[1]) - float(entry["value"])) > 0.001:
+                result.error(f"{entry['file']} 的 {entry['key']} 與 PO 微調值 {entry['value']} 不符，請改回（{identifier}）")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        result.error(f"config/po_feel.json 無法檢查（{exc!r}）")
+        return
+    result.details.append(f"PO 微調 {len(tuned)} 項，其餘依原版")
+
+
 def check_token_budget(agents, tasks, result):
     for label, count, limit in (
         ("gaps.md DONE 任務數", sum(task.status == "DONE" for task in tasks.values()), 15),
@@ -362,8 +382,8 @@ def check_token_budget(agents, tasks, result):
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    results = [Result() for _ in range(6)]
-    file_map, dependencies, locks, cross_document, collision, tokens = results
+    results = [Result() for _ in range(7)]
+    file_map, dependencies, locks, cross_document, collision, tokens, po_feel = results
     agents = file_map.read(root, "AGENTS.md")
     board = dependencies.read(root, "gaps.md")
     roadmap = cross_document.read(root, "ROADMAP.md")
@@ -377,9 +397,10 @@ def main():
     check_collision_layers(root, collision)
     check_task_logs(root, tokens)
     check_token_budget(agents, tasks, tokens)
+    check_po_feel(root, po_feel)
 
     labels = ("檔案地圖同步", "DAG 依賴與狀態", "互斥鎖與 M-GATE", "跨文件一致性",
-              "Godot 碰撞層同步", "逐任務日誌與 Token 膨脹預警")
+              "Godot 碰撞層同步", "逐任務日誌與 Token 膨脹預警", "PO 手感微調值")
     for number, (label, result) in enumerate(zip(labels, results), 1):
         status = ("ERROR" if result.errors else "WARNING" if result.warnings else
                   "SKIP" if result.skipped else "PASS")

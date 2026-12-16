@@ -31,6 +31,9 @@ var _scores: Dictionary[int, int] = {}
 var _respawn_left: Dictionary[int, float] = {}
 var _reset_left: float = -1.0
 var _round_over: bool = false
+var _round_number: int = 0
+var _time_left: float = 0.0
+var _reported_seconds: int = -1
 
 
 func _ready() -> void:
@@ -41,6 +44,33 @@ func _ready() -> void:
 	_update_hud()
 	for slot: int in SLOTS:
 		spawn_player(slot)
+	_start_round()
+
+
+## Remaining round time from GameModeRule.round_seconds. Reported only; the graybox ends rounds by score.
+func time_left() -> float:
+	return _time_left
+
+
+func round_number() -> int:
+	return _round_number
+
+
+func _start_round() -> void:
+	_round_number += 1
+	_time_left = _rule().round_seconds
+	_reported_seconds = -1
+	EventBus.publish_round_start(_round_number)
+	for slot: int in SLOTS:
+		EventBus.publish_score(slot, _scores.get(slot, 0))
+	_report_time()
+
+
+func _report_time() -> void:
+	var whole: int = ceili(maxf(_time_left, 0.0))
+	if whole != _reported_seconds:
+		_reported_seconds = whole
+		EventBus.publish_time_remaining(float(whole))
 
 
 func get_actor(slot: int) -> CharacterBody3D:
@@ -84,6 +114,7 @@ func spawn_player(slot: int) -> CharacterBody3D:
 	health.died.connect(_on_player_died.bind(slot, actor), CONNECT_ONE_SHOT)
 	_actors[slot] = actor
 	player_spawned.emit(slot, actor)
+	EventBus.publish_character_spawned(actor, slot)
 	return actor
 
 
@@ -92,6 +123,9 @@ func _physics_process(delta: float) -> void:
 		return
 	var step: float = minf(delta, MAX_STEP_SECONDS)
 	_check_bounds()
+	if not _round_over and _time_left > 0.0:
+		_time_left = maxf(0.0, _time_left - step)
+		_report_time()
 	for slot: int in _respawn_left.keys():
 		_respawn_left[slot] -= step
 		if _respawn_left[slot] <= 0.0 and not _round_over:
@@ -115,6 +149,7 @@ func _on_player_died(slot: int, actor: CharacterBody3D) -> void:
 		if other == slot:
 			continue
 		_scores[other] += 1
+		EventBus.publish_score(other, _scores[other])
 		if config.has_winning_score(_scores[other]):
 			winners.append(other)
 	_update_hud()
@@ -157,6 +192,7 @@ func _reset_round() -> void:
 	scores_changed.emit(_scores.duplicate())
 	for slot: int in SLOTS:
 		spawn_player(slot)
+	_start_round()
 	# Round-scoped systems (e.g. PowerupSpawner) reset themselves without a direct dependency.
 	if is_inside_tree():
 		get_tree().call_group(&"round_reset", &"reset_round")

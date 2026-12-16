@@ -38,9 +38,10 @@
 - **合法目錄**：`scenes/`、`scripts/`、`config/`、`assets/`、`tests/`、`tools/`、`docs/`（含 `docs/archive/`）。
 - **硬體與延遲品質紅線**：所有實作必須符合 **iPhone XR/XS（A12）平均 50fps 預算**（真機量測窗口平均幀耗時 <= 20ms；M1 開發機平均幀耗時 <= 4.5ms；Draw Calls <= 120、三角面 <= 45,000、RAM <= 350MB）與 **低操控延遲標準**（輸入到動作 <= 16.67ms、端到端 <= 33.33ms）。
 - **先對標 BombSquad（M0–M8）、後自由演化（M9）**：所有武器、道具、角色、模式與視覺主題必須透過 **Resource 資料驅動**（`FeelConfig`、`WeaponResource`、`PowerupResource`、`CharacterConfig`、`GameModeRule`、`ThemeConfig`）與 **元件化組合**實作，跨系統一律透過 `EventBus` 解耦。M9 任務預設 `BLOCKED`，未獲 PO 明確指令前禁止解鎖。
+- **手感不等 PO**：手感與數值預設採最接近 BombSquad 的值。PO 隨時可在手感調整室儲存微調，記錄於 `config/po_feel.json`，Agent 開工前必讀並照用，不得改回，也不得為此停工詢問。與原版修不到的差異由 Agent 自行記錄後繼續。細則見 `docs/parity/PLAN.md` §4 與 §12。
 
 ## 4. 兩台電腦遠端協作與任務認領（`gaps.md`）
-- **四種狀態**：`TODO`（可領取）｜`IN_PROGRESS`（已鎖定）｜`DONE`（審查通過）｜`BLOCKED`（真正卡關或等待 PO 決定）。等待提交、推送或合併不算卡關，禁止因此標記 `BLOCKED`。
+- **四種狀態**：`TODO`（可領取）｜`IN_PROGRESS`（已鎖定）｜`DONE`（審查通過）｜`BLOCKED`（真正卡關，或 M9 等待 PO 指令）。等待提交、推送、合併，或等 PO 看手感，都不算卡關，禁止因此標記 `BLOCKED`。
 - **原子任務規模**：邏輯類任務原則上修改少於 4 個檔案；批次資產生成、設定檔初始化、全場景模型替換與 `M-GATE` 不限檔案數，但嚴禁超出 `Lock Scope`。
 1. **里程碑或功能分支**。由人類從最新 `main` 建立分支並推送，以里程碑（如 `M1`）、功能或任務 ID 命名。同一分支可連續完成多個任務，全部完成後在 GitHub 合併回 `main`，下一個分支再從最新 `main` 建立。同一里程碑原則上只開一個分支，兩人共同開發時使用同一分支。
 2. **任務鎖在開發分支**。以該分支遠端版本的 `gaps.md` 為準。認領前確認任務為 `TODO`、`Depends On` 皆為 `DONE` 或列於 `Archived DONE`，且 `Lock Scope` 與所有 `IN_PROGRESS` 任務無重疊。**依賴任務已列於 `Archived DONE` 時，一律視為已完成**，禁止為查證依賴而讀取 `docs/archive/`。不同分支並行時，任務與 `Lock Scope` 同樣不得重疊。

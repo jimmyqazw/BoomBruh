@@ -66,7 +66,7 @@ func _run() -> void:
 				_force_fall()
 		_check(_winners.size() == round_id, "round %d settles" % round_id)
 		await _settle()
-		var nodes: int = get_tree().get_node_count()
+		var nodes: int = get_tree().get_node_count() - _powerup_box_nodes()
 		var orphans: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 		var memory: float = Performance.get_monitor(Performance.MEMORY_STATIC)
 		if round_id == 1:
@@ -155,6 +155,15 @@ func _prune_bombs() -> void:
 		if is_instance_valid(bomb) and (bomb as BombBase).is_inside_tree():
 			live.append(bomb as BombBase)
 	_bombs = live
+
+
+## Boxes drop on their own 8 s clock, so a box may or may not be lying around when counting.
+func _powerup_box_nodes() -> int:
+	var count: int = 0
+	for node: Node in _main.find_children("*", "", true, false):
+		if node is PowerupBox:
+			count += 1 + node.find_children("*", "", true, false).size()
+	return count
 
 
 ## Counts every bomb in play, including ones players pulled out with the bomb key.

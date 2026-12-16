@@ -7,6 +7,12 @@ extends BombBase
 const ARM_DELAY: float = 1.25
 const LIVE_DELAY: float = 0.25
 const MIN_AGE: float = 0.2
+## Kick speed (m/s) → speed a character keeps. The original mine kick is a one-step spike that
+## its ragdoll sheds at once (56 → 7 m/s within 24 ms at 10% of the radius), so a close mine
+## throws a target about 2.6 m high, not 20 m. Points are set so the project's ragdoll reaches the
+## original apex at 10% and 25% of the radius (T-298); kicks up to 50% are kept whole.
+const KICK_CURVE: PackedVector2Array = [
+	Vector2(0.0, 0.0), Vector2(16.8, 16.8), Vector2(35.0, 16.0), Vector2(51.4, 12.6)]
 
 var _since_release: float = 0.0
 var _armed: bool = false
@@ -20,6 +26,22 @@ func _ready() -> void:
 	if is_instance_valid(_sensor):
 		_sensor.monitoring = false
 		_sensor.body_entered.connect(_on_sensor_entered)
+
+
+func _character_kick(kick: Vector3) -> Vector3:
+	if not kick.is_finite():
+		return Vector3.ZERO
+	var speed: float = kick.length()
+	if speed <= 0.0:
+		return Vector3.ZERO
+	var kept: float = KICK_CURVE[KICK_CURVE.size() - 1].y
+	for i: int in range(1, KICK_CURVE.size()):
+		var a: Vector2 = KICK_CURVE[i - 1]
+		var b: Vector2 = KICK_CURVE[i]
+		if speed <= b.x:
+			kept = lerpf(a.y, b.y, (speed - a.x) / maxf(b.x - a.x, 0.001))
+			break
+	return kick * (kept / speed)
 
 
 func is_armed() -> bool:

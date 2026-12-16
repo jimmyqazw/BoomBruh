@@ -11,6 +11,7 @@ const MAX_SPEED: float = WeaponResource.MAX_IMPULSE
 const MAX_DAMAGE_OR_STUN: float = 1000.0
 const MAX_STEP_SECONDS: float = 0.05
 const CHEST_OFFSET: Vector3 = Vector3(0.0, 0.12, 0.0)
+const PUNCH_WEAPON_ID: StringName = &"punch"
 
 @export var feel_config: FeelConfig
 
@@ -36,6 +37,8 @@ var _duration: float
 var _damage: float
 var _stun: float
 var _impulse: float
+var _control: ControlSource
+var _fallback_control: ControlSource
 
 
 func _ready() -> void:
@@ -48,12 +51,40 @@ func _ready() -> void:
 		_query.exclude = [_actor.get_rid()]
 	else:
 		set_process_unhandled_input(false)
+	if _usable(_movement):
+		_movement.control_changed.connect(_bind_control)
+	_bind_control(_source())
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var slot: int = _movement.player_slot if _usable(_movement) else 1
-	if event.is_action_pressed(StringName("p%d_punch" % slot)) and try_punch():
+	if _source().is_event_press(event, ControlSource.PUNCH) and try_punch():
 		get_viewport().set_input_as_handled()
+
+
+func _source() -> ControlSource:
+	if _usable(_movement):
+		return _movement.control
+	if _fallback_control == null:
+		_fallback_control = ControlSource.for_seat(1)
+	return _fallback_control
+
+
+func _bind_control(source: ControlSource) -> void:
+	if _control != null and _control.action_pressed.is_connected(_on_control_pressed):
+		_control.action_pressed.disconnect(_on_control_pressed)
+	_control = source
+	if _control != null:
+		_control.action_pressed.connect(_on_control_pressed)
+
+
+## Pushed presses (AI, touch). A held object turns the punch into a throw, as with the keyboard.
+func _on_control_pressed(action: StringName) -> void:
+	if action != ControlSource.PUNCH:
+		return
+	var carry: CarryComponent = get_node_or_null("../Carry") as CarryComponent
+	if _usable(carry) and carry.held_body() != null:
+		return
+	try_punch()
 
 
 func is_punching() -> bool:
@@ -98,6 +129,7 @@ func try_punch() -> bool:
 	_hit_entities.clear()
 	set_physics_process(true)
 	_update_fist()
+	EventBus.publish_punch(_actor)
 	return true
 
 
@@ -162,7 +194,7 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 	# Punches bat bombs away. Their fuse continues to own detonation, except bombs that react to
 	# punches themselves (impact bombs and land mines, as in the original).
 	if (collider.collision_layer & BOMB_LAYER) == 0:
-		EventBus.publish_entity_hit(entity, _damage, _stun)
+		EventBus.publish_entity_hit(entity, _damage, _stun, _actor, PUNCH_WEAPON_ID)
 	elif collider.has_method(&"on_punched"):
 		collider.call(&"on_punched")
 

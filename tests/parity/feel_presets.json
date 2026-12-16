@@ -1,10 +1,26 @@
 {
- "_note": "F1「最接近原版」的參數。T-200b 校準後，爆炸、出拳、投擲與重力已寫入 config/*.tres（F2 與 F1 相同）。移動起步、滑行與空中控制仍是 M 類待 PO 決定，這裡給的是量測上最接近原版的候選值。",
+ "_note": "F1「最接近原版」的完整參數，也是專案的預設值：沒被 PO 微調（config/po_feel.json）的項目都要等於這裡。Agent 重新校準原版時，同步更新這裡與 config。",
  "original": {
   "gravity": 20.0,
-  "run_acceleration": 2.5,
+  "walk_speed": 2.3,
+  "walk_acceleration": 7.0,
+  "run_acceleration": 1.6,
+  "turn_rate": 2.2,
   "run_speed": 5.9,
   "brake_acceleration": 12.0,
-  "air_control_ratio": 0.05
+  "air_control_ratio": 0.2,
+  "turn_damping": 8.0,
+  "jump_height": 0.45,
+  "throw_speed": 7.39,
+  "bomb_throw_elevation": 51.9,
+  "throw_velocity_inherit_ratio": 0.6,
+  "punch_run_impulse": 11.0,
+  "punch_run_damage": 59.9,
+  "punch_damage": 4.6,
+  "explosion_impulse": 25.0,
+  "upward_lift": 0.15,
+  "damage": 100.0,
+  "knockout_damage_percent": 26.4,
+  "max_knockout_seconds": 1.083
  }
 }

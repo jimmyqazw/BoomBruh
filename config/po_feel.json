@@ -1,0 +1,18 @@
+{
+	"_note": "PO 在手感調整室儲存的數值。沒列在 tuned 的項目一律依原版。",
+	"tuned": {
+		"run_speed": {
+			"label": "跑多快",
+			"file": "config/feel_config.tres",
+			"key": "run_speed",
+			"value": 6.2,
+			"original": 5.9
+		}
+	},
+	"saved_at": "2026-12-16 16:01:08",
+	"last_change": [
+		"跑步起步快慢 12.0 → 2.5",
+		"跑多快 6.5 → 6.2",
+		"放手停多快 18.0 → 12.0"
+	]
+}

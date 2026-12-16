@@ -167,6 +167,9 @@ func freeze(seconds: float = FREEZE_SECONDS) -> bool:
 	if _frozen_left <= 0.0:
 		return false
 	status_changed.emit(&"freeze", true)
+	var owner_body: Node3D = get_parent() as Node3D
+	if is_instance_valid(owner_body):
+		EventBus.publish_frozen(owner_body, _frozen_left)
 	return true
 
 
