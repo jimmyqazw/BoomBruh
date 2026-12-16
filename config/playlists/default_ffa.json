@@ -1,0 +1,124 @@
+{
+ "source": "bascenev1/_playlist.py get_default_free_for_all_playlist (BombSquad 1.8.11)",
+ "series": "ffa",
+ "skipped_types": [
+  "ChosenOneGame@Monkey Face",
+  "RaceGame@Big G",
+  "TargetPracticeGame@Doom Shroom",
+  "RaceGame@Lake Frigid"
+ ],
+ "games": [
+  {
+   "mode": "res://config/modes/deathmatch.tres",
+   "arena": "shroom",
+   "team_mode": false,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "epic": false,
+    "kills_per_player": 10
+   }
+  },
+  {
+   "mode": "res://config/modes/koth.tres",
+   "arena": "bridgit",
+   "team_mode": false,
+   "rule": {
+    "target_score": 30,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {},
+   "original_map": "Zigzag"
+  },
+  {
+   "mode": "res://config/modes/meteor.tres",
+   "arena": "rampage",
+   "team_mode": false,
+   "rule": {},
+   "options": {
+    "epic": false
+   }
+  },
+  {
+   "mode": "res://config/modes/elimination.tres",
+   "arena": "crag",
+   "team_mode": false,
+   "rule": {
+    "lives": 1,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 120.0
+   },
+   "options": {
+    "epic": true
+   },
+   "original_map": "Tip Top"
+  },
+  {
+   "mode": "res://config/modes/keep_away.tres",
+   "arena": "shroom",
+   "team_mode": false,
+   "rule": {
+    "target_score": 30,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {},
+   "original_map": "The Pad"
+  },
+  {
+   "mode": "res://config/modes/deathmatch.tres",
+   "arena": "rampage",
+   "team_mode": false,
+   "rule": {
+    "respawn_multiplier": 0.25,
+    "time_limit_seconds": 120.0
+   },
+   "options": {
+    "epic": true,
+    "kills_per_player": 10
+   }
+  },
+  {
+   "mode": "res://config/modes/koth.tres",
+   "arena": "shroom",
+   "team_mode": false,
+   "rule": {
+    "target_score": 30,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {},
+   "original_map": "Happy Thoughts"
+  },
+  {
+   "mode": "res://config/modes/elimination.tres",
+   "arena": "crag",
+   "team_mode": false,
+   "rule": {
+    "lives": 5,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "epic": false
+   },
+   "original_map": "Step Right Up"
+  },
+  {
+   "mode": "res://config/modes/deathmatch.tres",
+   "arena": "crag",
+   "team_mode": false,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "epic": false,
+    "kills_per_player": 10
+   }
+  }
+ ]
+}

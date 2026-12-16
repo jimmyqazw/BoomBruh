@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="GameModeRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/game_mode_rule.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/mode_ball_sports.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+mode_id = &"hockey"
+display_name = "Hockey"
+mode_script = ExtResource("2")
+target_score = 1
+team_mode = true
+options = {
+"ball_angular_damp": 0.5,
+"ball_bounce": 0.3,
+"ball_friction": 0.5,
+"ball_linear_damp": 0.1,
+"ball_mass": 1.0,
+"ball_scene": "res://scenes/items/sport_puck.tscn",
+"grabbable": false,
+"idle_reset_seconds": 0.0,
+"points_per_goal": 1,
+"remove_after_goal": 1.0,
+"respawn_after_goal": 3.0,
+"scorer_bonus": 100
+}

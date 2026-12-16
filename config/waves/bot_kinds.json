@@ -1,0 +1,98 @@
+{
+ "BomberBot": {
+  "profile": "res://config/bots/tier1_bomber.tres",
+  "points": 1,
+  "static": false,
+  "walk_speed": 0.48
+ },
+ "BomberBotStaticLite": {
+  "profile": "res://config/waves/bots/bomber_static_lite.tres",
+  "points": 1,
+  "static": true,
+  "walk_speed": 0.48
+ },
+ "BomberBotProStatic": {
+  "profile": "res://config/waves/bots/bomber_pro_static.tres",
+  "points": 2,
+  "static": true,
+  "walk_speed": 0.48
+ },
+ "BomberBotProShielded": {
+  "profile": "res://config/waves/bots/bomber_pro_shielded.tres",
+  "points": 3,
+  "static": false,
+  "walk_speed": 0.48
+ },
+ "BrawlerBot": {
+  "profile": "res://config/bots/tier1_brawler.tres",
+  "points": 1,
+  "static": false,
+  "walk_speed": 0.57
+ },
+ "BrawlerBotLite": {
+  "profile": "res://config/waves/bots/brawler_lite.tres",
+  "points": 1,
+  "static": false,
+  "walk_speed": 0.57
+ },
+ "BrawlerBotPro": {
+  "profile": "res://config/waves/bots/brawler_pro.tres",
+  "points": 2,
+  "static": false,
+  "walk_speed": 0.57
+ },
+ "BrawlerBotProShielded": {
+  "profile": "res://config/bots/tier2_heavy.tres",
+  "points": 3,
+  "static": false,
+  "walk_speed": 0.57
+ },
+ "ChargerBot": {
+  "profile": "res://config/bots/tier1_charger.tres",
+  "points": 2,
+  "static": false,
+  "walk_speed": 1.0
+ },
+ "ChargerBotProShielded": {
+  "profile": "res://config/waves/bots/charger_pro_shielded.tres",
+  "points": 4,
+  "static": false,
+  "walk_speed": 1.0
+ },
+ "TriggerBot": {
+  "profile": "res://config/bots/tier2_impact.tres",
+  "points": 2,
+  "static": false,
+  "walk_speed": 0.73
+ },
+ "TriggerBotStatic": {
+  "profile": "res://config/waves/bots/trigger_static.tres",
+  "points": 2,
+  "static": true,
+  "walk_speed": 0.73
+ },
+ "TriggerBotPro": {
+  "profile": "res://config/waves/bots/trigger_pro.tres",
+  "points": 3,
+  "static": false,
+  "walk_speed": 0.78
+ },
+ "TriggerBotProShielded": {
+  "profile": "res://config/waves/bots/trigger_pro_shielded.tres",
+  "points": 4,
+  "static": false,
+  "walk_speed": 0.78
+ },
+ "StickyBot": {
+  "profile": "res://config/bots/tier2_sticky.tres",
+  "points": 3,
+  "static": false,
+  "walk_speed": 0.5
+ },
+ "ExplodeyBot": {
+  "profile": "res://config/bots/tier2_explodey.tres",
+  "points": 4,
+  "static": false,
+  "walk_speed": 1.0
+ }
+}

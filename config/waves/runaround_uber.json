@@ -1,0 +1,890 @@
+{
+ "source": "runaround.py (BombSquad 1.8.11) preset uber",
+ "variant": "runaround",
+ "arena": "football",
+ "points": {
+  "bot_spawn_start": [
+   -11.0,
+   0.64,
+   0.0
+  ],
+  "bot_spawn_bottom_left": [
+   -7.4,
+   0.64,
+   5.0
+  ],
+  "bot_spawn_bottom_right": [
+   6.5,
+   0.64,
+   5.0
+  ]
+ },
+ "lanes": {
+  "0": 0.0,
+  "1": -4.0,
+  "2": 0.0,
+  "3": 4.0
+ },
+ "exit_x": 11.0,
+ "player_spawn": [
+  4.0,
+  0.64,
+  0.0
+ ],
+ "tnt": true,
+ "excluded_powerups": [],
+ "waves_by_players": {
+  "1": [
+   [
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 2
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 2
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 3
+    },
+    {
+     "bot": "BrawlerBotPro",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBot",
+     "path": 2
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 1
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 2
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 3
+    }
+   ],
+   [
+    {
+     "bot": "BomberBotProShielded",
+     "path": 1
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 3
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBot",
+     "path": 3
+    },
+    {
+     "bot": "BomberBot",
+     "path": 3
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "path": 2
+    },
+    {
+     "bot": "BrawlerBot",
+     "path": 2
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "ExplodeyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "spacing": 2.0
+    },
+    {
+     "bot": "ExplodeyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    }
+   ]
+  ],
+  "2": [
+   [
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 2
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 2
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 3
+    },
+    {
+     "bot": "BrawlerBotPro",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBot",
+     "path": 2
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 1
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 2
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 3
+    }
+   ],
+   [
+    {
+     "bot": "BomberBotProShielded",
+     "path": 1
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 3
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBot",
+     "path": 3
+    },
+    {
+     "bot": "BomberBot",
+     "path": 3
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "path": 2
+    },
+    {
+     "bot": "BrawlerBot",
+     "path": 2
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "ExplodeyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "spacing": 2.0
+    },
+    {
+     "bot": "ExplodeyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    }
+   ]
+  ],
+  "3": [
+   [
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 2
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 2
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 3
+    },
+    {
+     "bot": "BrawlerBotPro",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "BrawlerBotPro",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBot",
+     "path": 2
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 1
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 2
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "BomberBotProShielded",
+     "path": 1
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 3
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBot",
+     "path": 3
+    },
+    {
+     "bot": "BomberBot",
+     "path": 3
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "path": 2
+    },
+    {
+     "bot": "BrawlerBot",
+     "path": 2
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "ExplodeyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "spacing": 2.0
+    },
+    {
+     "bot": "ExplodeyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    }
+   ]
+  ],
+  "4": [
+   [
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 2
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 2
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 3
+    },
+    {
+     "bot": "BrawlerBotPro",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "BrawlerBotPro",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBot",
+     "path": 2
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 1
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 2
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "BomberBotProShielded",
+     "path": 1
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 3
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 3
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "ChargerBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBotPro",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "TriggerBotProShielded",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBot",
+     "path": 3
+    },
+    {
+     "bot": "BomberBot",
+     "path": 3
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "path": 2
+    },
+    {
+     "bot": "BrawlerBot",
+     "path": 2
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    },
+    {
+     "bot": "TriggerBot",
+     "path": 1
+    }
+   ],
+   [
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "ExplodeyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "bot": "BomberBotProShielded",
+     "path": 2
+    },
+    {
+     "spacing": 5.0
+    },
+    {
+     "bot": "StickyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_left"
+    },
+    {
+     "spacing": 2.0
+    },
+    {
+     "bot": "ExplodeyBot",
+     "path": 0,
+     "point": "bot_spawn_bottom_right"
+    }
+   ]
+  ]
+ }
+}

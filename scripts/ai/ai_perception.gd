@@ -10,6 +10,9 @@ func _init() -> void:
 	_query.shape = _sphere
 	_ray.collision_mask = 1
 
+## Same key as TeamManager.TEAM_META (not referenced, to keep the AI free of match scripts).
+const TEAM_META: StringName = &"team"
+
 static func flat(v: Vector3) -> Vector2:
 	return Vector2(v.x, v.z)
 
@@ -27,12 +30,20 @@ func nearby(actor: CharacterBody3D, radius: float, mask: int) -> Array[Dictionar
 	_query.collision_mask = mask
 	return actor.get_world_3d().direct_space_state.intersect_shape(_query, 128)
 
+## Inside a match (TeamManager sets the `team` meta) bots go for anyone on another team, bots
+## included; outside one they only go for non-bots, as before (T-498).
 func target(actor: CharacterBody3D) -> CharacterBody3D:
 	var best: CharacterBody3D
 	var closest: float = INF
+	var team: Variant = actor.get_meta(TEAM_META) if actor.has_meta(TEAM_META) else null
 	for hit: Dictionary in nearby(actor, 64.0, 4):
 		var other := hit.collider as CharacterBody3D
-		if not live(other) or other == actor or other.is_in_group(&"ai_bots"):
+		if not live(other) or other == actor:
+			continue
+		if team == null:
+			if other.is_in_group(&"ai_bots"):
+				continue
+		elif other.has_meta(TEAM_META) and other.get_meta(TEAM_META) == team:
 			continue
 		var hp := other.get_node_or_null("Health") as HealthComponent
 		if not live(hp) or hp.is_dead:

@@ -1,0 +1,232 @@
+{
+ "source": "bascenev1/_playlist.py get_default_teams_playlist (BombSquad 1.8.11)",
+ "series": "teams",
+ "skipped_types": [
+  "AssaultGame@Step Right Up",
+  "AssaultGame@Crag Castle",
+  "AssaultGame@Bridgit",
+  "TargetPracticeGame@Doom Shroom",
+  "AssaultGame@Zigzag",
+  "RaceGame@Big G",
+  "ConquestGame@Zigzag"
+ ],
+ "games": [
+  {
+   "mode": "res://config/modes/ctf.tres",
+   "arena": "bridgit",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "target_score": 3,
+    "time_limit_seconds": 600.0
+   },
+   "options": {
+    "epic": false,
+    "flag_idle_return_time": 30.0,
+    "flag_touch_return_time": 0.0
+   }
+  },
+  {
+   "mode": "res://config/modes/team_elimination.tres",
+   "arena": "rampage",
+   "team_mode": true,
+   "rule": {
+    "lives": 3,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 600.0
+   },
+   "options": {
+    "balance_total_lives": false,
+    "epic": false,
+    "solo_mode": true
+   }
+  },
+  {
+   "mode": "res://config/modes/team_deathmatch.tres",
+   "arena": "shroom",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "epic": false,
+    "kills_per_player": 5
+   },
+   "original_map": "Roundabout"
+  },
+  {
+   "mode": "res://config/modes/hockey.tres",
+   "arena": "hockey",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "target_score": 1,
+    "time_limit_seconds": 600.0
+   },
+   "options": {}
+  },
+  {
+   "mode": "res://config/modes/keep_away.tres",
+   "arena": "crag",
+   "team_mode": true,
+   "rule": {
+    "target_score": 30,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {},
+   "original_map": "Monkey Face"
+  },
+  {
+   "mode": "res://config/modes/team_elimination.tres",
+   "arena": "crag",
+   "team_mode": true,
+   "rule": {
+    "lives": 1,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 120.0
+   },
+   "options": {
+    "balance_total_lives": false,
+    "epic": true,
+    "solo_mode": false
+   },
+   "original_map": "Tip Top"
+  },
+  {
+   "mode": "res://config/modes/team_deathmatch.tres",
+   "arena": "shroom",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "epic": false,
+    "kills_per_player": 5
+   }
+  },
+  {
+   "mode": "res://config/modes/meteor.tres",
+   "arena": "rampage",
+   "team_mode": true,
+   "rule": {},
+   "options": {
+    "epic": false
+   }
+  },
+  {
+   "mode": "res://config/modes/ctf.tres",
+   "arena": "shroom",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "target_score": 2,
+    "time_limit_seconds": 600.0
+   },
+   "options": {
+    "epic": false,
+    "flag_idle_return_time": 30.0,
+    "flag_touch_return_time": 0.0
+   },
+   "original_map": "Roundabout"
+  },
+  {
+   "mode": "res://config/modes/football.tres",
+   "arena": "football",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "target_score": 21,
+    "time_limit_seconds": 600.0
+   },
+   "options": {}
+  },
+  {
+   "mode": "res://config/modes/koth.tres",
+   "arena": "crag",
+   "team_mode": true,
+   "rule": {
+    "target_score": 30,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {},
+   "original_map": "Tip Top"
+  },
+  {
+   "mode": "res://config/modes/ctf.tres",
+   "arena": "shroom",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "target_score": 3,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "epic": false,
+    "flag_idle_return_time": 30.0,
+    "flag_touch_return_time": 0.0
+   },
+   "original_map": "Happy Thoughts"
+  },
+  {
+   "mode": "res://config/modes/team_deathmatch.tres",
+   "arena": "crag",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "epic": false,
+    "kills_per_player": 5
+   },
+   "original_map": "Monkey Face"
+  },
+  {
+   "mode": "res://config/modes/keep_away.tres",
+   "arena": "hockey",
+   "team_mode": true,
+   "rule": {
+    "target_score": 30,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {},
+   "original_map": "Lake Frigid"
+  },
+  {
+   "mode": "res://config/modes/ctf.tres",
+   "arena": "crag",
+   "team_mode": true,
+   "rule": {
+    "respawn_multiplier": 1.0,
+    "target_score": 2,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "epic": false,
+    "flag_idle_return_time": 30.0,
+    "flag_touch_return_time": 3.0
+   },
+   "original_map": "Tip Top"
+  },
+  {
+   "mode": "res://config/modes/team_elimination.tres",
+   "arena": "crag",
+   "team_mode": true,
+   "rule": {
+    "lives": 3,
+    "respawn_multiplier": 1.0,
+    "time_limit_seconds": 300.0
+   },
+   "options": {
+    "balance_total_lives": false,
+    "epic": false,
+    "solo_mode": false
+   }
+  }
+ ]
+}

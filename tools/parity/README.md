@@ -43,6 +43,21 @@ python3 tools/parity/compare.py --build-baseline /tmp/bs_*.json
 - AI 場景 `bots_<兵種>` 與 `bot_params` 在預設的 Football 執行，每種兵種各開一個實例最快。原版 20 場，專案用 `--reps=100`。
 - 只給新項目的軌跡重建基準時，舊項目保留原本的原版數值。
 
+### M4 模式規則（`T-498`）
+
+- 規則值是原版源碼直接寫明的數字，不必開原版：`rules.py` 靜態讀取源碼，輸出與 bs_probe 相同格式的軌跡，只含 `mode_rules` 場景。
+
+```bash
+python3 tools/parity/rules.py --out /tmp/bs_rules.json
+python3 tools/parity/compare.py --build-baseline /tmp/bs_rules.json
+GODOT_MCP_RUNTIME=0 /Applications/Godot.app/Contents/MacOS/Godot --headless --fixed-fps 60 --path . \
+  res://tests/parity/parity_audit.tscn -- --out=/tmp/p_rules.json --only=mode_rules
+python3 tools/parity/compare.py --project /tmp/p_rules.json --milestone M4
+```
+
+- 合作波次與預設清單由原版源碼產生：`waves_config.py` 寫 `config/waves/*.json`，`playlists.py` 寫 `config/playlists/default_*.json`。改完重跑上面的對照。
+- 節奏參考（B 類，只記錄不判定）：`tests/parity/m4_pacing.tscn -- --rounds=20`。
+
 ## 新增對照項目
 
 1. 在 `bs_probe.py` 與 `parity_audit.gd` 加入同名、同時序的場景。

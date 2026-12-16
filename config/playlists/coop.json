@@ -1,0 +1,49 @@
+{
+ "source": "project co-op list: the six T-406 wave levels, rated with stars like coopscore.py",
+ "series": "coop",
+ "skipped_types": [],
+ "games": [
+  {
+   "mode": "res://config/waves/onslaught_rookie.tres",
+   "arena": "football",
+   "team_mode": true,
+   "rule": {},
+   "options": {}
+  },
+  {
+   "mode": "res://config/waves/onslaught_pro.tres",
+   "arena": "shroom",
+   "team_mode": true,
+   "rule": {},
+   "options": {}
+  },
+  {
+   "mode": "res://config/waves/onslaught_uber.tres",
+   "arena": "football",
+   "team_mode": true,
+   "rule": {},
+   "options": {}
+  },
+  {
+   "mode": "res://config/waves/runaround_rookie.tres",
+   "arena": "football",
+   "team_mode": true,
+   "rule": {},
+   "options": {}
+  },
+  {
+   "mode": "res://config/waves/runaround_pro.tres",
+   "arena": "football",
+   "team_mode": true,
+   "rule": {},
+   "options": {}
+  },
+  {
+   "mode": "res://config/waves/runaround_uber.tres",
+   "arena": "football",
+   "team_mode": true,
+   "rule": {},
+   "options": {}
+  }
+ ]
+}

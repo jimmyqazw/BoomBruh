@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="GameModeRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/game_mode_rule.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/mode_meteor.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+mode_id = &"meteor"
+display_name = "Meteor Shower"
+mode_script = ExtResource("2")
+minimum_players = 1
+target_score = 1
+respawn_enabled = false
+allow_punch = false
+allow_bombs = false
+allow_grab = false
+options = {
+"drop_arena": "rampage",
+"drop_height": 11.0,
+"drop_max": Vector2(8, 1.05),
+"drop_min": Vector2(-7.3, -1.05),
+"epic": false,
+"max_active_bombs": 24,
+"meteor_interval": 2.0,
+"meteor_start_delay": 3.0,
+"speedup_factor": 0.9,
+"speedup_period": 2.5,
+"speedup_period_crowd": 5.0
+}
