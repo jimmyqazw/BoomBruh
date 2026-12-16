@@ -33,7 +33,7 @@ const SCENARIOS: Array[String] = [
 	"scan_shroom", "scan_bridgit", "scan_hockey", "scan_football", "scan_crag", "scan_rampage",
 	"hockey_run", "bot_params",
 	"bots_brawler", "bots_bomber", "bots_charger", "bots_sticky", "bots_impact", "bots_explodey",
-	"bots_heavy",
+	"bots_heavy", "mode_rules",
 ]
 ## M3 (T-398): arenas and bots, matching tools/parity/bs_probe.py MAPS and BOT_TYPES.
 const MAP_SCENES: Dictionary = {
@@ -56,7 +56,10 @@ const BOT_COUNT: int = 4
 const BOT_RING: float = 5.0  # same as bs_probe.py (fits the football field)
 const BOT_LIMIT_S: float = 40.0
 ## Scenarios with no randomness run once whatever --reps says.
-const SINGLE_RUN: Array[String] = ["bot_params"]
+const SINGLE_RUN: Array[String] = ["bot_params", "mode_rules"]
+## M4 (T-498): co-op presets compared with tools/parity/rules.py COOP.
+const COOP_PRESETS: Array[String] = ["onslaught_rookie", "onslaught_pro", "onslaught_uber",
+	"runaround_rookie", "runaround_pro", "runaround_uber"]
 
 var _fixtures: Node3D
 var _dt: float = 1.0 / 60.0
@@ -334,6 +337,8 @@ func _play(scenario: String) -> String:
 		return await _sc_hockey_run()
 	if scenario == "bot_params":
 		return _sc_bot_params()
+	if scenario == "mode_rules":
+		return _sc_mode_rules()
 	if scenario.begins_with("bots_"):
 		return await _sc_bots(scenario.substr(5))
 	if scenario.begins_with("blast_"):
@@ -811,6 +816,76 @@ func _sc_bot_params() -> String:
 		}
 	_mark("params", params)
 	return ""
+
+
+## M4 rule values from the project's configs (tools/parity/rules.py reads the original's).
+func _sc_mode_rules() -> String:
+	var rules: Dictionary = {}
+	var base: GameModeRule = load("res://config/game_mode_rule.tres") as GameModeRule
+	for size: int in [1, 2, 3, 4]:
+		rules["respawn_%d" % size] = base.respawn_seconds(size)
+	var dm: GameModeRule = _mode_rule("deathmatch")
+	rules["dm_kills_per_player"] = dm.option_int(&"kills_per_player", 0, 0, 1000)
+	rules["dm_time_limit"] = dm.time_limit()
+	rules["dm_allow_negative"] = 1 if dm.option_bool(&"allow_negative_scores", false) else 0
+	rules["dm_suicide_delta"] = DeathmatchMode.SUICIDE_DELTA
+	rules["dm_suicide_floor"] = DeathmatchMode.SUICIDE_FLOOR
+	var elim: GameModeRule = _mode_rule("elimination")
+	var team_elim: GameModeRule = _mode_rule("team_elimination")
+	rules["elim_lives"] = elim.lives_per_player()
+	rules["elim_time_limit"] = elim.time_limit()
+	rules["elim_solo"] = 1 if team_elim.option_bool(&"solo_mode", false) else 0
+	rules["elim_balance"] = 1 if team_elim.option_bool(&"balance_total_lives", false) else 0
+	var ctf: GameModeRule = _mode_rule("ctf")
+	rules["ctf_score"] = ctf.target_score
+	rules["ctf_idle_return"] = ctf.option_float(&"flag_idle_return_time", -1.0, -1.0, 9999.0)
+	rules["ctf_touch_return"] = ctf.option_float(&"flag_touch_return_time", -1.0, -1.0, 9999.0)
+	rules["ctf_time_limit"] = ctf.time_limit()
+	var ka: GameModeRule = _mode_rule("keep_away")
+	rules["ka_hold"] = ka.target_score
+	rules["ka_flag_reset"] = ka.option_float(&"flag_reset_time", -1.0, -1.0, 9999.0)
+	rules["koth_hold"] = _mode_rule("koth").target_score
+	var meteor: GameModeRule = _mode_rule("meteor")
+	rules["meteor_interval"] = meteor.option_float(&"meteor_interval", -1.0, -1.0, 99.0)
+	rules["meteor_factor"] = meteor.option_float(&"speedup_factor", -1.0, -1.0, 99.0)
+	rules["meteor_period"] = meteor.option_float(&"speedup_period", -1.0, -1.0, 99.0)
+	rules["meteor_period_crowd"] = meteor.option_float(&"speedup_period_crowd", -1.0, -1.0, 99.0)
+	var football: GameModeRule = _mode_rule("football")
+	rules["football_score"] = football.target_score
+	rules["football_touchdown"] = football.option_int(&"points_per_goal", 0, 0, 1000)
+	var hockey: GameModeRule = _mode_rule("hockey")
+	rules["hockey_score"] = hockey.target_score
+	rules["hockey_goal"] = hockey.option_int(&"points_per_goal", 0, 0, 1000)
+	var runaround: GameModeRule = load("res://config/waves/runaround_pro.tres") as GameModeRule
+	rules["runaround_lives"] = runaround.option_int(&"lives", 0, 0, 999)
+	var kinds: Dictionary = CoopWavesMode._load_json(CoopWavesMode.KINDS_FILE)
+	for preset: String in COOP_PRESETS:
+		var coop: GameModeRule = load("res://config/waves/%s.tres" % preset) as GameModeRule
+		var table: Dictionary = CoopWavesMode._load_json(str(coop.options.get("wave_file", ""))).get("waves_by_players", {})
+		for players: String in ["1", "2", "3", "4"]:
+			var total: int = 0
+			for wave: Variant in table.get(players, []) as Array:
+				total += _wave_sum(wave as Array, kinds, false)
+			rules["coop_%s_p%s_bots" % [preset, players]] = total
+		var four: Array = table.get("4", []) as Array
+		for index: int in four.size():
+			rules["coop_%s_w%d_bots" % [preset, index + 1]] = _wave_sum(four[index] as Array, kinds, false)
+			rules["coop_%s_w%d_points" % [preset, index + 1]] = _wave_sum(four[index] as Array, kinds, true)
+	_mark("rules", rules)
+	return ""
+
+
+func _mode_rule(id: String) -> GameModeRule:
+	return load("res://config/modes/%s.tres" % id) as GameModeRule
+
+
+func _wave_sum(wave: Array, kinds: Dictionary, points: bool) -> int:
+	var total: int = 0
+	for entry: Variant in wave:
+		var info: Dictionary = entry as Dictionary
+		if info.has("bot"):
+			total += int((kinds.get(str(info["bot"]), {}) as Dictionary).get("points", 0)) if points else 1
+	return total
 
 
 func _sc_bots(kind: String) -> String:

@@ -737,6 +737,46 @@ for _k in BOT_KINDS:
         METRICS[f'bot_{_k}_p_{_p}'] = ('bot_params', bot_param(_k, _p))
 
 
+# ------------------------------------------------------------------ M4 (T-498): mode rules
+def rule_value(key: str) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        v = (_ev(run, 'rules') or {}).get(key)
+        return float(v) if v is not None else None
+    return m
+
+
+RULE_KEYS: dict[str, tuple[str, str, str]] = {
+    # key: (plan task, label, unit)
+    'respawn_1': ('T-401', '隊伍 1 人：重生秒數', 's'), 'respawn_2': ('T-401', '隊伍 2 人：重生秒數', 's'),
+    'respawn_3': ('T-401', '隊伍 3 人：重生秒數', 's'), 'respawn_4': ('T-401', '隊伍 4+ 人：重生秒數', 's'),
+    'dm_kills_per_player': ('T-402', '死鬥：每人擊殺數', '殺'), 'dm_time_limit': ('T-402', '死鬥：時限（0 無）', 's'),
+    'dm_allow_negative': ('T-402', '死鬥：允許負分', '0/1'), 'dm_suicide_delta': ('T-402', '混戰自殺分數變化', '分'),
+    'dm_suicide_floor': ('T-402', '混戰自殺扣分下限', '分'), 'elim_lives': ('T-402', '淘汰：每人命數', '命'),
+    'elim_time_limit': ('T-402', '淘汰：時限（0 無）', 's'), 'elim_solo': ('T-402', '團隊淘汰：單人上場', '0/1'),
+    'elim_balance': ('T-402', '團隊淘汰：平衡總命數', '0/1'),
+    'ctf_score': ('T-403', '搶旗：勝利分數', '分'), 'ctf_idle_return': ('T-403', '搶旗：閒置歸位', 's'),
+    'ctf_touch_return': ('T-403', '搶旗：碰觸歸位', 's'), 'ctf_time_limit': ('T-403', '搶旗：時限（0 無）', 's'),
+    'ka_hold': ('T-403', 'Keep Away：累積秒數', 's'), 'ka_flag_reset': ('T-403', 'Keep Away：旗子無人重置', 's'),
+    'koth_hold': ('T-404', '山丘：累積秒數', 's'), 'meteor_interval': ('T-404', '流星雨：起始間隔', 's'),
+    'meteor_factor': ('T-404', '流星雨：間隔倍率', '×'), 'meteor_period': ('T-404', '流星雨：加速週期（1–2 人）', 's'),
+    'meteor_period_crowd': ('T-404', '流星雨：加速週期（3+ 人）', 's'),
+    'football_score': ('T-405', '足球：勝利分數', '分'), 'football_touchdown': ('T-405', '足球：達陣分', '分'),
+    'hockey_score': ('T-405', '冰球：勝利分數', '分'), 'hockey_goal': ('T-405', '冰球：進球分', '分'),
+    'runaround_lives': ('T-406', 'Runaround：防線命數', '命'),
+}
+COOP_PRESETS = {'onslaught_rookie': 'Onslaught Rookie', 'onslaught_pro': 'Onslaught Pro',
+                'onslaught_uber': 'Onslaught Uber', 'runaround_rookie': 'Runaround Rookie',
+                'runaround_pro': 'Runaround Pro', 'runaround_uber': 'Runaround Uber'}
+for _p, _zh in COOP_PRESETS.items():
+    for _n in range(1, 5):
+        RULE_KEYS[f'coop_{_p}_p{_n}_bots'] = ('T-406', f'{_zh}：{_n} 人全 6 波兵數', '隻')
+    for _w in range(1, 7):
+        RULE_KEYS[f'coop_{_p}_w{_w}_bots'] = ('T-406', f'{_zh}：4 人第 {_w} 波兵數', '隻')
+        RULE_KEYS[f'coop_{_p}_w{_w}_points'] = ('T-406', f'{_zh}：4 人第 {_w} 波分值合計（兵種）', '分')
+for _key in RULE_KEYS:
+    METRICS[f'rule_{_key}'] = ('mode_rules', rule_value(_key))
+
+
 def load(paths: Iterable[str]) -> dict[str, Any]:
     runs: list[Run] = []
     meta: dict[str, Any] = {}

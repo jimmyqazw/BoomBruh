@@ -1,0 +1,580 @@
+{
+ "source": "onslaught.py (BombSquad 1.8.11) preset pro",
+ "variant": "onslaught",
+ "arena": "shroom",
+ "angle_radius": [
+  8.48,
+  5.3
+ ],
+ "tnt": true,
+ "first_powerup": null,
+ "excluded_powerups": [
+  "curse"
+ ],
+ "waves_by_players": {
+  "1": [
+   [
+    {
+     "bot": "BrawlerBot",
+     "angle": -44.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -35.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -29.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": -20.0
+    }
+   ],
+   [
+    {
+     "bot": "BrawlerBot",
+     "angle": 183.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 189.0
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 214.5
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 240.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 246.0
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBot",
+     "angle": 15.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 45.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 75.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 105.0
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 135.0
+    }
+   ],
+   [
+    {
+     "bot": "StickyBot",
+     "angle": 115.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 165.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 215.0
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBot",
+     "angle": 36.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 108.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 180.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 252.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 324.0
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 55.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 105.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 155.0
+    }
+   ]
+  ],
+  "2": [
+   [
+    {
+     "bot": "BrawlerBot",
+     "angle": -44.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -35.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -29.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -23.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": -14.0
+    }
+   ],
+   [
+    {
+     "bot": "BrawlerBot",
+     "angle": 183.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 189.0
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 214.5
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 259.5
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 285.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 291.0
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBot",
+     "angle": 15.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 45.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 75.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 105.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 135.0
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 165.0
+    }
+   ],
+   [
+    {
+     "bot": "StickyBot",
+     "angle": 115.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 165.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 215.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 265.0
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBot",
+     "angle": 36.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 108.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 180.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 252.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 324.0
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 55.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 105.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 155.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 205.0
+    }
+   ]
+  ],
+  "3": [
+   [
+    {
+     "bot": "BrawlerBot",
+     "angle": -44.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -35.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -29.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -23.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": -14.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": -2.0
+    }
+   ],
+   [
+    {
+     "bot": "BrawlerBot",
+     "angle": 183.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 189.0
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 214.5
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 259.5
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 285.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 291.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 297.0
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBot",
+     "angle": 15.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 45.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 75.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 105.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 135.0
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 165.0
+    }
+   ],
+   [
+    {
+     "bot": "StickyBot",
+     "angle": 115.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 165.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 215.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 265.0
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBot",
+     "angle": 36.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 108.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 180.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 252.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 324.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 378.0
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 55.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 105.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 155.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 205.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 255.0
+    }
+   ]
+  ],
+  "4": [
+   [
+    {
+     "bot": "BrawlerBot",
+     "angle": -44.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": -32.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -23.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -17.0
+    },
+    {
+     "bot": "BomberBot",
+     "angle": -11.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": -2.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 10.0
+    }
+   ],
+   [
+    {
+     "bot": "BrawlerBot",
+     "angle": 183.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 189.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 195.0
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 220.5
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 265.5
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 291.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 297.0
+    },
+    {
+     "bot": "BrawlerBot",
+     "angle": 303.0
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBot",
+     "angle": 15.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 45.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 75.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 105.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 135.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 165.0
+    },
+    {
+     "bot": "ChargerBot",
+     "angle": 195.0
+    }
+   ],
+   [
+    {
+     "bot": "StickyBot",
+     "angle": 115.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 165.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 215.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 265.0
+    },
+    {
+     "bot": "StickyBot",
+     "angle": 315.0
+    }
+   ],
+   [
+    {
+     "bot": "TriggerBot",
+     "angle": 36.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 108.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 180.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 252.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 324.0
+    },
+    {
+     "bot": "TriggerBot",
+     "angle": 378.0
+    }
+   ],
+   [
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 55.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 105.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 155.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 205.0
+    },
+    {
+     "bot": "ChargerBotProShielded",
+     "angle": 255.0
+    }
+   ]
+  ]
+ }
+}

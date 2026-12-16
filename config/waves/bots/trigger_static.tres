@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Tier2BotProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/bots_tier2.gd" id="1"]
+[ext_resource type="Resource" path="res://config/powerups/gloves.tres" id="2"]
+[ext_resource type="Resource" path="res://config/powerups/shield.tres" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/bomb_impact.tscn" id="4"]
+
+[resource]
+script = ExtResource("1")
+tactic = 1
+bomb_scene = ExtResource("4")
+bomb_capacity = 3
+throw_min = 0.0
+throw_max = 5.5
+punch_chance = 0.75
+move_strength = 0.3
+max_move_strength = 0.5

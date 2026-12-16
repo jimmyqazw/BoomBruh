@@ -134,6 +134,9 @@ func _physics_process(delta: float) -> void:
 func _on_entity_hit(entity: Node3D, damage: float, stun_amount: float) -> void:
 	if is_instance_valid(entity) and entity == _actor:
 		var cause: Node3D = EventBus.hit_source
+		# Teammates' hits are ignored when the match turns friendly fire off.
+		if is_instance_valid(cause) and not TeamManager.damage_allowed(cause, _actor):
+			return
 		if is_instance_valid(cause) and cause != _actor and damage > 0.0 and not is_dead and not is_invincible():
 			_last_attacker = weakref(cause)
 		apply_hit(damage, stun_amount)

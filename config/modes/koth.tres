@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="GameModeRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/game_mode_rule.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/mode_koth.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+mode_id = &"koth"
+display_name = "King of the Hill"
+mode_script = ExtResource("2")
+target_score = 30
+options = {
+"hill_radius": 1.8
+}

@@ -212,8 +212,12 @@ for _k, (_zh, _task) in _BOTS.items():
     for _p, (_pzh, _unit) in _BOT_PARAM_ZH.items():
         if f'bot_{_k}_p_{_p}' in metrics.METRICS:
             CATALOG[f'bot_{_k}_p_{_p}'] = (_task, f'{_zh}：{_pzh}', _unit, 'A', 0.0, 0.001, _r)
+# ------------------------------------------------------------------ M4 (T-498, PLAN.md §8)
+for _key, (_task, _label, _unit) in metrics.RULE_KEYS.items():
+    _r = 'PY/game/*.py, PY/bascenev1/_gameactivity.py (tools/parity/rules.py)'
+    CATALOG[f'rule_{_key}'] = (_task, _label, _unit, 'A', 0.0, 0.001, _r)
 CLASS_ORDER = {'A': 0, 'B': 1, 'C': 2, 'M': 3, 'info': 4}
-MILESTONES = (('T-3', 'M3'), ('T-2', 'M2'))
+MILESTONES = (('T-4', 'M4'), ('T-3', 'M3'), ('T-2', 'M2'))
 
 
 def _milestone(plan: str) -> str:
@@ -241,7 +245,9 @@ def build_baseline(paths: list[str], out: str) -> dict[str, Any]:
             'plan_item': plan, 'label': label,
             'original': r.get('median'), 'unit': unit, 'class': cls,
             'tolerance_pct': tol_pct, 'tolerance_abs': round(tol_abs, 4),
-            'source': f'bs_probe {version} headless, median of {r.get("n", 0)}',
+            'source': (f'BombSquad {data.get("version")} source (tools/parity/rules.py)'
+                       if data.get('source') == 'bombsquad-source'
+                       else f'bs_probe {version} headless, median of {r.get("n", 0)}'),
             'source_ref': ref, 'spread': [r.get('min'), r.get('max')], 'n': r.get('n', 0),
             'po_target': prev.get('po_target'), 'po_confirmed': prev.get('po_confirmed'),
             'waived': prev.get('waived'),

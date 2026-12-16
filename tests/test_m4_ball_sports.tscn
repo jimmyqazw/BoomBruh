@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/test_m4_ball_sports.gd" id="1"]
+
+[node name="TestM4BallSports" type="Node3D"]
+script = ExtResource("1")

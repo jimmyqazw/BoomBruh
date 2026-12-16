@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="GameModeRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/game_mode_rule.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/mode_deathmatch.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+mode_id = &"team_deathmatch"
+display_name = "Team Death Match"
+mode_script = ExtResource("2")
+team_mode = true
+lives = 0
+options = {
+"kills_per_player": 5
+}

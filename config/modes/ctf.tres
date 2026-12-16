@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="GameModeRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/game_mode_rule.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/mode_ctf.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+mode_id = &"ctf"
+display_name = "Capture the Flag"
+mode_script = ExtResource("2")
+target_score = 3
+team_mode = true
+options = {
+"flag_idle_return_time": 30.0,
+"flag_touch_return_time": 0.0
+}
