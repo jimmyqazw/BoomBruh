@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/items/powerup_box.gd" id="1_box"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_box"]
+friction = 0.8
+bounce = 0.4
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_box"]
+size = Vector3(0.6, 0.6, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+size = Vector3(0.6, 0.6, 0.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pickup"]
+size = Vector3(0.9, 0.9, 0.9)
+
+[node name="PowerupBox" type="RigidBody3D"]
+collision_layer = 64
+collision_mask = 1
+mass = 1.0
+physics_material_override = SubResource("PhysicsMaterial_box")
+continuous_cd = true
+script = ExtResource("1_box")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_box")
+
+[node name="BodyMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+
+[node name="Pickup" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="Collision" type="CollisionShape3D" parent="Pickup"]
+shape = SubResource("BoxShape3D_pickup")

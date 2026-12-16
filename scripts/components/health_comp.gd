@@ -13,9 +13,12 @@ const MAX_STEP_SECONDS: float = 0.05
 var current_health: float = 0.0
 var current_stun: float = 0.0
 var is_dead: bool = false
+var _config: CharacterConfig = DEFAULT_CHARACTER
+var _protection_left: float = 0.0
 
 @onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
+@onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
 var _stun_threshold: float
 
 
@@ -26,6 +29,7 @@ func _ready() -> void:
 	var config: CharacterConfig = character_config
 	if not is_instance_valid(config) or not config.is_valid():
 		config = DEFAULT_CHARACTER
+	_config = config
 	current_health = config.max_health
 	_stun_threshold = config.stun_threshold
 	if _has_ragdoll():
@@ -35,16 +39,43 @@ func _ready() -> void:
 	EventBus.entity_fell_out.connect(_on_entity_fell_out)
 
 
+## Match spawners call this (the original's start_invincible). seconds < 0 uses the config value.
+func grant_spawn_protection(seconds: float = -1.0) -> void:
+	var duration: float = seconds if is_finite(seconds) and seconds >= 0.0 else _config.spawn_protection_seconds
+	_protection_left = clampf(duration, 0.0, 60.0)
+
+
+## Spawn protection: hits and grabs are ignored.
+func is_invincible() -> bool:
+	return _protection_left > 0.0
+
+
 func apply_hit(damage: float, stun_amount: float) -> bool:
-	if is_dead or not _actor_is_live():
+	if is_dead or not _actor_is_live() or is_invincible():
 		return false
 	if not is_finite(damage) or damage < 0.0 or not is_finite(stun_amount) or stun_amount < 0.0:
 		return false
+	if _usable_status():
+		var shattering: bool = _status.should_shatter(damage)
+		damage = _status.absorb_damage(damage)
+		if shattering and damage > 0.0:
+			_status.notify_shattered()
+			_die()
+			if _has_ragdoll():
+				_ragdoll.shatter()
+			return true
+	var damage_percent: float = damage / _config.max_health * 100.0 if _config.max_health > 0.0 else 0.0
 	current_health -= minf(current_health, damage)
 	if current_health <= 0.0:
 		_die()
 		return true
-	if _has_ragdoll() and _ragdoll.is_ragdolled():
+	# Original rule: a single heavy hit knocks down for a time that grows with its damage.
+	var knockout: float = _config.knockout_seconds(damage_percent)
+	if knockout > 0.0 and _has_ragdoll():
+		_ragdoll.knock_down(knockout)
+	if knockout > 0.0:
+		pass  # This hit already set the knockdown time; stun does not extend it again.
+	elif _has_ragdoll() and _ragdoll.is_ragdolled():
 		if stun_amount > 0.0 and _stun_threshold > 0.0:
 			_ragdoll.interrupt_recovery(minf(stun_amount, _stun_threshold) / _stun_threshold)
 	else:
@@ -55,9 +86,42 @@ func apply_hit(damage: float, stun_amount: float) -> bool:
 	return true
 
 
+func heal(amount: float) -> void:
+	if is_dead or not is_finite(amount) or amount <= 0.0:
+		return
+	current_health = minf(_config.max_health, current_health + amount)
+
+
+## Immediate death that ignores protection (curse blasts, scripted kills).
+func kill() -> void:
+	if not is_dead and _actor_is_live():
+		_die()
+
+
+## A fast object struck this character's head; relative_speed is in m/s.
+func apply_impact(relative_speed: float) -> bool:
+	if is_dead or not _actor_is_live() or is_invincible():
+		return false
+	var intensity: float = _config.impact_intensity(relative_speed)
+	if intensity <= 0.0:
+		return false
+	var damage: float = _config.max_health * _config.impact_damage_percent_per_intensity * intensity / 100.0
+	if _usable_status():
+		damage = _status.absorb_damage(damage)
+	current_health -= minf(current_health, damage)
+	if current_health <= 0.0:
+		_die()
+		return true
+	var seconds: float = minf(intensity * _config.impact_knockout_seconds_per_intensity, _config.max_knockout_seconds)
+	if seconds >= _config.min_knockout_seconds and _has_ragdoll():
+		_ragdoll.knock_down(seconds)
+	return true
+
+
 func _physics_process(delta: float) -> void:
 	if is_dead or not _actor_is_live() or not is_finite(delta) or delta <= 0.0:
 		return
+	_protection_left = maxf(0.0, _protection_left - minf(delta, MAX_STEP_SECONDS))
 	if _has_ragdoll() and _ragdoll.is_ragdolled():
 		return
 	var decay_fraction: float = minf(delta, MAX_STEP_SECONDS) / STUN_DECAY_SECONDS
@@ -90,6 +154,10 @@ func _die() -> void:
 func _actor_is_live() -> bool:
 	return is_inside_tree() and not is_queued_for_deletion() and is_instance_valid(_actor) \
 		and _actor.is_inside_tree() and not _actor.is_queued_for_deletion()
+
+
+func _usable_status() -> bool:
+	return is_instance_valid(_status) and _status.is_inside_tree() and not _status.is_queued_for_deletion()
 
 
 func _has_ragdoll() -> bool:

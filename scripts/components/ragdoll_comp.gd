@@ -9,9 +9,11 @@ const RAGDOLL_LAYER: int = 1 << 3
 const MAX_SPEED: float = WeaponResource.MAX_IMPULSE
 const MAX_ANGULAR_SPEED: float = 24.0
 const MAX_STEP_SECONDS: float = 0.05
-const RISE_SECONDS: float = 0.30
+## Fixed get-up time after the knockdown ends; it is counted inside the knockdown time.
+const RISE_SECONDS: float = 0.15
+## Air drag on the rig (the original ragdoll loses speed in flight).
+const PART_LINEAR_DAMP: float = 1.0
 const FLOOR_CLEARANCE: float = 0.025
-const RISE_POSITION_TOLERANCE: float = 0.17
 
 @onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
 @onready var _movement: MovementComponent = get_node_or_null("../Movement") as MovementComponent
@@ -79,17 +81,62 @@ func set_carried(carried: bool) -> bool:
 	return true
 
 
-func knock_down() -> void:
-	if _down or not _usable(_actor) or not _usable(_pelvis):
+## seconds < 0 uses the configured recovery time. Repeated calls keep the longer time.
+func knock_down(seconds: float = -1.0) -> void:
+	var duration: float = seconds if is_finite(seconds) and seconds >= 0.0 else _recovery_seconds
+	duration = minf(duration, 60.0)
+	if _down:
+		if not _dead:
+			_remaining = maxf(_remaining, duration - RISE_SECONDS)
+		return
+	if not _usable(_actor) or not _usable(_pelvis):
 		return
 	_down = true
-	_remaining = _recovery_seconds
+	_remaining = maxf(0.0, duration - RISE_SECONDS)
 	if _usable(_movement):
 		_movement_physics = _movement.is_physics_processing()
 		_movement_input = _movement.is_processing_input()
 		_movement.set_physics_process(false)
 		_movement.set_process_input(false)
 	set_physics_process(true)
+
+
+## Switch to the rig in this step (for grabbing a character that was standing).
+func activate_now() -> bool:
+	if not _down or not _usable(_pelvis):
+		return false
+	if not _active:
+		_activate()
+	return _active
+
+
+## Frozen characters break apart: joints release and the parts scatter (ice shatter).
+func shatter(speed: float = 6.0) -> void:
+	prevent_recovery()
+	if not activate_now():
+		return
+	for joint: PinJoint3D in _joints:
+		if _usable(joint):
+			joint.node_a = NodePath()
+			joint.node_b = NodePath()
+	var center: Vector3 = _pelvis.global_position
+	var strength: float = clampf(speed, 0.0, MAX_SPEED) if is_finite(speed) else 0.0
+	for part: RigidBody3D in _parts:
+		if not _usable(part):
+			continue
+		var outward: Vector3 = part.global_position - center
+		outward.y = maxf(outward.y, 0.0) + 0.6
+		part.sleeping = false
+		part.linear_velocity = _bound(part.linear_velocity + outward.normalized() * strength, MAX_SPEED)
+
+
+## Gives the whole rig one velocity, e.g. when a carried character is thrown.
+func set_rig_velocity(velocity: Vector3) -> void:
+	var bounded: Vector3 = _bound(velocity, MAX_SPEED)
+	for part: RigidBody3D in _parts:
+		if _usable(part) and not part.freeze:
+			part.sleeping = false
+			part.linear_velocity = bounded
 
 
 func interrupt_recovery(stun_fraction: float) -> void:
@@ -156,8 +203,8 @@ func _physics_process(delta: float) -> void:
 	_rise = minf(_rise + step, RISE_SECONDS)
 	var strength: float = smoothstep(0.0, RISE_SECONDS, _rise)
 	_drive_upright(center, strength)
-	if _rise >= RISE_SECONDS and _pelvis.global_basis.y.dot(Vector3.UP) > 0.93 \
-			and absf(_pelvis.global_position.y - center.y) < RISE_POSITION_TOLERANCE:
+	# The original stands up as soon as its knockout counter ends, so the get-up is time-boxed.
+	if _rise >= RISE_SECONDS:
 		_stand(center)
 
 
@@ -243,7 +290,7 @@ func _has_clearance(center: Vector3) -> bool:
 func _drive_upright(center: Vector3, strength: float) -> void:
 	var target: Basis = Basis(Vector3.UP, _yaw)
 	var climb: float = clampf((center.y - _pelvis.global_position.y) * 65.0 \
-		- _pelvis.linear_velocity.y * 11.0 + 9.8, -60.0, 60.0)
+		- _pelvis.linear_velocity.y * 11.0 + _gravity_strength(), -60.0, 60.0)
 	_pelvis.apply_central_force(Vector3.UP * climb * _pelvis.mass * strength)
 	for part: RigidBody3D in _parts:
 		if not _usable(part) or not part.global_basis.is_finite():
@@ -289,6 +336,7 @@ func _make_part(part_name: StringName, at: Vector3, radius: float, height: float
 	part.freeze = true
 	part.continuous_cd = true
 	part.angular_damp = 3.0
+	part.linear_damp = PART_LINEAR_DAMP
 	var shape: CapsuleShape3D = CapsuleShape3D.new()
 	shape.radius = radius
 	shape.height = maxf(height, radius * 2.0)
@@ -319,3 +367,8 @@ func _bound(value: Vector3, limit: float) -> Vector3:
 
 func _usable(node: Node) -> bool:
 	return is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion()
+
+
+func _gravity_strength() -> float:
+	var gravity: float = -_pelvis.get_gravity().y if _usable(_pelvis) else 9.8
+	return clampf(gravity, 0.0, 60.0) if is_finite(gravity) else 9.8

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponResource" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/weapon_resource.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = &"impact_bomb"
+fuse_seconds = 20.0
+explosion_radius = 1.4
+explosion_impulse = 25.0
+impulse_falloff_power = 1.3
+horizontal_scale = 0.5
+vertical_scale = 1.08
+upward_lift = 0.15
+damage = 82.0
+damage_falloff_power = 1.9
+damage_falloff_shape = 1.35
+stun_amount = 30.0

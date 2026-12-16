@@ -1,0 +1,42 @@
+# 原版對照工具（`T-200`）
+
+規則與流程見 `docs/parity/PLAN.md`。這裡只寫指令。
+
+## 平常使用（不必開原版）
+
+```bash
+GODOT_MCP_RUNTIME=0 /Applications/Godot.app/Contents/MacOS/Godot --headless --fixed-fps 60 --path . \
+  res://tests/parity/parity_audit.tscn -- --out=/tmp/parity_project.json --reps=20
+python3 tools/parity/compare.py --project /tmp/parity_project.json
+```
+
+- `parity_audit` 參數：`--out=` 輸出路徑、`--reps=` 每個場景次數（預設 20）、`--only=a,b` 只跑指定場景。孤兒節點或節點數在全部場景後有增加時回傳 1。
+- `compare.py` 有任何 `FAIL` 或 `NO_DATA` 時回傳 1，檔案錯誤回傳 2。`--markdown` 輸出可貼進日誌的表格，`--milestone M1` 只看該里程碑。
+
+## 重新量測原版（只在新增項目時）
+
+1. 從 ballistica.net 下載 `BombSquad_Server_Mac_Arm64_1.8.11.tar.gz`（SHA256 `e829ce23…4d92`），解壓到專案外，例如 `~/Desktop/games/bs-server/`。
+2. `brew install python@3.14`（伺服器執行檔連結此版本）。
+3. 每個實例用獨立的設定資料夾，並在其中的 `config.json` 寫入不同的 `Port`：
+
+```bash
+cd ~/Desktop/games/bs-server/BombSquad_Server_Mac_Arm64_1.8.11/dist
+mkdir -p /tmp/bscfg0 /tmp/bscache0 && echo '{"Port": 43300}' > /tmp/bscfg0/config.json
+BS_PROBE_MANUAL=1 BS_PROBE_OUT=/tmp/bs_0.json BS_PROBE_REPS=20 BS_PROBE_SHARD=0/5 \
+  ./bombsquad_headless -C /tmp/bscfg0 -a /tmp/bscache0 -m <專案>/tools/parity \
+  -e "import bs_probe; bs_probe.start()"
+```
+
+- `BS_PROBE_SHARD=k/n` 只跑 `rep % n == k` 的輪次，可同時開 n 個實例。`BS_PROBE_ONLY` 只跑指定場景。
+- 原版以真實時間執行，20 輪全部場景約 45 分鐘，分成 5 個實例約 10 分鐘。
+4. 寫入基準（保留既有 `po_target`、`po_confirmed`、`waived`）：
+
+```bash
+python3 tools/parity/compare.py --build-baseline /tmp/bs_*.json
+```
+
+## 新增對照項目
+
+1. 在 `bs_probe.py` 與 `parity_audit.gd` 加入同名、同時序的場景。
+2. 在 `metrics.py` 的 `METRICS` 定義算法，在 `compare.py` 的 `CATALOG` 寫入計畫項次、名稱、單位、類別與容許誤差。
+3. 重新量測原版並重建基準。

@@ -80,6 +80,7 @@ func spawn_player(slot: int) -> CharacterBody3D:
 	actor.transform = _spawn_transform(slot)
 	_tint(actor, slot)
 	players_root.add_child(actor)
+	health.grant_spawn_protection()
 	health.died.connect(_on_player_died.bind(slot, actor), CONNECT_ONE_SHOT)
 	_actors[slot] = actor
 	player_spawned.emit(slot, actor)
@@ -156,6 +157,9 @@ func _reset_round() -> void:
 	scores_changed.emit(_scores.duplicate())
 	for slot: int in SLOTS:
 		spawn_player(slot)
+	# Round-scoped systems (e.g. PowerupSpawner) reset themselves without a direct dependency.
+	if is_inside_tree():
+		get_tree().call_group(&"round_reset", &"reset_round")
 
 
 func _remove_actor(slot: int) -> void:

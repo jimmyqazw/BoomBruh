@@ -18,6 +18,7 @@ const CHEST_OFFSET: Vector3 = Vector3(0.0, 0.12, 0.0)
 @onready var _movement: MovementComponent = get_node_or_null("../Movement") as MovementComponent
 @onready var _health: HealthComponent = get_node_or_null("../Health") as HealthComponent
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
+@onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
 @onready var _fist: MeshInstance3D = get_node_or_null("../Visuals/PunchFist") as MeshInstance3D
 
 var _shape: SphereShape3D = SphereShape3D.new()
@@ -70,19 +71,28 @@ func try_punch() -> bool:
 	_forward = heading.normalized()
 	var planar: Vector3 = _actor.velocity
 	planar.y = 0.0
-	var run_speed: float = _limit(feel.run_speed, MAX_SPEED)
-	var ratio: float = minf(_bounded_velocity(planar).length() / run_speed, 1.0) if run_speed > 0.0 else 0.0
+	var full_speed: float = _limit(feel.punch_full_speed, MAX_SPEED)
+	var linear: float = minf(_bounded_velocity(planar).length() / full_speed, 1.0) if full_speed > 0.0 else 0.0
+	# Original punches grow steeply with speed: walking is ~13% of a full-speed punch, not 40%.
+	var ratio: float = pow(linear, clampf(feel.punch_speed_exponent, 0.1, 8.0)) \
+		if is_finite(feel.punch_speed_exponent) else linear
 	var base_impulse: float = _limit(feel.punch_base_impulse, MAX_SPEED)
 	var base_stun: float = _limit(feel.punch_base_stun, MAX_DAMAGE_OR_STUN)
 	_impulse = lerpf(base_impulse, maxf(base_impulse, _limit(feel.punch_run_impulse, MAX_SPEED)), ratio)
 	_stun = lerpf(base_stun, maxf(base_stun, _limit(feel.punch_run_stun, MAX_DAMAGE_OR_STUN)), ratio)
-	_damage = _limit(feel.punch_damage, MAX_DAMAGE_OR_STUN)
+	var base_damage: float = _limit(feel.punch_damage, MAX_DAMAGE_OR_STUN)
+	_damage = lerpf(base_damage, maxf(base_damage, _limit(feel.punch_run_damage, MAX_DAMAGE_OR_STUN)), ratio)
 	_reach = _limit(feel.punch_reach, 2.0)
 	_shape.radius = maxf(0.01, _limit(feel.punch_radius, 1.0))
 	_windup = _limit(feel.punch_windup_seconds, 1.0)
 	_hit_end = _windup + _limit(feel.punch_hit_seconds, 1.0)
 	_duration = maxf(_hit_end, _limit(feel.punch_duration_seconds, 2.0))
 	_cooldown = _limit(feel.punch_cooldown_seconds, 5.0)
+	if _usable(_status):
+		var boost: float = _status.punch_multiplier()
+		_damage = minf(_damage * boost, MAX_DAMAGE_OR_STUN)
+		_impulse = minf(_impulse * boost, MAX_SPEED)
+		_cooldown = _limit(_status.punch_cooldown(_cooldown), 5.0)
 	_elapsed = 0.0
 	_swinging = true
 	_hit_entities.clear()
@@ -149,9 +159,12 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 		return
 	_hit_entities[entity_id] = true
 	_apply_push(entity)
-	# Punches bat bombs away. Their fuse continues to own detonation.
+	# Punches bat bombs away. Their fuse continues to own detonation, except bombs that react to
+	# punches themselves (impact bombs and land mines, as in the original).
 	if (collider.collision_layer & BOMB_LAYER) == 0:
 		EventBus.publish_entity_hit(entity, _damage, _stun)
+	elif collider.has_method(&"on_punched"):
+		collider.call(&"on_punched")
 
 
 func _apply_push(body: Node3D) -> void:
@@ -195,6 +208,7 @@ func _tuning() -> FeelConfig:
 
 func _can_punch() -> bool:
 	return _usable(self) and _usable(_actor) and _actor.global_position.is_finite() \
+		and (not _usable(_status) or not _status.is_frozen()) \
 		and (not _usable(_health) or not _health.is_dead) \
 		and (not _usable(_ragdoll) or not _ragdoll.is_ragdolled())
 

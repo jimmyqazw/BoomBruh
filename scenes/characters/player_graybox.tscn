@@ -5,18 +5,19 @@
 [ext_resource type="Script" uid="uid://bx64n5jixnrc5" path="res://scripts/components/health_comp.gd" id="3_rp5of"]
 [ext_resource type="Script" uid="uid://dtow2upcq5clu" path="res://scripts/components/punch_comp.gd" id="4_rp5of"]
 [ext_resource type="Script" uid="uid://dndnaqm07wbyk" path="res://scripts/components/carry_comp.gd" id="5_pfin2"]
+[ext_resource type="Script" path="res://scripts/components/status_comp.gd" id="6_status"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_revgd"]
-radius = 0.35
-height = 1.6
+radius = 0.3
+height = 1.18
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lfpjl"]
 albedo_color = Color(0.48, 0.61, 0.73, 1)
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_rp5of"]
 material = SubResource("StandardMaterial3D_lfpjl")
-radius = 0.35
-height = 1.6
+radius = 0.3
+height = 1.18
 radial_segments = 12
 rings = 4
 
@@ -25,15 +26,15 @@ albedo_color = Color(0.15, 0.23, 0.32, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_hiufr"]
 material = SubResource("StandardMaterial3D_pfin2")
-size = Vector3(0.3, 0.13, 0.14)
+size = Vector3(0.22, 0.1, 0.1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hiufr"]
 albedo_color = Color(0.92, 0.58, 0.23, 1)
 
 [sub_resource type="SphereMesh" id="SphereMesh_qf5hl"]
 material = SubResource("StandardMaterial3D_hiufr")
-radius = 0.125
-height = 0.25
+radius = 0.095
+height = 0.19
 radial_segments = 10
 rings = 3
 
@@ -50,7 +51,7 @@ shape = SubResource("CapsuleShape3D_revgd")
 mesh = SubResource("CapsuleMesh_rp5of")
 
 [node name="FrontMarker" type="MeshInstance3D" parent="Visuals" unique_id=210751341]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, -0.31)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.26, -0.26)
 mesh = SubResource("BoxMesh_hiufr")
 
 [node name="PunchFist" type="MeshInstance3D" parent="Visuals" unique_id=1065290818]
@@ -70,5 +71,8 @@ script = ExtResource("3_rp5of")
 script = ExtResource("4_rp5of")
 
 [node name="Carry" type="Node3D" parent="." unique_id=23814005]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.04, -0.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.77, -0.05)
 script = ExtResource("5_pfin2")
+
+[node name="Status" type="Node" parent="." unique_id=1450277311]
+script = ExtResource("6_status")

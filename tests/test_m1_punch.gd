@@ -58,12 +58,22 @@ func _run() -> void:
 
 
 func _scaling_and_bounds() -> void:
+	# T-200b: punches scale along (speed / punch_full_speed)^punch_speed_exponent like the original.
+	var feel_values: FeelConfig = MovementComponent.DEFAULT_FEEL
 	var speeds: Array[float] = [0.0, 3.25, 6.5, 999999.0]
-	var pushes: Array[float] = [4.0, 8.0, 12.0, 12.0]
-	var stuns: Array[float] = [25.0, 40.0, 55.0, 55.0]
+	var pushes: Array[float] = []
+	var stuns: Array[float] = []
+	var damages: Array[float] = []
+	for speed: float in speeds:
+		var ratio: float = pow(minf(speed / feel_values.punch_full_speed, 1.0), feel_values.punch_speed_exponent)
+		pushes.append(lerpf(feel_values.punch_base_impulse, feel_values.punch_run_impulse, ratio))
+		stuns.append(lerpf(feel_values.punch_base_stun, feel_values.punch_run_stun, ratio))
+		damages.append(lerpf(feel_values.punch_damage, feel_values.punch_run_damage, ratio))
+	_check(damages[0] < 5.0 and damages[1] < 25.0 and damages[2] > 55.0, "punch damage curve is steep like the original")
 	for index: int in speeds.size():
 		var attacker: CharacterBody3D = _actor(Vector3(0.0, 1.0, 0.0))
-		var victim: CharacterBody3D = _actor(Vector3(0.0, 1.0, -0.95))
+		# Keep the victim standing so the push can be read from its body velocity.
+		var victim: CharacterBody3D = _actor(Vector3(0.0, 1.0, -0.95), 2, true)
 		victim.add_child(_sphere(0.25))
 		_focus = victim
 		attacker.velocity = Vector3(speeds[index], 37.0, 0.0)
@@ -72,10 +82,11 @@ func _scaling_and_bounds() -> void:
 		await _steps(3)
 		_check(accepted and _hits.is_empty(), "windup precedes contact")
 		await _steps(12)
-		_check(_hits == [Vector2(10.0, stuns[index])]
+		_check(_hits.size() == 1 and is_equal_approx(_hits[0].x, damages[index]) and is_equal_approx(_hits[0].y, stuns[index])
 			and is_equal_approx(victim.velocity.length(), pushes[index]) and victim.velocity.z < 0.0,
-			"one hit at speed %.2f gives %.1f push and %.1f stun" % [speeds[index], pushes[index], stuns[index]])
-		_check((victim.get_node("Health") as HealthComponent).current_health == 90.0,
+			"one hit at speed %.2f gives %.1f damage, %.1f push and %.1f stun" % [
+				speeds[index], damages[index], pushes[index], stuns[index]])
+		_check(is_equal_approx((victim.get_node("Health") as HealthComponent).current_health, 100.0 - damages[index]),
 			"EventBus reaches the live health component")
 		await _reset()
 
@@ -157,7 +168,8 @@ func _targets_and_lifecycle() -> void:
 	_focus = prop
 	(attacker.get_node("Punch") as PunchComponent).try_punch()
 	await _steps(12)
-	_check(_hits.is_empty() and prop.linear_velocity.z < -3.0, "punch bats a bomb-class body away")
+	_check(_hits.is_empty() and prop.linear_velocity.z < -0.5 * MovementComponent.DEFAULT_FEEL.punch_base_impulse,
+		"punch bats a bomb-class body away")
 	await _reset()
 
 	attacker = _actor(Vector3(0.0, 1.0, 0.0))
@@ -210,9 +222,13 @@ func _latency() -> void:
 	print("T-104 PUNCH_LATENCY ", JSON.stringify(_report))
 
 
-func _actor(at: Vector3, slot: int = 1) -> CharacterBody3D:
+func _actor(at: Vector3, slot: int = 1, sturdy: bool = false) -> CharacterBody3D:
 	var actor: CharacterBody3D = _scene.instantiate() as CharacterBody3D
 	actor.position = at
+	if sturdy:
+		var config: CharacterConfig = HealthComponent.DEFAULT_CHARACTER.duplicate() as CharacterConfig
+		config.knockout_damage_percent = 1000.0
+		(actor.get_node("Health") as HealthComponent).character_config = config
 	var movement: MovementComponent = actor.get_node("Movement") as MovementComponent
 	movement.player_slot = slot
 	_fixtures.add_child(actor)

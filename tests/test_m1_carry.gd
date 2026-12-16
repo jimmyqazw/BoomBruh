@@ -91,11 +91,12 @@ func _throws() -> void:
 	_check(absf(run.z - neutral.z + 6.5) < 0.25 and absf(run.y - neutral.y) < 0.25,
 		"running momentum is inherited once")
 	_check(absf(jump.y - neutral.y - 2.97) < 0.25, "jump momentum is inherited once")
-	_check(left.x < -2.0 and right.x > 2.0 and absf(left.x + right.x) < 0.3,
+	# The grip is overhead like the original (T-200b), so the spin lever arm is short.
+	_check(left.x < -0.1 and right.x > 0.1 and absf(left.x + right.x) < 0.1,
 		"opposite yaw rates add opposite tangential velocity")
 	_check(_landings.size() == 5 and _landings[1].z < _landings[0].z - 5.0
 		and _landings[2].z < _landings[0].z - 1.0
-		and _landings[3].x < -2.0 and _landings[4].x > 2.0, "running, jumping, and spin produce distinct landings")
+		and _landings[3].x < -0.05 and _landings[4].x > 0.05, "running, jumping, and spin produce distinct landings")
 	for speed: float in [0.0, -500.0, 999999.0]:
 		var launch: Vector3 = await _sample_throw(Vector3.ZERO, 0.0, speed)
 		_check(launch.is_finite() and launch.length() <= 120.1
@@ -126,7 +127,19 @@ func _sample_throw(velocity: Vector3, yaw: float, speed: float, record_landing: 
 			if _live(bomb) and body is StaticBody3D and contacts.is_empty():
 				contacts.append(bomb.global_position)
 		)
-	carry.throw_speed = speed
+	var mover: MovementComponent = actor.get_node("Movement") as MovementComponent
+	var tuned: FeelConfig = mover.feel_config.duplicate() as FeelConfig
+	mover.feel_config = tuned
+	# T-106 checks the throw mechanics with one plain 45 degree throw: no idle/aimed split, quick-throw
+	# factor or partial momentum (T-200b parity values are checked by tests/parity).
+	tuned.idle_throw_elevation = 45.0
+	tuned.bomb_throw_elevation = 45.0
+	tuned.quick_throw_seconds = 0.0
+	tuned.quick_throw_lift_speed = 0.0
+	tuned.throw_velocity_inherit_ratio = 1.0
+	# Mutate after assignment so the carry guards, not the config validator, see the extreme value.
+	tuned.throw_speed = speed
+	tuned.idle_throw_speed = speed
 	actor.velocity = velocity
 	actor.rotation.y = yaw
 	_tap(&"p1_grab")
@@ -149,9 +162,11 @@ func _grapple() -> void:
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
 	var rag: RagdollComponent = victim.get_node("Ragdoll") as RagdollComponent
 	await _steps(5)
+	(victim.get_node("Health") as HealthComponent).grant_spawn_protection()
 	_tap(&"p1_grab")
 	await _steps(2)
-	_check(carry.held_body() == null, "standing opponent is outside the supported targets")
+	_check(carry.held_body() == null and not rag.is_ragdolled(), "a spawn-protected opponent cannot be grabbed")
+	(victim.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 	rag.knock_down()
 	await _steps(4)
 	_tap(&"p1_grab")
@@ -164,6 +179,8 @@ func _grapple() -> void:
 		return
 	var rival: CharacterBody3D = _actor(Vector3(0.30, 0.85, 0.05), 2)
 	var rival_carry: CarryComponent = rival.get_node("Carry") as CarryComponent
+	# Standing players can be grabbed now (T-200b); protect the holder so only the torso is in reach.
+	(actor.get_node("Health") as HealthComponent).grant_spawn_protection()
 	_tap(&"p2_grab")
 	await _steps(3)
 	_check(rival_carry.held_body() == null and carry.held_body() == torso, "one target has one holder")

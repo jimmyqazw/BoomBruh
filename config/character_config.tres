@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1")
 character_id = &"standard"
-height = 1.6
-capsule_radius = 0.35
+height = 1.18
+capsule_radius = 0.3
 mass = 1.0
 max_health = 100.0
 stun_threshold = 100.0

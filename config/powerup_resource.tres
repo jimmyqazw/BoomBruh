@@ -6,7 +6,7 @@
 script = ExtResource("1")
 powerup_id = &"shield"
 status_effect = &"shield"
-duration_seconds = 8.0
-magnitude = 50.0
-spawn_weight = 1.0
-stack_limit = 1
+spawn_weight = 2.0
+shield_percent = 65.0
+shield_decay_percent_per_second = 2.0
+shield_break_buffer_percent = 50.0

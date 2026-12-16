@@ -7,6 +7,9 @@ const MAX_SPEED: float = 120.0
 const MIN_BLAST_RADIUS: float = 0.001
 const MAX_BLAST_RADIUS: float = 32.0
 const QUERY_BATCH: int = 128
+## Original bombs hit by another blast go off 0.1–0.2 s later (Bomb.handlemessage HitMessage).
+const CHAIN_DELAY_MIN: float = 0.1
+const CHAIN_DELAY_MAX: float = 0.2
 
 @export var weapon: WeaponResource = DEFAULT_WEAPON
 @export_range(0.0, 89.0) var launch_elevation_degrees: float = 45.0
@@ -17,11 +20,46 @@ const QUERY_BATCH: int = 128
 var _fuse_remaining: float = 0.0
 var _explosion_requested: bool = false
 var _exploded: bool = false
+var _previous_velocity: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
 	var seconds: float = _weapon_data().fuse_seconds
 	_fuse_remaining = maxf(0.0, seconds) if is_finite(seconds) else DEFAULT_WEAPON.fuse_seconds
+	# Head impacts (original Spaz._hit_self): fast bombs hurt the characters they land on.
+	contact_monitor = true
+	max_contacts_reported = maxi(max_contacts_reported, 2)
+	body_entered.connect(_on_body_entered)
+	EventBus.entity_hit.connect(_on_entity_hit)
+
+
+## Blasts reach bombs through EventBus.entity_hit (punches never publish hits on bombs).
+func _on_entity_hit(entity: Node3D, damage: float, _stun: float) -> void:
+	if entity != self or not _can_explode() or not is_finite(damage) or damage <= 0.0:
+		return
+	chain_detonate()
+
+
+## Shortens the fuse to the chain delay. Never lengthens a fuse that is already shorter.
+func chain_detonate() -> bool:
+	if not _can_explode():
+		return false
+	_fuse_remaining = minf(_fuse_remaining, randf_range(CHAIN_DELAY_MIN, CHAIN_DELAY_MAX))
+	return true
+
+
+func _on_body_entered(body: Node) -> void:
+	var character: CharacterBody3D = body as CharacterBody3D
+	if _exploded or freeze or not is_instance_valid(character) or not character.is_inside_tree():
+		return
+	var health: HealthComponent = character.get_node_or_null("Health") as HealthComponent
+	if not is_instance_valid(health):
+		return
+	# Only the upper body counts; rolling into feet does not hurt.
+	if global_position.y < character.global_position.y:
+		return
+	var relative: Vector3 = _bounded_velocity(_previous_velocity) - _bounded_velocity(character.velocity)
+	health.apply_impact(relative.length())
 
 
 func get_fuse_time_left() -> float:
@@ -29,7 +67,9 @@ func get_fuse_time_left() -> float:
 
 
 ## Launch from the current position and add any inherited velocity supplied by the caller.
-func launch(aim: Vector3, speed: float = 10.0, inherited_velocity: Vector3 = Vector3.ZERO) -> bool:
+## A negative elevation uses this bomb's launch_elevation_degrees.
+func launch(aim: Vector3, speed: float = 10.0, inherited_velocity: Vector3 = Vector3.ZERO,
+		elevation_degrees: float = -1.0) -> bool:
 	if not _can_explode() or not aim.is_finite() or not inherited_velocity.is_finite():
 		return false
 	if not is_finite(speed) or speed <= 0.0:
@@ -40,7 +80,9 @@ func launch(aim: Vector3, speed: float = 10.0, inherited_velocity: Vector3 = Vec
 		heading = _bounded_velocity(Vector3(forward.x, 0.0, forward.z))
 		if heading.length_squared() < WeaponResource.MIN_DIRECTION_DISTANCE_SQUARED:
 			heading = Vector3.FORWARD
-	var degrees: float = launch_elevation_degrees if is_finite(launch_elevation_degrees) else 45.0
+	var degrees: float = elevation_degrees if is_finite(elevation_degrees) and elevation_degrees >= 0.0 \
+		else launch_elevation_degrees
+	degrees = degrees if is_finite(degrees) else 45.0
 	var elevation: float = deg_to_rad(clampf(degrees, 0.0, 89.0))
 	var direction: Vector3 = heading.normalized() * cos(elevation) + Vector3.UP * sin(elevation)
 	freeze = false
@@ -61,6 +103,7 @@ func request_explosion() -> bool:
 func _physics_process(delta: float) -> void:
 	if _exploded or is_queued_for_deletion():
 		return
+	_previous_velocity = linear_velocity
 	if is_finite(delta) and delta > 0.0:
 		_fuse_remaining = maxf(0.0, _fuse_remaining - delta)
 	if _explosion_requested or _fuse_remaining <= 0.00001:
@@ -137,12 +180,13 @@ func _apply_blast(target: Node3D, origin: Vector3, data: WeaponResource) -> void
 	if not is_finite(distance) or distance >= data.explosion_radius:
 		return
 	var falloff: float = clampf(1.0 - distance / data.explosion_radius, 0.0, 1.0)
+	var damage_falloff: float = data.damage_falloff(distance)
 	var impulse: Vector3 = data.calculate_explosion_impulse(origin, target_position)
 	if not impulse.is_zero_approx():
 		_apply_impulse(target, impulse)
 	var damage: float = maxf(0.0, data.damage) if is_finite(data.damage) else 0.0
 	var stun: float = maxf(0.0, data.stun_amount) if is_finite(data.stun_amount) else 0.0
-	EventBus.publish_entity_hit(target, damage * falloff, stun * falloff)
+	EventBus.publish_entity_hit(target, damage * damage_falloff, stun * falloff)
 
 
 func _apply_impulse(target: Node3D, impulse: Vector3) -> void:

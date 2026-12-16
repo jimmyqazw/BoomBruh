@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/bomb_sticky.gd" id="1_pg1xw"]
+[ext_resource type="Resource" path="res://config/weapons/sticky_bomb.tres" id="2_weapon"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_68yce"]
+friction = 0.65
+bounce = 0.45
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_32iun"]
+radius = 0.3
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_m22oa"]
+albedo_color = Color(0.35, 0.75, 0.3, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_eu7r1"]
+material = SubResource("StandardMaterial3D_m22oa")
+radius = 0.3
+height = 0.6
+radial_segments = 12
+rings = 4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sx8mg"]
+shading_mode = 0
+albedo_color = Color(1, 0.47, 0.16, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_4qcx7"]
+material = SubResource("StandardMaterial3D_sx8mg")
+radius = 0.046
+height = 0.092
+radial_segments = 8
+rings = 3
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_c06n1"]
+radius = 2.0
+
+[node name="BombSticky" type="RigidBody3D"]
+collision_layer = 16
+collision_mask = 21
+physics_material_override = SubResource("PhysicsMaterial_68yce")
+continuous_cd = true
+script = ExtResource("1_pg1xw")
+weapon = ExtResource("2_weapon")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_32iun")
+
+[node name="BodyMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_eu7r1")
+
+[node name="FuseMarker" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, 0)
+mesh = SubResource("SphereMesh_4qcx7")
+
+[node name="Blast" type="Area3D" parent="."]
+collision_layer = 32
+collision_mask = 92
+monitoring = false
+monitorable = false
+
+[node name="Collision" type="CollisionShape3D" parent="Blast"]
+shape = SubResource("SphereShape3D_c06n1")
