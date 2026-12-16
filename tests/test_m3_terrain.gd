@@ -34,6 +34,8 @@ func run() -> void:
 		var control := ScriptedControlSource.new()
 		actor.get_node("Movement").control = control
 		control.set_move(Vector2.RIGHT)
+		# Crag's pit between the castle blocks is 1 m wide, as in the original: it takes a running jump.
+		control.set_run(1.0)
 		var jumped: bool = false
 		var airborne: bool = false
 		for i: int in 650:

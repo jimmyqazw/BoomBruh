@@ -10,4 +10,5 @@ innate_gloves = ExtResource("2")
 spawn_effect = ExtResource("3")
 health_multiplier = 1.8
 punch_chance = 0.95
-move_strength = 0.55
+move_strength = 1.0
+run_min_distance = 4.0

@@ -12,6 +12,9 @@ enum Tactic { BRAWLER, BOMBER, CHARGER }
 @export var bomb_scene: PackedScene
 @export var run_to_range: bool = false
 
+const RUSH_BEFORE_THROW: float = 0.7
+const THROW_AFTER_JUMP: float = 0.1
+
 func prepare(actor: CharacterBody3D) -> void:
 	var status := actor.get_node("Status") as StatusComponent
 	status.base_bomb_capacity = bomb_capacity
@@ -29,7 +32,7 @@ func decide(brain: AIBrain, offset: Vector2) -> void:
 				if brain.steer(-offset, move_strength) and brain.input.move_vector().dot(-offset) > distance * 0.8:
 					return
 			brain.charging = true
-			brain.steer(offset, move_strength, true)
+			brain.approach(offset, move_strength, true)
 			brain.try_punch(distance, punch_chance)
 			if distance < 1.6:
 				brain.charging = false
@@ -45,22 +48,29 @@ func _bomber(brain: AIBrain, offset: Vector2) -> void:
 	if brain.carry.held_body() != null:
 		var lead: float = brain.rng.randf_range(0.4, 1.0) if distance > 5 else brain.rng.randf_range(0.1, 0.5)
 		var aim: Vector2 = AIPerception.aim(offset, AIPerception.flat(brain.enemy.velocity), lead * brain.skill())
+		# Original throw state: stand while the wait runs, rush the target for its last 0.7 s, then
+		# jump (beyond 5 m) and let go 0.1 s later, so the run-up carries into the throw (T-398).
 		if brain.throw_wait <= 0.0:
-			var aimed: bool = brain.steer(aim, 1.0)
+			var aimed: bool = brain.approach(aim, 1.0, run_to_range)
 			if aimed and distance > 5.0:
 				brain.input.press(ControlSource.JUMP)
-			brain.input.press(ControlSource.GRAB)
-			brain.retreat_left = 0.6
+			brain.press_later(ControlSource.GRAB, THROW_AFTER_JUMP)
+			brain.throw_wait = RUSH_BEFORE_THROW  # one release per wait; never re-grab the bomb
+			# The original flees for the one update after its release, then picks its next move.
+			brain.retreat_left = brain.reaction_seconds + THROW_AFTER_JUMP
+		elif brain.throw_wait < RUSH_BEFORE_THROW:
+			brain.approach(aim, 1.0, run_to_range)  # stops in contact: no throwing from behind
 		return
-	if brain.retreat_left > 0.0:
+	# Original order: a clean shot starts a throw (the bomb comes out on the next update), and a
+	# punch still goes out this update when close.
+	var throwing: bool = throw_min <= distance and distance < throw_max \
+		and brain.rng.randf() < throw_chance * brain.skill()
+	if throwing:
+		brain.throw_wait = brain.rng.randf_range(0.8, 2.1) / maxf(0.1, throw_rate)
+		brain.press_later(ControlSource.BOMB, brain.reaction_seconds * 0.8)
+		brain.steer(offset, 0.0125)
+	elif brain.retreat_left > 0.0 or distance < throw_min:
 		brain.steer(-offset, pace)
-	elif distance < 1.2 and brain.rng.randf() < punch_chance * brain.skill():
-		brain.steer(offset, pace)
-		brain.input.press(ControlSource.PUNCH)
 	elif distance >= throw_max:
 		brain.steer(offset, pace, run_to_range)
-	elif distance >= throw_min and brain.rng.randf() < throw_chance * brain.skill():
-		brain.input.press(ControlSource.BOMB)
-		brain.throw_wait = brain.rng.randf_range(0.8, 2.1) / maxf(0.1, throw_rate)
-	elif distance < throw_min:
-		brain.steer(-offset, pace)
+	brain.try_punch(distance, punch_chance)

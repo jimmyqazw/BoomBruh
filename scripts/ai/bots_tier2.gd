@@ -24,7 +24,8 @@ func equip(actor: CharacterBody3D) -> void:
 
 func decide(brain: AIBrain, offset: Vector2) -> void:
 	if rush:
-		brain.steer(offset, move_strength, true)
+		brain.approach(offset, move_strength, true)
+		brain.try_punch(offset.length(), punch_chance)
 		return
 	super.decide(brain, offset)
 

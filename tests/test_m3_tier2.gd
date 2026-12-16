@@ -47,9 +47,9 @@ func run() -> void:
 		elif profile == HEAVY:
 			check(hp.current_health == 180 and status.shield_points() > 0 and status.punch_multiplier() > 1, "heavy health, shield and gloves")
 			await ticks(30)
-			check(is_equal_approx(brain.input.move_vector().length(), 0.55), "heavy walking speed")
+			check(is_equal_approx(brain.input.move_vector().length(), 1.0) and brain.input.run_strength() == 0.0, "heavy walks inside its 4 m run distance")
 		else:
-			await ticks(120)
+			await ticks(200)  # original throw_rate 1.0: the wait before a throw runs up to 2.1 s
 			check(thrown == profile.bomb_scene and status.bomb_capacity() == 3, "thrown scene " + profile.resource_path)
 		bot.queue_free()
 		player.queue_free()

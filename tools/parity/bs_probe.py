@@ -10,7 +10,8 @@ Usage (headless server build, no display needed)::
     ./bombsquad_headless -m <dir holding this file> -e "import bs_probe; bs_probe.start()"
 
 Optional env: ``BS_PROBE_ONLY`` (comma list of scenario names),
-``BS_PROBE_SHARD`` (``k/n``: run reps where rep % n == k).
+``BS_PROBE_SHARD`` (``k/n``: run reps where rep % n == k),
+``BS_PROBE_MAP`` (M3 map key from ``MAPS``; default ``football``).
 
 The file is also a plugin: dropping it into the mods folder with
 ``BS_PROBE_OUT`` set starts the probe automatically.
@@ -19,6 +20,7 @@ The file is also a plugin: dropping it into the mods folder with
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Any, Callable, Generator
 
@@ -26,7 +28,9 @@ import babase
 import bascenev1 as bs
 from bascenev1lib.actor.bomb import Bomb, ExplodeMessage
 from bascenev1lib.actor.spaz import Spaz
-from bascenev1lib.maps import FootballStadium
+from bascenev1lib.actor import spazbot
+from bascenev1lib.maps import (Bridgit, CragCastle, DoomShroom, FootballStadium,
+                               HockeyStadium, Rampage)
 
 ROLLER_RADIUS = 0.30  # node.position is the roller center, not the feet.
 SAMPLE_S = 1.0 / 120.0
@@ -52,6 +56,8 @@ class Probe:
         self.samples: dict[str, list[list[float]]] = {}
         self.events: dict[str, Any] = {}
         self.t0 = bs.time()
+        self.every = 1  # sample every n-th tick (long M3 scenarios keep traces small)
+        self._tick_n = 0
 
     # ---------------------------------------------------------------- helpers
     def now(self) -> float:
@@ -81,7 +87,10 @@ class Probe:
         self.subjects[name] = actor
         self.samples.setdefault(name, [])
 
-    def sample(self) -> None:
+    def sample(self, force: bool = False) -> None:
+        self._tick_n += 1
+        if not force and self._tick_n % self.every:
+            return
         t = self.now()
         for name, actor in self.subjects.items():
             node = getattr(actor, 'node', None)
@@ -517,6 +526,217 @@ def sc_fall_damage(p: Probe) -> Script:
     yield 3.0
 
 
+# ------------------------------------------------------------------ M3 (T-398)
+MAPS: dict[str, type[bs.Map]] = {
+    'shroom': DoomShroom, 'bridgit': Bridgit, 'hockey': HockeyStadium,
+    'football': FootballStadium, 'crag': CragCastle, 'rampage': Rampage,
+}
+SCAN_STEP = 0.25
+SCAN_BATCH = 1200
+# Sphere radius 0.12 m at this scale (contact 0.12 below the center on flat ground). Smaller
+# spheres tunnel through thin decks; tests/parity/parity_audit.gd sweeps the same radius.
+SCAN_BODY_SCALE = 0.4
+SCAN_RADIUS = 0.12
+
+
+def _box(defs: Any, key: str) -> list[float] | None:
+    box = defs.boxes.get(key)
+    return [round(v, 4) for v in box[0:3]] + [round(v, 4) for v in box[6:9]] if box else None
+
+
+def _pt(defs: Any, key: str) -> list[float] | None:
+    pt = defs.points.get(key)
+    return [round(v, 4) for v in pt[0:3]] if pt else None
+
+
+def sc_ground_scan(p: Probe) -> Script:
+    """Drop small spheres on a grid over map_bounds; record where each first touches footing.
+
+    The source has no ground shapes (PLAN.md §7), so this is the only way to read them.
+    """
+    from bascenev1lib.gameutils import SharedObjects
+    shared = SharedObjects.get()
+    defs = p.activity.map.defs
+    bounds = defs.boxes['map_bounds']
+    aoi = defs.boxes['area_of_interest_bounds']
+    cx, cz, sx, sz = bounds[0], bounds[2], bounds[6], bounds[8]
+    top = max(aoi[1] + 0.5 * aoi[7], bounds[1]) + 1.0
+    nx, nz = int(sx / SCAN_STEP) + 1, int(sz / SCAN_STEP) + 1
+    x0, z0 = cx - 0.5 * (nx - 1) * SCAN_STEP, cz - 0.5 * (nz - 1) * SCAN_STEP
+    heights: list[float | None] = [None] * (nx * nz)
+    own = bs.Material()
+    hit = bs.Material()
+    own.add_actions(conditions=('they_have_material', own),
+                    actions=(('modify_part_collision', 'collide', False),))
+
+    errors: list[str] = []
+
+    def _touch() -> None:
+        # Props fall straight down, so the grid cell follows from the prop's own x and z.
+        try:
+            coll = bs.getcollision()
+            node = coll.sourcenode
+            center = node.position
+            contact = coll.position
+        except Exception as exc:  # pylint: disable=broad-except
+            if len(errors) < 5:
+                errors.append(repr(exc))
+            return
+        ix = round((center[0] - x0) / SCAN_STEP)
+        iz = round((center[2] - z0) / SCAN_STEP)
+        if 0 <= ix < nx and 0 <= iz < nz and heights[iz * nx + ix] is None:
+            heights[iz * nx + ix] = round(contact[1], 3)
+
+    hit.add_actions(conditions=('they_have_material', shared.footing_material),
+                    actions=(('call', 'at_connect', _touch),))
+    p.mark('scan_step', SCAN_STEP)
+    p.mark('scan_radius', SCAN_RADIUS)
+    p.mark('scan_origin', [round(x0, 4), round(z0, 4)])
+    p.mark('scan_size', [nx, nz])
+    p.mark('scan_top', round(top, 3))
+    p.mark('bounds', _box(defs, 'map_bounds'))
+    p.mark('aoi', _box(defs, 'area_of_interest_bounds'))
+    p.mark('spawns', {k: _pt(defs, k) for k in defs.points if 'spawn' in k})
+    p.mark('goals', [_box(defs, k) for k in ('goal1', 'goal2') if k in defs.boxes])
+    for start in range(0, nx * nz, SCAN_BATCH):
+        nodes = []
+        for i in range(start, min(start + SCAN_BATCH, nx * nz)):
+            x, z = x0 + (i % nx) * SCAN_STEP, z0 + (i // nx) * SCAN_STEP
+            nodes.append(bs.newnode('prop', attrs={
+                'body': 'sphere', 'body_scale': SCAN_BODY_SCALE, 'position': (x, top, z),
+                'shadow_size': 0.0, 'gravity_scale': 0.25,
+                'materials': [own, hit]}))
+        yield 3.0
+        for node in nodes:
+            if node:
+                node.delete()
+        yield 0.05
+    p.mark('heights', heights)
+    p.mark('scan_errors', errors)
+
+
+# Project bot type -> original class (DESIGN_ACTIVE.md §3.1).
+BOT_TYPES: dict[str, str] = {
+    'brawler': 'BrawlerBot', 'bomber': 'BomberBot', 'charger': 'ChargerBot',
+    'sticky': 'StickyBot', 'impact': 'TriggerBot', 'explodey': 'ExplodeyBot',
+    'heavy': 'BrawlerBotProShielded',
+}
+BOT_COUNT = 4
+BOT_RING = 5.0  # the football field is 11.5 m wide: an 8 m ring drops two bots off it
+BOT_LIMIT_S = 40.0
+
+
+class _DummyBotSet(spazbot.SpazBotSet):
+    """The stock set with the dummy as the only 'player' (bots only chase players)."""
+
+    def __init__(self, target: Spaz) -> None:
+        self.target = target
+        super().__init__()
+
+    def _update(self) -> None:
+        bot_list = self._bot_lists[self._bot_update_list] = [
+            b for b in self._bot_lists[self._bot_update_list] if b]
+        self._bot_update_list = (self._bot_update_list + 1) % self._bot_list_count
+        pts = []
+        if self.target.is_alive() and self.target.node:
+            pts.append((bs.Vec3(self.target.node.position), bs.Vec3(self.target.node.velocity)))
+        for bot in bot_list:
+            bot.set_player_points(pts)
+            bot.update_ai()
+
+
+def _new_bot(p: Probe, cls: type) -> Any:
+    # SpazBot.__init__ asserts a GameActivity or the main menu; the probe is neither.
+    import bascenev1lib.mainmenu as menu
+    real = menu.MainMenuActivity
+    menu.MainMenuActivity = type(p.activity)  # type: ignore[misc]
+    try:
+        return cls()
+    finally:
+        menu.MainMenuActivity = real  # type: ignore[misc]
+
+
+def _bot_fight(p: Probe, kind: str) -> Script:
+    """BOT_COUNT bots of one kind against a dummy that never moves (PLAN.md §7)."""
+    p.every = 12  # 10 Hz
+    b = p.spaz('b', 0.0, angle=270.0)
+    yield 1.1  # spawn protection off
+    hits: list[list[Any]] = []
+    real_handle = b.handlemessage
+
+    def _handle(msg: Any) -> Any:
+        if isinstance(msg, bs.HitMessage):
+            hits.append([p.now(), msg.hit_type, msg.hit_subtype])
+        return real_handle(msg)
+
+    b.handlemessage = _handle  # type: ignore[method-assign]
+    botset = _DummyBotSet(b)
+    cls = getattr(spazbot, BOT_TYPES[kind])
+    punches: list[float] = []
+    bombs: list[float] = []
+    bots = []
+    for i in range(BOT_COUNT):
+        ang = math.radians(45.0 + 90.0 * i)
+        pos = (BOT_RING * math.cos(ang), ROLLER_RADIUS + 0.02, BOT_RING * math.sin(ang))
+        bot = _new_bot(p, cls)
+        real_punch, real_drop = bot.on_punch_press, bot.drop_bomb
+
+        def _punch(rp: Callable = real_punch, b: Any = bot) -> None:
+            # Count punches, not presses: a press inside the cooldown does nothing (spaz.py), and
+            # the project counts EventBus.punch_thrown.
+            before = b.last_punch_time_ms
+            rp()
+            if b.last_punch_time_ms != before:
+                punches.append(p.now())
+
+        def _drop(rd: Callable = real_drop) -> Any:
+            bomb = rd()
+            if bomb is not None:
+                bombs.append(p.now())
+            return bomb
+
+        bot.on_punch_press = _punch  # type: ignore[method-assign]
+        bot.drop_bomb = _drop  # type: ignore[method-assign]
+        bot.handlemessage(bs.StandMessage(pos, math.degrees(ang) + 180.0))
+        botset.add_bot(bot)
+        p.track(f'a{i}', bot)
+        bots.append(bot)
+    p.mark('start')
+    while p.now() - p.events['start'] < BOT_LIMIT_S and b.is_alive():
+        yield 0.05
+    p.mark('end')
+    p.mark('killed', 0 if b.is_alive() else 1)
+    p.mark('punches', punches)
+    p.mark('bombs', bombs)
+    p.mark('hits', hits)
+    p.mark('bots_fell', sum(1 for bot in bots if bot.node and bot.node.position[1] < -1.0))
+    p.mark('bots_dead', sum(1 for bot in bots if not bot.is_alive()))
+    botset.stop_moving()
+    botset.clear()
+    yield 0.2
+
+
+def sc_bot_params(p: Probe) -> Script:
+    """Source values of every bot class (PLAN.md §7 class A), read off the classes."""
+    params = {}
+    for kind, name in BOT_TYPES.items():
+        cls = getattr(spazbot, name)
+        params[kind] = {
+            'punch': cls.punchiness, 'throw': cls.throwiness,
+            'throw_min': cls.throw_dist_min, 'throw_max': cls.throw_dist_max,
+            'throw_rate': cls.throw_rate, 'bombs': cls.default_bomb_count,
+            'runs': 1 if cls.run else 0,
+        }
+    p.mark('params', params)
+    yield 0.1
+
+
+def _make_fight(kind: str) -> Callable[[Probe], Script]:
+    def _sc(p: Probe) -> Script:
+        yield from _bot_fight(p, kind)
+    return _sc
+
+
 SCENARIOS: dict[str, Callable[[Probe], Script]] = {
     'fall': sc_fall,
     'idle': sc_idle,
@@ -550,20 +770,53 @@ for _f in BLAST_FRACTIONS:
     for _name, (_type, _radius) in BOMB_TYPES.items():
         SCENARIOS[f'bt_{_name}_{int(_f * 100):02d}'] = _make_blast(_f, _type, _radius)
 SCENARIOS['chain_10'] = sc_chain
+def sc_hockey_run(p: Probe) -> Script:
+    """Needs BS_PROBE_MAP=hockey. Run 2.5 s on the ice beside the goal mouths, then let go."""
+    a = p.spaz('a', -11.0, z=HOCKEY_LANE_Z)
+    yield 0.5
+    p.mark('press')
+    a.on_run(1.0)
+    _move(a, 1.0)
+    yield 2.5
+    p.mark('release')
+    _move(a, 0.0)
+    a.on_run(0.0)
+    yield 3.0
+
+
+HOCKEY_LANE_Z = -3.5  # goal mouths span |z| < 1.5 at x = ±8.45
+
+
+for _key in MAPS:  # run each with BS_PROBE_MAP=<key>; the runner refuses a mismatched map
+    SCENARIOS[f'scan_{_key}'] = sc_ground_scan
+SCENARIOS['hockey_run'] = sc_hockey_run
+SCENARIOS['bot_params'] = sc_bot_params
+for _kind in BOT_TYPES:
+    SCENARIOS[f'bots_{_kind}'] = _make_fight(_kind)
+
+
+def _map_ok(scenario: str, map_key: str) -> bool:
+    if scenario.startswith('scan_'):
+        return scenario == f'scan_{map_key}'
+    if scenario == 'hockey_run':
+        return map_key == 'hockey'
+    return map_key == 'football'  # every other scenario is calibrated on the football lane
 
 
 # ------------------------------------------------------------------- runner
 class ProbeActivity(bs.Activity[bs.Player, bs.Team]):
     def __init__(self, settings: dict) -> None:
         super().__init__(settings)
-        FootballStadium.preload()
+        self.map_key = os.environ.get('BS_PROBE_MAP', 'football')
+        self.map_cls = MAPS.get(self.map_key, FootballStadium)
+        self.map_cls.preload()
         self.player_mat: bs.Material | None = None
 
     def on_transition_in(self) -> None:
         super().on_transition_in()
         from bascenev1lib.gameutils import SharedObjects
         self.player_mat = SharedObjects.get().player_material
-        self.map = FootballStadium()
+        self.map = self.map_cls()
 
     def on_begin(self) -> None:
         super().on_begin()
@@ -572,7 +825,7 @@ class ProbeActivity(bs.Activity[bs.Player, bs.Team]):
         only = [s for s in os.environ.get('BS_PROBE_ONLY', '').split(',') if s]
         shard = os.environ.get('BS_PROBE_SHARD', '0/1').split('/')
         k, n = int(shard[0]), max(1, int(shard[1]))
-        names = [s for s in SCENARIOS if not only or s in only]
+        names = [s for s in SCENARIOS if (not only or s in only) and _map_ok(s, self.map_key)]
         self.queue = [(s, r) for s in names for r in range(reps)
                       if r % n == k]
         self.runs: list[dict] = []
@@ -584,9 +837,9 @@ class ProbeActivity(bs.Activity[bs.Player, bs.Team]):
 
     def _next(self) -> None:
         if self.probe is not None:
-            self.probe.sample()
+            self.probe.sample(force=True)
             self.runs.append({
-                'scenario': self.current[0], 'rep': self.current[1],
+                'scenario': self.current[0], 'rep': self.current[1], 'map': self.map_key,
                 'samples': self.probe.samples, 'events': self.probe.events})
             self.probe.cleanup()
             self.probe = None

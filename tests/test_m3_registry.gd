@@ -62,7 +62,7 @@ func run() -> void:
 		var fall := arena.get_node("FallZone") as Area3D
 		check(fall.collision_layer == 2 and fall.collision_mask == 4, "fall filter " + str(id))
 		if id == &"bridgit" or id == &"shroom":
-			var offset := Vector3(0,0,1.1) if id == &"bridgit" else Vector3(7.5,0,3.2)
+			var offset := Vector3(0,0,1.1) if id == &"bridgit" else Vector3(9.0,0,4.5)  # just past the original-size 10 x 7 m cap
 			var ray := PhysicsRayQueryParameters3D.create(offset + Vector3.UP*5, offset + Vector3.DOWN*3, 1)
 			check(get_world_3d().direct_space_state.intersect_ray(ray).is_empty(), "open drop outside playing surface " + str(id))
 	check(registry.reserve_spawn(ArenaRegistry.Kind.TEAM, -1) == null and registry.reserve_spawn(ArenaRegistry.Kind.TEAM, 0) == null, "invalid team")

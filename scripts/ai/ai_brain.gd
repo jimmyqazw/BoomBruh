@@ -5,6 +5,8 @@ extends Node
 @export_range(0.0, 1.0) var difficulty: float = 1.0
 @export_range(0.05, 1.0) var reaction_seconds: float = 0.25
 @export var dodge_bombs: bool = true
+## The original deletes a dead bot 2 s after it dies (spaz.py DieMessage); negative keeps the body.
+@export var corpse_seconds: float = 2.0
 var actor: CharacterBody3D
 var movement: MovementComponent
 var carry: CarryComponent
@@ -48,6 +50,7 @@ func _ready() -> void:
 	if profile == null:
 		profile = BotProfile.new()
 	actor.add_to_group(&"ai_bots")
+	_health.died.connect(_on_died, CONNECT_ONE_SHOT)
 	_previous = movement.control
 	movement.control = input
 	profile.equip(actor)
@@ -59,6 +62,16 @@ func _exit_tree() -> void:
 		movement.control = _previous
 	if AIPerception.live(actor):
 		actor.remove_from_group(&"ai_bots")
+
+func _on_died() -> void:
+	input.release_all()
+	if not is_finite(corpse_seconds) or corpse_seconds < 0.0 or not is_inside_tree():
+		return
+	get_tree().create_timer(minf(corpse_seconds, 60.0), false, true).timeout.connect(_remove_corpse)
+
+func _remove_corpse() -> void:
+	if AIPerception.live(actor):
+		actor.queue_free()
 
 func interval() -> float:
 	var delay: float = clampf(reaction_seconds, 0.05, 1.0) if is_finite(reaction_seconds) else 0.25
@@ -110,6 +123,32 @@ func steer(desired: Vector2, strength: float, run: bool = false) -> bool:
 			input.set_run(1.0 if run else 0.0)
 			return true
 	return false
+
+## Characters pass through each other (ARCHITECTURE_CORE layer 3), but original fighters stop in
+## body contact (centres about 0.58 m apart, T-398): inside it only turn to face the target, with the
+## original aiming input, so the punch lands instead of swinging past.
+const CONTACT_DISTANCE: float = 0.6
+const AIM_INPUT: float = 400.0 / 33000.0
+
+func approach(offset: Vector2, strength: float, run: bool = false) -> bool:
+	# Walkers let go early enough to coast to a stop at contact instead of sliding through the
+	# target. Runners charge straight in: the original hits with its full run-up (punch reach 1.6).
+	var speed: float = 0.0 if run else AIPerception.flat(actor.velocity).length()
+	var brake: float = movement.feel_config.brake_acceleration
+	var coast: float = speed * speed / (2.0 * brake) if is_finite(speed) and is_finite(brake) and brake > 0.0 else 0.0
+	if offset.length() < CONTACT_DISTANCE + minf(coast, 2.0):
+		return steer(offset, AIM_INPUT)
+	return steer(offset, strength, run)
+
+## One-shot press after a delay (the original throws 0.1 s after its jump). Dropped with the brain.
+func press_later(action: StringName, delay: float) -> void:
+	if not is_inside_tree() or not is_finite(delay):
+		return
+	get_tree().create_timer(clampf(delay, 0.0, 1.0), false, true).timeout.connect(_press_now.bind(action))
+
+func _press_now(action: StringName) -> void:
+	if AIPerception.live(actor) and AIPerception.live(_health) and not _health.is_dead:
+		input.press(action)
 
 func try_punch(distance: float, chance: float) -> void:
 	var reach: float = 1.6 if input.run_strength() > 0.0 else 1.2

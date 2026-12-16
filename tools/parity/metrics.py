@@ -398,6 +398,345 @@ for _t in ('stand', 'quick', 'run', 'aim', 'back'):
 METRICS['throw_run_speed'] = ('throw_run', event_value('throw_speed'))
 
 
+# ---------------------------------------------------------------- M3 (T-398)
+# Maps: both sides drop/sweep a 0.12 m sphere over a grid and record the first footing contact.
+MAP_KEYS = ('shroom', 'bridgit', 'hockey', 'football', 'crag', 'rampage')
+STEP_UP = 0.2  # highest step per 0.25 m cell (about 39°) that still counts as walkable
+
+
+class _Grid:
+    """Standable cells: everything connected to a spawn point without a step over STEP_UP."""
+
+    def __init__(self, ev: dict[str, Any]) -> None:
+        self.step = float(ev['scan_step'])
+        self.x0, self.z0 = ev['scan_origin']
+        self.nx, self.nz = ev['scan_size']
+        self.h: list[Optional[float]] = ev['heights']
+        self.spawns: dict[str, list[float]] = ev.get('spawns') or {}
+        seeds = [v for k, v in self.spawns.items() if k.startswith(('spawn', 'ffa_spawn')) and v]
+        ok = [False] * len(self.h)
+        stack = [i for i in (self._seed(p) for p in seeds) if i is not None]
+        for i in stack:
+            ok[i] = True
+        while stack:
+            i = stack.pop()
+            for j in self._nbrs(i):
+                hj = self.h[j]
+                if not ok[j] and hj is not None and abs(hj - self.h[i]) <= STEP_UP:
+                    ok[j] = True
+                    stack.append(j)
+        # Close single-cell holes (mesh seams where a sphere slipped through) the same way on both
+        # sides.
+        closed = list(ok)
+        for i, v in enumerate(ok):
+            if not v and sum(ok[j] for j in self._nbrs(i)) >= 3:
+                closed[i] = True
+        self.fill = ok  # heights are only read here: a closed hole has no real height
+        self.ok = closed
+        self.clear = self._clearance()
+
+    def _clearance(self) -> list[float]:
+        """Chamfer (3-4) distance from each standable cell centre to the nearest other cell, in m."""
+        big = 1e9
+        d = [big if v else 0.0 for v in self.ok]
+        nx, nz = self.nx, self.nz
+        fwd = ((-1, 0, 1.0), (0, -1, 1.0), (-1, -1, 4 / 3), (1, -1, 4 / 3))
+        for passes in (fwd, tuple((-a, -b, c) for a, b, c in fwd)):
+            rng_z = range(nz) if passes is fwd else range(nz - 1, -1, -1)
+            rng_x = list(range(nx)) if passes is fwd else list(range(nx - 1, -1, -1))
+            for iz in rng_z:
+                for ix in rng_x:
+                    i = iz * nx + ix
+                    if d[i] == 0.0:
+                        continue
+                    for dx, dz, w in passes:
+                        jx, jz = ix + dx, iz + dz
+                        if 0 <= jx < nx and 0 <= jz < nz:
+                            cand = d[jz * nx + jx] + w
+                            if cand < d[i]:
+                                d[i] = cand
+                    if not (0 < ix < nx - 1 and 0 < iz < nz - 1):
+                        d[i] = min(d[i], 1.0)  # the scan border counts as an edge
+        return [max(0.0, (v - 0.5) * self.step) if v < big else 0.0 for v in d]
+
+    def _nbrs(self, i: int) -> list[int]:
+        ix, iz = i % self.nx, i // self.nx
+        out = []
+        if ix > 0:
+            out.append(i - 1)
+        if ix < self.nx - 1:
+            out.append(i + 1)
+        if iz > 0:
+            out.append(i - self.nx)
+        if iz < self.nz - 1:
+            out.append(i + self.nx)
+        return out
+
+    def cell(self, x: float, z: float) -> Optional[int]:
+        ix, iz = round((x - self.x0) / self.step), round((z - self.z0) / self.step)
+        return iz * self.nx + ix if 0 <= ix < self.nx and 0 <= iz < self.nz else None
+
+    def xz(self, i: int) -> tuple[float, float]:
+        return self.x0 + (i % self.nx) * self.step, self.z0 + (i // self.nx) * self.step
+
+    def _seed(self, p: list[float]) -> Optional[int]:
+        """Highest surface within 1 m of the spawn's x/z that is not above the spawn point itself
+        (spawn heights differ between games; a goal net roof beside a spawn is not the floor)."""
+        best, best_h = None, -1e9
+        r = int(1.0 / self.step)
+        c = self.cell(p[0], p[2])
+        if c is None:
+            return None
+        cx, cz = c % self.nx, c // self.nx
+        for dz in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                ix, iz = cx + dx, cz + dz
+                if 0 <= ix < self.nx and 0 <= iz < self.nz:
+                    hv = self.h[iz * self.nx + ix]
+                    if hv is not None and best_h < hv <= p[1] + 0.5 and dx * dx + dz * dz <= r * r:
+                        best, best_h = iz * self.nx + ix, hv
+        return best
+
+    def standable(self, x: float, z: float) -> bool:
+        c = self.cell(x, z)
+        return c is not None and self.ok[c]
+
+    def edge_distance(self, x: float, z: float) -> Optional[float]:
+        """Distance from the cell at (x, z) to the nearest non-standable cell, minus half a cell."""
+        c = self.cell(x, z)
+        return self.clear[c] if c is not None and self.ok[c] else (0.0 if c is not None else None)
+
+    def nearest_ok(self, x: float, z: float) -> Optional[int]:
+        cells = [i for i, v in enumerate(self.ok) if v]
+        if not cells:
+            return None
+        return min(cells, key=lambda i: (self.xz(i)[0] - x) ** 2 + (self.xz(i)[1] - z) ** 2)
+
+    def widest_path(self, a: int, b: int) -> Optional[float]:
+        """Largest clearance c such that a walk from a to b never comes closer than c to an edge."""
+        import heapq
+        best = [-1.0] * len(self.ok)
+        best[a] = self.clear[a]
+        heap = [(-best[a], a)]
+        while heap:
+            neg, i = heapq.heappop(heap)
+            if i == b:
+                return -neg
+            if -neg < best[i]:
+                continue
+            for j in self._nbrs(i):
+                if self.ok[j]:
+                    cand = min(-neg, self.clear[j])
+                    if cand > best[j]:
+                        best[j] = cand
+                        heapq.heappush(heap, (-cand, j))
+        return None
+
+    def team_spawns(self) -> Optional[tuple[list[float], list[float]]]:
+        a, b = self.spawns.get('spawn1'), self.spawns.get('spawn2')
+        return (a, b) if a and b else None
+
+
+_GRIDS: dict[int, tuple[Run, _Grid]] = {}
+
+
+def _grid(run: Run) -> _Grid:
+    # The run is kept next to its grid so its id cannot be reused by a later run (a freed run's
+    # id would otherwise hand back another map's grid).
+    key = id(run)
+    if key not in _GRIDS or _GRIDS[key][0] is not run:
+        _GRIDS[key] = (run, _Grid(run['events']))
+    return _GRIDS[key][1]
+
+
+def map_area(run: Run) -> float:
+    g = _grid(run)
+    return sum(g.ok) * g.step * g.step
+
+
+def map_span(axis: int) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        g = _grid(run)
+        vals = [g.xz(i)[axis] for i, v in enumerate(g.ok) if v]
+        return max(vals) - min(vals) + g.step if vals else None
+    return m
+
+
+def map_height_range(run: Run) -> Optional[float]:
+    g = _grid(run)
+    hs = sorted(g.h[i] for i, v in enumerate(g.fill) if v and g.h[i] is not None)
+    if len(hs) < 10:
+        return None
+    return hs[int(0.98 * (len(hs) - 1))] - hs[int(0.02 * (len(hs) - 1))]
+
+
+def map_spawn_gap(run: Run) -> Optional[float]:
+    pair = _grid(run).team_spawns()
+    return math.hypot(pair[0][0] - pair[1][0], pair[0][2] - pair[1][2]) if pair else None
+
+
+def map_spawn_edge(run: Run) -> Optional[float]:
+    g = _grid(run)
+    pair = g.team_spawns()
+    if not pair:
+        return None
+    d = [g.edge_distance(p[0], p[2]) for p in pair]
+    return statistics.mean(d) if None not in d else None
+
+
+def map_center_edge(run: Run) -> Optional[float]:
+    """From the midpoint between the team spawns (or the nearest standable cell) to an edge."""
+    g = _grid(run)
+    pair = g.team_spawns()
+    if not pair:
+        return None
+    c = g.nearest_ok(0.5 * (pair[0][0] + pair[1][0]), 0.5 * (pair[0][2] + pair[1][2]))
+    return g.clear[c] if c is not None else None
+
+
+def map_narrowest(run: Run) -> Optional[float]:
+    """Narrowest passage on the widest walk between the team spawns: twice its edge clearance plus
+    one cell (a 1.5 m bridge reads about 1.5)."""
+    g = _grid(run)
+    pair = g.team_spawns()
+    if not pair:
+        return None
+    a, b = g.nearest_ok(pair[0][0], pair[0][2]), g.nearest_ok(pair[1][0], pair[1][2])
+    if a is None or b is None:
+        return None
+    width = g.widest_path(a, b)
+    return None if width is None else 2.0 * width + g.step
+
+
+def map_box(key: str, idx: int) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        box = _ev(run, key)
+        return float(box[idx]) if box else None
+    return m
+
+
+def map_count(prefix: str) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        return float(sum(1 for k in (_ev(run, 'spawns') or {}) if k.startswith(prefix)))
+    return m
+
+
+def goal_size(idx: int) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        goals = _ev(run, 'goals') or []
+        return statistics.mean(g[idx] for g in goals) if len(goals) == 2 else None
+    return m
+
+
+def goal_gap(run: Run) -> Optional[float]:
+    goals = _ev(run, 'goals') or []
+    if len(goals) != 2:
+        return None
+    return math.hypot(goals[0][0] - goals[1][0], goals[0][2] - goals[1][2])
+
+
+for _m in MAP_KEYS:
+    _sc = f'scan_{_m}'
+    METRICS[f'map_{_m}_area'] = (_sc, map_area)
+    METRICS[f'map_{_m}_span_x'] = (_sc, map_span(0))
+    METRICS[f'map_{_m}_span_z'] = (_sc, map_span(1))
+    METRICS[f'map_{_m}_height'] = (_sc, map_height_range)
+    METRICS[f'map_{_m}_narrowest'] = (_sc, map_narrowest)
+    METRICS[f'map_{_m}_spawn_gap'] = (_sc, map_spawn_gap)
+    METRICS[f'map_{_m}_spawn_edge'] = (_sc, map_spawn_edge)
+    METRICS[f'map_{_m}_center_edge'] = (_sc, map_center_edge)
+    METRICS[f'map_{_m}_focus_x'] = (_sc, map_box('aoi', 3))
+    METRICS[f'map_{_m}_focus_z'] = (_sc, map_box('aoi', 5))
+    METRICS[f'map_{_m}_bounds_x'] = (_sc, map_box('bounds', 3))
+    METRICS[f'map_{_m}_bounds_z'] = (_sc, map_box('bounds', 5))
+    METRICS[f'map_{_m}_items'] = (_sc, map_count('powerup_spawn'))
+for _m in ('hockey', 'football'):
+    METRICS[f'map_{_m}_goal_x'] = (f'scan_{_m}', goal_size(3))
+    METRICS[f'map_{_m}_goal_z'] = (f'scan_{_m}', goal_size(5))
+    METRICS[f'map_{_m}_goal_gap'] = (f'scan_{_m}', goal_gap)
+METRICS['hockey_run_speed'] = ('hockey_run', top_speed('release'))
+METRICS['hockey_run_slide'] = ('hockey_run', slide_after_release)
+
+# Bots: BOT_COUNT bots of one kind against a dummy that never moves (PLAN.md §7).
+BOT_KINDS = ('brawler', 'bomber', 'charger', 'sticky', 'impact', 'explodey', 'heavy')
+BOT_COUNT = 4
+BOT_THROWERS = ('bomber', 'sticky', 'impact')
+
+
+def _fight_s(run: Run) -> Optional[float]:
+    start, end = _ev(run, 'start'), _ev(run, 'end')
+    return end - start if start is not None and end is not None and end > start else None
+
+
+def bot_kill_time(run: Run) -> Optional[float]:
+    """Seconds until the dummy dies; runs that hit the 40 s limit count as the limit."""
+    return _fight_s(run)
+
+
+def bot_rate(key: str) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        dur = _fight_s(run)
+        return len(_ev(run, key) or []) / BOT_COUNT / dur * 60.0 if dur else None
+    return m
+
+
+def bot_hit_rate(key: str, kinds: tuple[str, ...]) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        tries = len(_ev(run, key) or [])
+        if tries == 0:
+            return None
+        hits = sum(1 for h in (_ev(run, 'hits') or []) if h[1] in kinds)
+        return min(1.0, hits / tries)
+    return m
+
+
+def bot_distance(run: Run) -> Optional[float]:
+    start, end = _ev(run, 'start'), _ev(run, 'end')
+    target = _s(run, 'b')
+    if start is None or end is None or not target:
+        return None
+    dists = []
+    for i in range(BOT_COUNT):
+        for r in _window(_s(run, f'a{i}'), start, end):
+            t = _at(target, r[T])
+            if t is not None:
+                dists.append(math.hypot(r[X] - t[X], r[Z] - t[Z]))
+    return statistics.mean(dists) if dists else None
+
+
+def bot_fraction(key: str) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        v = _ev(run, key)
+        return float(v) / BOT_COUNT if v is not None else None
+    return m
+
+
+def bot_param(kind: str, key: str) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        v = ((_ev(run, 'params') or {}).get(kind) or {}).get(key)
+        return float(v) if v is not None else None
+    return m
+
+
+BOT_PARAMS = ('punch', 'throw', 'throw_min', 'throw_max', 'throw_rate', 'bombs', 'runs')
+for _k in BOT_KINDS:
+    _sc = f'bots_{_k}'
+    METRICS[f'bot_{_k}_kill_time'] = (_sc, bot_kill_time)
+    METRICS[f'bot_{_k}_killed'] = (_sc, event_value('killed'))
+    METRICS[f'bot_{_k}_punch_rate'] = (_sc, bot_rate('punches'))
+    METRICS[f'bot_{_k}_punch_hit'] = (_sc, bot_hit_rate('punches', ('punch',)))
+    METRICS[f'bot_{_k}_distance'] = (_sc, bot_distance)
+    METRICS[f'bot_{_k}_fell'] = (_sc, bot_fraction('bots_fell'))
+    if _k in BOT_THROWERS:
+        METRICS[f'bot_{_k}_bomb_rate'] = (_sc, bot_rate('bombs'))
+        METRICS[f'bot_{_k}_bomb_hit'] = (_sc, bot_hit_rate('bombs', ('explosion', 'impact')))
+    for _p in BOT_PARAMS:
+        if _p.startswith('throw') or _p == 'bombs':
+            if _k not in BOT_THROWERS:
+                continue
+        METRICS[f'bot_{_k}_p_{_p}'] = ('bot_params', bot_param(_k, _p))
+
+
 def load(paths: Iterable[str]) -> dict[str, Any]:
     runs: list[Run] = []
     meta: dict[str, Any] = {}
