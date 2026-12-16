@@ -8,6 +8,8 @@ const DEFAULT_FEEL: FeelConfig = preload("res://config/feel_config.tres")
 const MAX_SPEED: float = 120.0
 const MAX_ACCELERATION: float = 120.0
 const MAX_STEP_SECONDS: float = 0.05
+## Falls slower than this at touchdown (steps, small hops off ledges) get no landing burst.
+const LANDING_BOOST_MIN_FALL: float = 2.0
 
 ## Seat 1..8. Changing it swaps in that seat's InputMap source unless a custom control is set.
 @export_range(1, 8) var player_slot: int = 1:
@@ -33,6 +35,7 @@ var _body: CharacterBody3D
 var _control: ControlSource
 var _seat_control: bool = true
 var _jump_cooldown_left: float = 0.0
+var _landing_boost_left: float = 0.0
 var _jump_started: bool = false
 var _drive_staged: bool = false
 var _drive_base: Vector2
@@ -98,6 +101,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var step: float = minf(delta, MAX_STEP_SECONDS)
 	_jump_cooldown_left = maxf(0.0, _jump_cooldown_left - step)
+	_landing_boost_left = maxf(0.0, _landing_boost_left - step)
 	var gravity: float = _gravity()
 	if control.just_pressed(ControlSource.JUMP):
 		_try_jump(gravity)
@@ -125,6 +129,8 @@ func _physics_process(delta: float) -> void:
 	var fall_speed: float = -_body.velocity.y
 	_body.move_and_slide()
 	if was_airborne and _body.is_on_floor() and fall_speed > 0.0:
+		if fall_speed >= LANDING_BOOST_MIN_FALL:
+			_landing_boost_left = _positive_limit(feel_config.landing_boost_seconds, 1.0)
 		EventBus.publish_landing(_body, fall_speed)
 
 
@@ -159,12 +165,34 @@ func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -
 	var run_strength: float = _positive_limit(control.run_strength(), 1.0)
 	if _is_carrying():
 		run_strength = minf(run_strength, _positive_limit(feel_config.carry_run_ratio, 1.0))
-	var speed: float = lerpf(feel_config.walk_speed, feel_config.run_speed, run_strength) * _speed_multiplier()
-	var acceleration: float = lerpf(feel_config.walk_acceleration, feel_config.run_acceleration, run_strength)
-	acceleration = _positive_limit(acceleration, MAX_ACCELERATION)
+	var multiplier: float = _speed_multiplier()
+	var walk: float = _positive_limit(feel_config.walk_speed * multiplier, MAX_SPEED)
+	var speed: float = _positive_limit(lerpf(feel_config.walk_speed, feel_config.run_speed, run_strength) * multiplier, MAX_SPEED)
+	var walk_accel: float = _positive_limit(feel_config.walk_acceleration, MAX_ACCELERATION)
+	var boost: float = _positive_limit(feel_config.landing_acceleration, MAX_ACCELERATION) \
+		if _landing_boost_left > 0.0 else 0.0
 	if not on_ground:
-		acceleration *= _positive_limit(feel_config.air_control_ratio, 1.0)
-	return planar.move_toward(direction * _positive_limit(speed, MAX_SPEED), acceleration * step)
+		var air: float = _positive_limit(feel_config.air_control_ratio, 1.0)
+		var air_accel: float = lerpf(walk_accel, _positive_limit(feel_config.run_acceleration, MAX_ACCELERATION), run_strength)
+		return planar.move_toward(direction * speed, air_accel * air * step)
+	var current: float = planar.length()
+	# Walking, and the first stage of a run start: steer the whole vector with walk acceleration.
+	if current <= walk or speed <= walk:
+		return planar.move_toward(direction * speed, maxf(walk_accel, boost) * step)
+	# Running past walk speed: the heading turns at turn_rate while the speed builds with the
+	# slower second-stage acceleration, or drops back with the brake.
+	var heading: Vector2 = planar / current
+	var rate: float = _positive_limit(feel_config.turn_rate, MAX_ACCELERATION)
+	if rate > 0.0:
+		var turn: float = heading.angle_to(direction)
+		if is_equal_approx(absf(turn), PI):
+			turn = PI  # A straight reversal carves to the left.
+		heading = heading.rotated(clampf(turn, -rate * step, rate * step))
+	else:
+		heading = direction.normalized()
+	var change: float = maxf(_positive_limit(feel_config.run_acceleration, MAX_ACCELERATION), boost) \
+		if speed > current else _positive_limit(feel_config.brake_acceleration, MAX_ACCELERATION)
+	return heading * move_toward(current, speed, change * step)
 
 
 func _try_jump(gravity: float) -> void:

@@ -38,8 +38,9 @@ PO_AFFECTS: dict[str, tuple[str, ...]] = {
     'walk_acceleration': ('walk_', 'carry_run', 'punch_walk', 'drop_recover', 'air_control'),
     'run_speed': ('run_', 'reverse_', 'turn90_', 'punch_run', 'throw_run', 'drop_recover'),
     'run_acceleration': ('run_', 'reverse_', 'turn90_', 'punch_run', 'throw_run', 'drop_recover'),
+    'turn_rate': ('reverse_', 'turn90_'),
     'brake_acceleration': ('walk_slide', 'run_slide'),
-    'turn_damping': ('reverse_', 'turn90_'),
+    'turn_damping': (),  # facing only since T-298; sharp turns follow turn_rate
     'gravity': ('gravity', 'jump_', 'run_jump', 'air_control', 'throw_', 'drop_recover', 'fall_',
                 *_BLASTS),
     'jump_height': ('jump_', 'run_jump', 'air_control'),

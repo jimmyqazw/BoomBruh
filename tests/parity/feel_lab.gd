@@ -44,6 +44,7 @@ const PARAMS: Array[Dictionary] = [
 	{"id": "run_acceleration", "label": "跑步起步快慢", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
 	{"id": "run_speed", "label": "跑多快", "owner": "feel", "min": 2.0, "max": 12.0, "step": 0.1, "st": [0]},
 	{"id": "brake_acceleration", "label": "放手停多快（越大滑越短）", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
+	{"id": "turn_rate", "label": "跑步急轉（越大越不滑）", "owner": "feel", "min": 0.5, "max": 20.0, "step": 0.1, "st": [0]},
 	{"id": "turn_damping", "label": "轉向靈活", "owner": "feel", "min": 1.0, "max": 30.0, "step": 0.5, "st": [0]},
 	{"id": "gravity", "label": "下墜快慢（重力）", "owner": "world", "min": 5.0, "max": 40.0, "step": 0.5, "st": [1, 2]},
 	{"id": "jump_height", "label": "跳多高", "owner": "feel", "min": 0.1, "max": 1.5, "step": 0.01, "st": [1]},
