@@ -40,6 +40,9 @@ var _samples: Dictionary = {}
 var _events: Dictionary = {}
 var _rag_offset: Dictionary[String, Vector3] = {}
 var _last_stand: Dictionary[String, Vector3] = {}
+## Standing half height per subject. A ragdolled character swaps its capsule for a small sphere
+## proxy, so reading the shape then would shift every knocked-down sample by 0.21 m (T-298).
+var _half: Dictionary[String, float] = {}
 var _pressed: Dictionary[StringName, bool] = {}
 
 
@@ -117,6 +120,7 @@ func _begin() -> void:
 	_events = {}
 	_rag_offset.clear()
 	_last_stand.clear()
+	_half.clear()
 
 
 func _end() -> void:
@@ -239,7 +243,9 @@ func _sample() -> void:
 		var held: float = 0.0
 		if body is CharacterBody3D:
 			var actor: CharacterBody3D = body
-			var half: float = _half_height(actor)
+			if not _half.has(subject) and (actor.get_node("Collision") as CollisionShape3D).shape is CapsuleShape3D:
+				_half[subject] = _half_height(actor)
+			var half: float = _half.get(subject, _half_height(actor))
 			var ragdoll: RagdollComponent = actor.get_node_or_null("Ragdoll") as RagdollComponent
 			var health: HealthComponent = actor.get_node_or_null("Health") as HealthComponent
 			var carry: CarryComponent = actor.get_node_or_null("Carry") as CarryComponent

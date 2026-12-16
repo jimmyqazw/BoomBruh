@@ -173,6 +173,18 @@ def _target(item: dict[str, Any]) -> Optional[float]:
     return item.get('original')
 
 
+# The original's horizontal knock speed scatters widely between identical runs (bomb 10%: 3.1–12.2
+# m/s over 20 runs), so its median is no target. These items pass anywhere inside the measured
+# range, widened by tolerance_abs (T-298). A PO target still overrides this.
+SPREAD_JUDGED_SUFFIXES = ('_launch_h',)
+
+
+def _spread_judged(item: dict[str, Any]) -> bool:
+    spread = item.get('spread') or [None, None]
+    return (item['id'].endswith(SPREAD_JUDGED_SUFFIXES) and not isinstance(item.get('po_target'), dict)
+            and None not in spread and item.get('n', 0) >= 10)
+
+
 def judge(item: dict[str, Any], project: Optional[float]) -> str:
     if item.get('waived'):
         return 'WAIVED'
@@ -183,6 +195,10 @@ def judge(item: dict[str, Any], project: Optional[float]) -> str:
         return 'NO_DATA'
     if item['class'] == 'C':
         return 'PO'
+    if _spread_judged(item):
+        low, high = item['spread']
+        slack = item['tolerance_abs']
+        return 'PASS' if low - slack - 1e-9 <= project <= high + slack + 1e-9 else 'FAIL'
     limit = max(item['tolerance_pct'] * abs(target), item['tolerance_abs'])
     return 'PASS' if abs(project - target) <= limit + 1e-9 else 'FAIL'
 
