@@ -37,6 +37,12 @@ BS_PROBE_MANUAL=1 BS_PROBE_OUT=/tmp/bs_0.json BS_PROBE_REPS=20 BS_PROBE_SHARD=0/
 python3 tools/parity/compare.py --build-baseline /tmp/bs_*.json
 ```
 
+### M3 地圖與 AI（`T-398`）
+
+- 地圖掃描 `scan_<地圖>` 必須在該地圖上執行：加上 `BS_PROBE_MAP=<shroom|bridgit|hockey|football|crag|rampage>` 與 `BS_PROBE_ONLY=scan_<同一張>`，`BS_PROBE_REPS=1`（掃描沒有隨機性）。`hockey_run` 用 `BS_PROBE_MAP=hockey`。
+- AI 場景 `bots_<兵種>` 與 `bot_params` 在預設的 Football 執行，每種兵種各開一個實例最快。原版 20 場，專案用 `--reps=100`。
+- 只給新項目的軌跡重建基準時，舊項目保留原本的原版數值。
+
 ## 新增對照項目
 
 1. 在 `bs_probe.py` 與 `parity_audit.gd` 加入同名、同時序的場景。

@@ -1,6 +1,6 @@
 # gaps.md — 全專案里程碑拆解與多 Agent 原子任務看板
 
-Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-099, T-100, T-101, T-102, T-103, T-104, T-105, T-106, T-107, T-199, T-200, T-200a, T-200b, T-201, T-202, T-203, T-204, T-205, T-206, T-207, T-298, T-299
+Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-099, T-100, T-101, T-102, T-103, T-104, T-105, T-106, T-107, T-199, T-200, T-200a, T-200b, T-201, T-202, T-203, T-204, T-205, T-206, T-207, T-298, T-299, T-301, T-302, T-303, T-304, T-305, T-306, T-307, T-398, T-399
 
 ## 遠端協作與階段封存
 
@@ -32,19 +32,7 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 ---
 
 ## M3 分析與原子任務：AI 兵種系統與多樣化經典競技場
-- **拆解分析**：分為「AI 軌（`T-301` → `T-302` / `T-303` 並行）」與「地圖軌（`T-304` / `T-305` / `T-306` 三張並行 → `T-307`）」。地圖軌只需要已定案的角色尺寸與移動手感，不必等 AI 軌或 M2 審查。
-
-| ID | 任務名稱 | 狀態 | 審查 | Depends On | Lock Scope | 認領者 / 時間 | 驗收條件（DoD） |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| T-301 | 建立 AI 尋路核心、懸崖安全邊界偵測與投擲提前量計算 | TODO | R3 | T-207 | `scripts/ai/ai_brain.gd`, `scripts/ai/ai_perception.gd` | - | AI 自動避開懸崖邊緣、辨識腳邊炸彈閃避、並具可調難度與反應延遲 |
-| T-302 | 實作 AI 兵種第一批：拳擊手、標準炸彈兵、衝鋒兵 | TODO | R2 | T-301 | `scripts/ai/bots_tier1.gd`, `config/bots/tier1_*.tres` | - | 三種兵種具明顯差異行為（近戰追擊、保持距離丟彈、加速衝撞出拳） |
-| T-303 | 實作 AI 兵種第二批：黏性彈、觸發彈、自爆兵、重裝兵 | TODO | R2 | T-301 | `scripts/ai/bots_tier2.gd`, `config/bots/tier2_*.tres` | - | 涵蓋黏彈騷擾、快拋觸發彈、貼身自爆與高血量慢速重拳手 |
-| T-304 | 建立經典地圖組 A：Doom Shroom 圓盤與 Bridgit 窄橋 | TODO | R1 | T-200b | `scenes/arenas/arena_shroom.tscn`, `scenes/arenas/arena_bridgit.tscn` | - | 比例正確、出生點與道具點標記完成、窄橋具明確兩側掉落區 |
-| T-305 | 建立經典地圖組 B：Hockey 滑溜冰場與 Football 球場 | TODO | R2 | T-200b | `scenes/arenas/arena_hockey.tscn`, `scenes/arenas/arena_football.tscn` | - | 冰場具低摩擦力物理材質；足球／冰球場含左右球門 `Area3D` 進球判定 |
-| T-306 | 建立經典地圖組 C：Crag Castle 多層高台與 Rampage 擂台 | TODO | R1 | T-200b | `scenes/arenas/arena_crag.tscn`, `scenes/arenas/arena_rampage.tscn` | - | 多層高低差斜坡可順暢行走與跳躍，AI 導航網格無斷層 |
-| T-307 | 建立競技場登錄表與動態安全出生點管理器 | TODO | R2 | T-304, T-305, T-306 | `scripts/systems/arena_registry.gd` | - | 支援動態切換 6 張地圖並安全分配隊伍／混戰／道具／波次出生座標 |
-| T-398 | **M3 原版對照與調整**：AI 行為與場地尺寸 | TODO | R2 | T-298, T-302, T-303, T-307 | `tools/parity/`, `tests/parity/`, `config/bots/`, `scripts/ai/`, `scenes/arenas/`, `scripts/systems/arena_registry.gd`, `scenes/main_graybox.tscn` | - | 依 `docs/parity/PLAN.md` §7 比較七種兵種的攻擊頻率、命中率與擊殺時間，以及六張地圖的可站範圍、通道寬度、高低差與出生點，並重跑舊項目。FAIL 修正或依 `docs/parity/PLAN.md` §4 記入 `waived`，新手感參數加進調整室，不等 PO 確認 |
-| T-399 | **M3 里程碑深度審查**：8 AI 全地圖效能壓測與封存 | TODO | M-GATE | T-398 | `tests/test_m3_gate.*`, `docs/archive/gaps_M3.md` | - | 6 張地圖各跑 8 AI 混戰不卡死、通過 `perf_audit.gd`（M1 等效幀耗時預算）與 `spec_lint.py`，封存 M3 `DONE` |
+- 已於 2026-12-16 通過 `T-399`，9 筆任務全數封存至 `docs/archive/gaps_M3.md`。
 
 ---
 

@@ -62,6 +62,13 @@ extends Resource
 ## Carrying something limits the run input to this share (the original disables running).
 @export_range(0.0, 1.0) var carry_run_ratio: float = 0.0
 
+@export_group("Ice")
+## Floors in the ice_surfaces group (Hockey): share of normal braking and turning grip, and of
+## normal speeding up. Original ice keeps most of its push but hardly brakes (T-398). A floor's
+## ground_traction / ground_drive metadata overrides these.
+@export_range(0.01, 1.0) var ice_traction: float = 0.23
+@export_range(0.01, 1.0) var ice_drive: float = 0.85
+
 @export_group("Impacts")
 @export var hitstop_duration: float = 0.035
 

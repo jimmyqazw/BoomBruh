@@ -21,6 +21,7 @@ const OUT_OF_BOUNDS_RADIUS: float = 240.0
 @export var rule: GameModeRule = DEFAULT_RULE
 @export_range(0.0, 30.0) var respawn_delay: float = 2.0
 @export_range(0.0, 30.0) var round_reset_delay: float = 3.0
+var spawn_registry: ArenaRegistry
 @export var spawn_points: Node3D
 @export var players_root: Node3D
 @export var score_label: Label
@@ -90,6 +91,12 @@ func is_round_over() -> bool:
 func spawn_player(slot: int) -> CharacterBody3D:
 	if not SLOTS.has(slot) or not is_inside_tree() or not _usable(players_root):
 		return null
+	var anchor: Marker3D
+	if is_instance_valid(spawn_registry):
+		anchor = spawn_registry.reserve_spawn(ArenaRegistry.Kind.TEAM, slot)
+		if anchor == null:
+			_respawn_left[slot] = 0.05
+			return null
 	_respawn_left.erase(slot)
 	_remove_actor(slot)
 	var scene: PackedScene = player_scene if is_instance_valid(player_scene) else DEFAULT_PLAYER
@@ -107,7 +114,7 @@ func spawn_player(slot: int) -> CharacterBody3D:
 		return null
 	movement.player_slot = slot
 	actor.name = "Player%d" % slot
-	actor.transform = _spawn_transform(slot)
+	actor.transform = _spawn_transform(slot, anchor)
 	_tint(actor, slot)
 	players_root.add_child(actor)
 	health.grant_spawn_protection()
@@ -165,6 +172,13 @@ func _check_bounds() -> void:
 			continue
 		var at: Vector3 = actor.global_position
 		var flat: Vector2 = Vector2(at.x, at.z)
+		if is_instance_valid(spawn_registry) and is_instance_valid(spawn_registry.arena):
+			var map: Node3D = spawn_registry.arena
+			var local: Vector3 = map.to_local(at)
+			var bounds: Vector2 = map.get_meta(&"bounds_size")
+			if absf(local.x) > bounds.x * 0.5 or absf(local.z) > bounds.y * 0.5:
+				EventBus.publish_entity_fell_out(actor)
+				continue
 		if not at.is_finite() or at.y < OUT_OF_BOUNDS_Y or flat.length_squared() > OUT_OF_BOUNDS_RADIUS * OUT_OF_BOUNDS_RADIUS:
 			EventBus.publish_entity_fell_out(actor)
 
@@ -205,9 +219,8 @@ func _remove_actor(slot: int) -> void:
 		old.queue_free()
 
 
-func _spawn_transform(slot: int) -> Transform3D:
-	var marker: Node3D = null
-	if is_instance_valid(spawn_points):
+func _spawn_transform(slot: int, marker: Node3D = null) -> Transform3D:
+	if marker == null and is_instance_valid(spawn_points):
 		marker = spawn_points.get_node_or_null("Player%d" % slot) as Node3D
 	var origin: Vector3 = Vector3(-3.0 if slot == 1 else 3.0, 1.0, 0.0)
 	if is_instance_valid(marker) and marker.is_inside_tree():
@@ -217,7 +230,7 @@ func _spawn_transform(slot: int) -> Transform3D:
 	var basis: Basis = Basis.IDENTITY
 	if to_center.length_squared() > 0.0001:
 		basis = Basis.looking_at(to_center.normalized(), Vector3.UP)
-	return Transform3D(basis, origin)
+	return players_root.global_transform.affine_inverse() * Transform3D(basis, origin)
 
 
 func _tint(actor: CharacterBody3D, slot: int) -> void:

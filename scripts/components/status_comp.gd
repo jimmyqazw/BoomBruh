@@ -49,6 +49,10 @@ var _mine_charges: int = 0
 var _mine_scene: PackedScene
 
 
+@export var base_gloves: PowerupResource
+@export_range(1, MAX_CAPACITY) var base_bomb_capacity: int = 1
+
+
 func _ready() -> void:
 	if not _live(_actor):
 		set_physics_process(false)
@@ -86,11 +90,15 @@ func time_left(effect: StringName) -> float:
 
 func punch_multiplier() -> float:
 	var gloves: PowerupResource = _active_source(&"gloves")
+	if gloves == null:
+		gloves = base_gloves
 	return clampf(gloves.punch_multiplier, 0.0, 10.0) if gloves != null else 1.0
 
 
 func punch_cooldown(base_seconds: float) -> float:
 	var gloves: PowerupResource = _active_source(&"gloves")
+	if gloves == null:
+		gloves = base_gloves
 	if gloves != null and gloves.punch_cooldown_seconds >= 0.0:
 		return clampf(gloves.punch_cooldown_seconds, 0.0, 5.0)
 	return base_seconds
@@ -103,7 +111,8 @@ func speed_multiplier() -> float:
 
 func bomb_capacity() -> int:
 	var triple: PowerupResource = _active_source(&"triple_bombs")
-	return clampi(triple.bomb_capacity, 1, MAX_CAPACITY) if triple != null else 1
+	var capacity: int = triple.bomb_capacity if triple != null else 1
+	return clampi(maxi(base_bomb_capacity, capacity), 1, MAX_CAPACITY)
 
 
 ## The scene for the next bomb, or null for the carrier's default. Land mines come first.
@@ -271,22 +280,17 @@ func _touching_other_character() -> bool:
 	query.transform = Transform3D(Basis.IDENTITY, origin)
 	query.collision_mask = CHARACTER_LAYER_MASK
 	query.exclude = [_actor.get_rid()]
-	for hit: Dictionary in _actor.get_world_3d().direct_space_state.intersect_shape(query, 4):
+	for hit: Dictionary in _actor.get_world_3d().direct_space_state.intersect_shape(query, 16):
 		var other: Node = hit.get("collider") as Node
-		if is_instance_valid(other) and other != _actor and other.get_node_or_null("Health") != null:
-			return true
-	return false
-	for i: int in range(_actor.get_slide_collision_count()):
-		var collision: KinematicCollision3D = _actor.get_slide_collision(i)
-		var other: Object = collision.get_collider() if collision != null else null
-		if not is_instance_valid(other) or other == _actor:
+		if not _live(other) or other == _actor:
 			continue
-		var body: Node = other as Node
-		if body is CharacterBody3D and body.get_node_or_null("Health") != null:
-			return true
-		if body is RigidBody3D and body.get_parent() is RagdollComponent and body.get_parent().get_parent() != _actor:
+		if _actor.is_in_group(&"ai_bots") and other.is_in_group(&"ai_bots"):
+			continue
+		var health := other.get_node_or_null("Health") as HealthComponent
+		if _live(health) and not health.is_dead:
 			return true
 	return false
+
 
 
 func _start_timer(effect: StringName, powerup: PowerupResource) -> void:

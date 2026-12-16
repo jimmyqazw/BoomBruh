@@ -1,0 +1,345 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/arenas/hazard_zone.gd" id="hazard"]
+
+[ext_resource type="Script" path="res://scripts/arenas/goal_zone.gd" id="goal"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_1"]
+friction = 0.01
+bounce = 0.05
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
+albedo_color = Color(0.694118, 0.862745, 0.913725, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_3"]
+size = Vector3(24.5, 1, 11)
+material = SubResource("StandardMaterial3D_2")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4"]
+size = Vector3(24.5, 1, 11)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5"]
+albedo_color = Color(0.411765, 0.541176, 0.627451, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_6"]
+size = Vector3(0.08, 0.006, 11)
+material = SubResource("StandardMaterial3D_5")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7"]
+albedo_color = Color(0.960784, 0.945098, 0.862745, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_8"]
+size = Vector3(0.08, 0.006, 11)
+material = SubResource("StandardMaterial3D_7")
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_9"]
+friction = 0.12
+bounce = 0.75
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_10"]
+albedo_color = Color(0.588235, 0.443137, 0.415686, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_11"]
+size = Vector3(0.43, 0.01, 3)
+material = SubResource("StandardMaterial3D_10")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_12"]
+size = Vector3(0.43, 1.6, 3)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_13"]
+albedo_color = Color(0.780392, 0.831373, 0.854902, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_14"]
+size = Vector3(0.2, 0.7, 11.4)
+material = SubResource("StandardMaterial3D_13")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_15"]
+size = Vector3(0.2, 0.7, 11.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_16"]
+size = Vector3(24.7, 0.7, 0.2)
+material = SubResource("StandardMaterial3D_13")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_17"]
+size = Vector3(24.7, 0.7, 0.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_18"]
+albedo_color = Color(0.349020, 0.435294, 0.603922, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_19"]
+size = Vector3(0.43, 0.01, 3)
+material = SubResource("StandardMaterial3D_18")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_20"]
+size = Vector3(128, 16, 128)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_net"]
+albedo_color = Color(0.92, 0.92, 0.95, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_netback"]
+size = Vector3(0.15, 1.3, 3.75)
+
+[sub_resource type="BoxMesh" id="BoxMesh_netback"]
+material = SubResource("StandardMaterial3D_net")
+size = Vector3(0.15, 1.3, 3.75)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_netside"]
+size = Vector3(1.5, 1.3, 0.15)
+
+[sub_resource type="BoxMesh" id="BoxMesh_netside"]
+material = SubResource("StandardMaterial3D_net")
+size = Vector3(1.5, 1.3, 0.15)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_netroof"]
+size = Vector3(1.5, 0.1, 3.75)
+
+[sub_resource type="BoxMesh" id="BoxMesh_netroof"]
+material = SubResource("StandardMaterial3D_net")
+size = Vector3(1.5, 0.1, 3.75)
+
+[node name="Hockey" type="Node3D"]
+metadata/focus_size = Vector2(30.8, 13.88)
+metadata/bounds_size = Vector2(35.16, 21.53)
+
+[node name="Pitch" type="StaticBody3D" parent="." groups=["ice_surfaces"]]
+position = Vector3(0, -0.5, 0)
+collision_mask = 0
+physics_material_override = SubResource("PhysicsMaterial_1")
+
+[node name="Collision" type="CollisionShape3D" parent="Pitch"]
+shape = SubResource("BoxShape3D_4")
+
+[node name="Mesh" type="MeshInstance3D" parent="Pitch"]
+mesh = SubResource("BoxMesh_3")
+
+[node name="Line0" type="MeshInstance3D" parent="."]
+position = Vector3(-6.5, 0.003, 0)
+mesh = SubResource("BoxMesh_6")
+
+[node name="Line1" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.003, 0)
+mesh = SubResource("BoxMesh_8")
+
+[node name="Line2" type="MeshInstance3D" parent="."]
+position = Vector3(6.5, 0.003, 0)
+mesh = SubResource("BoxMesh_6")
+
+[node name="WestPaint" type="MeshInstance3D" parent="."]
+position = Vector3(-8.45, 0.005, 0)
+mesh = SubResource("BoxMesh_11")
+
+[node name="WestGoal" type="Area3D" parent="."]
+position = Vector3(-8.45, 0.8, 0)
+collision_layer = 0
+collision_mask = 16
+monitorable = false
+script = ExtResource("goal")
+defending_team = 1
+
+[node name="Collision" type="CollisionShape3D" parent="WestGoal"]
+shape = SubResource("BoxShape3D_12")
+
+[node name="WestNet" type="StaticBody3D" parent="."]
+position = Vector3(-8.87, 0, 0)
+collision_mask = 0
+physics_material_override = SubResource("PhysicsMaterial_9")
+
+[node name="Back" type="CollisionShape3D" parent="WestNet"]
+position = Vector3(-0.675, 0.65, 0)
+shape = SubResource("BoxShape3D_netback")
+
+[node name="BackMesh" type="MeshInstance3D" parent="WestNet"]
+position = Vector3(-0.675, 0.65, 0)
+mesh = SubResource("BoxMesh_netback")
+
+[node name="SideN" type="CollisionShape3D" parent="WestNet"]
+position = Vector3(0, 0.65, -1.8)
+shape = SubResource("BoxShape3D_netside")
+
+[node name="SideNMesh" type="MeshInstance3D" parent="WestNet"]
+position = Vector3(0, 0.65, -1.8)
+mesh = SubResource("BoxMesh_netside")
+
+[node name="SideS" type="CollisionShape3D" parent="WestNet"]
+position = Vector3(0, 0.65, 1.8)
+shape = SubResource("BoxShape3D_netside")
+
+[node name="SideSMesh" type="MeshInstance3D" parent="WestNet"]
+position = Vector3(0, 0.65, 1.8)
+mesh = SubResource("BoxMesh_netside")
+
+[node name="Roof" type="CollisionShape3D" parent="WestNet"]
+position = Vector3(0, 1.25, 0)
+shape = SubResource("BoxShape3D_netroof")
+
+[node name="RoofMesh" type="MeshInstance3D" parent="WestNet"]
+position = Vector3(0, 1.25, 0)
+mesh = SubResource("BoxMesh_netroof")
+
+[node name="WestEndBoard" type="StaticBody3D" parent="."]
+position = Vector3(-12.35, 0.35, 0)
+collision_mask = 0
+physics_material_override = SubResource("PhysicsMaterial_9")
+
+[node name="Collision" type="CollisionShape3D" parent="WestEndBoard"]
+shape = SubResource("BoxShape3D_15")
+
+[node name="Mesh" type="MeshInstance3D" parent="WestEndBoard"]
+mesh = SubResource("BoxMesh_14")
+
+[node name="WestSideBoard" type="StaticBody3D" parent="."]
+position = Vector3(0, 0.35, -5.6)
+collision_mask = 0
+physics_material_override = SubResource("PhysicsMaterial_9")
+
+[node name="Collision" type="CollisionShape3D" parent="WestSideBoard"]
+shape = SubResource("BoxShape3D_17")
+
+[node name="Mesh" type="MeshInstance3D" parent="WestSideBoard"]
+mesh = SubResource("BoxMesh_16")
+
+[node name="EastPaint" type="MeshInstance3D" parent="."]
+position = Vector3(8.45, 0.005, 0)
+mesh = SubResource("BoxMesh_19")
+
+[node name="EastGoal" type="Area3D" parent="."]
+position = Vector3(8.45, 0.8, 0)
+collision_layer = 0
+collision_mask = 16
+monitorable = false
+script = ExtResource("goal")
+defending_team = 2
+
+[node name="Collision" type="CollisionShape3D" parent="EastGoal"]
+shape = SubResource("BoxShape3D_12")
+
+[node name="EastNet" type="StaticBody3D" parent="."]
+position = Vector3(8.87, 0, 0)
+collision_mask = 0
+physics_material_override = SubResource("PhysicsMaterial_9")
+
+[node name="Back" type="CollisionShape3D" parent="EastNet"]
+position = Vector3(0.675, 0.65, 0)
+shape = SubResource("BoxShape3D_netback")
+
+[node name="BackMesh" type="MeshInstance3D" parent="EastNet"]
+position = Vector3(0.675, 0.65, 0)
+mesh = SubResource("BoxMesh_netback")
+
+[node name="SideN" type="CollisionShape3D" parent="EastNet"]
+position = Vector3(0, 0.65, -1.8)
+shape = SubResource("BoxShape3D_netside")
+
+[node name="SideNMesh" type="MeshInstance3D" parent="EastNet"]
+position = Vector3(0, 0.65, -1.8)
+mesh = SubResource("BoxMesh_netside")
+
+[node name="SideS" type="CollisionShape3D" parent="EastNet"]
+position = Vector3(0, 0.65, 1.8)
+shape = SubResource("BoxShape3D_netside")
+
+[node name="SideSMesh" type="MeshInstance3D" parent="EastNet"]
+position = Vector3(0, 0.65, 1.8)
+mesh = SubResource("BoxMesh_netside")
+
+[node name="Roof" type="CollisionShape3D" parent="EastNet"]
+position = Vector3(0, 1.25, 0)
+shape = SubResource("BoxShape3D_netroof")
+
+[node name="RoofMesh" type="MeshInstance3D" parent="EastNet"]
+position = Vector3(0, 1.25, 0)
+mesh = SubResource("BoxMesh_netroof")
+
+[node name="EastEndBoard" type="StaticBody3D" parent="."]
+position = Vector3(12.35, 0.35, 0)
+collision_mask = 0
+physics_material_override = SubResource("PhysicsMaterial_9")
+
+[node name="Collision" type="CollisionShape3D" parent="EastEndBoard"]
+shape = SubResource("BoxShape3D_15")
+
+[node name="Mesh" type="MeshInstance3D" parent="EastEndBoard"]
+mesh = SubResource("BoxMesh_14")
+
+[node name="EastSideBoard" type="StaticBody3D" parent="."]
+position = Vector3(0, 0.35, 5.6)
+collision_mask = 0
+physics_material_override = SubResource("PhysicsMaterial_9")
+
+[node name="Collision" type="CollisionShape3D" parent="EastSideBoard"]
+shape = SubResource("BoxShape3D_17")
+
+[node name="Mesh" type="MeshInstance3D" parent="EastSideBoard"]
+mesh = SubResource("BoxMesh_16")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="ItemPoints" type="Node3D" parent="."]
+
+[node name="WavePoints" type="Node3D" parent="."]
+
+[node name="Player1" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-7.35, 0.64, 0)
+metadata/team = 1
+
+[node name="Player2" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(7.35, 0.64, 0)
+metadata/team = 2
+
+[node name="Player3" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-7.35, 0.64, 2.6)
+metadata/team = 1
+
+[node name="Player4" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(7.35, 0.64, 2.6)
+metadata/team = 2
+
+[node name="Player5" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-6.35, 0.64, -2.6)
+metadata/team = 1
+
+[node name="Player6" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(6.35, 0.64, -2.6)
+metadata/team = 2
+
+[node name="Player7" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-6.35, 0.64, 1.3)
+metadata/team = 1
+
+[node name="Player8" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(6.35, 0.64, 1.3)
+metadata/team = 2
+
+[node name="Drop1" type="Marker3D" parent="ItemPoints"]
+position = Vector3(-3.3, 0.64, -4.7)
+
+[node name="Drop2" type="Marker3D" parent="ItemPoints"]
+position = Vector3(3.3, 0.64, -4.7)
+
+[node name="Drop3" type="Marker3D" parent="ItemPoints"]
+position = Vector3(-3.3, 0.64, 4.7)
+
+[node name="Drop4" type="Marker3D" parent="ItemPoints"]
+position = Vector3(3.3, 0.64, 4.7)
+
+[node name="Wave1" type="Marker3D" parent="WavePoints"]
+position = Vector3(-7.35, 0.64, -2.6)
+
+[node name="Wave2" type="Marker3D" parent="WavePoints"]
+position = Vector3(7.35, 0.64, -2.6)
+
+[node name="Wave3" type="Marker3D" parent="WavePoints"]
+position = Vector3(-7.35, 0.64, 2.6)
+
+[node name="Wave4" type="Marker3D" parent="WavePoints"]
+position = Vector3(7.35, 0.64, 2.6)
+
+[node name="FallZone" type="Area3D" parent="."]
+position = Vector3(0, -12, 0)
+collision_layer = 2
+collision_mask = 4
+monitorable = false
+script = ExtResource("hazard")
+
+[node name="Collision" type="CollisionShape3D" parent="FallZone"]
+shape = SubResource("BoxShape3D_20")

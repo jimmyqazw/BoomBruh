@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="Tier2BotProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/bots_tier2.gd" id="1"]
+[ext_resource type="Resource" path="res://config/powerups/curse.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+spawn_effect = ExtResource("2")
+rush = true
+punch_chance = 0.5

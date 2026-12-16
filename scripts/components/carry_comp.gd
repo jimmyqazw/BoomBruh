@@ -325,7 +325,9 @@ func _detach(leaving_tree: bool = false, keep_exception: bool = false) -> RigidB
 			var timer: SceneTreeTimer = get_tree().create_timer(THROW_CLEAR_SECONDS, false, true)
 			timer.timeout.connect(clear)
 			# A bomb that explodes first must not leave a stale exception on the thrower.
-			body.tree_exiting.connect(clear, CONNECT_ONE_SHOT)
+			# A second throw inside THROW_CLEAR_SECONDS (re-grab and throw) reuses the pending clear.
+			if not body.tree_exiting.is_connected(clear):
+				body.tree_exiting.connect(clear, CONNECT_ONE_SHOT)
 		else:
 			_clear_exception(weakref(body), weakref(_actor), _ignore_actor, _ignore_held)
 	body.freeze_mode = _freeze_mode

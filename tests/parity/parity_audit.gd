@@ -30,7 +30,33 @@ const SCENARIOS: Array[String] = [
 	"bt_impact_10", "bt_impact_25", "bt_impact_50", "bt_impact_75", "bt_impact_95",
 	"bt_mine_10", "bt_mine_25", "bt_mine_50", "bt_mine_75", "bt_mine_95",
 	"chain_10",
+	"scan_shroom", "scan_bridgit", "scan_hockey", "scan_football", "scan_crag", "scan_rampage",
+	"hockey_run", "bot_params",
+	"bots_brawler", "bots_bomber", "bots_charger", "bots_sticky", "bots_impact", "bots_explodey",
+	"bots_heavy",
 ]
+## M3 (T-398): arenas and bots, matching tools/parity/bs_probe.py MAPS and BOT_TYPES.
+const MAP_SCENES: Dictionary = {
+	"shroom": "res://scenes/arenas/arena_shroom.tscn", "bridgit": "res://scenes/arenas/arena_bridgit.tscn",
+	"hockey": "res://scenes/arenas/arena_hockey.tscn", "football": "res://scenes/arenas/arena_football.tscn",
+	"crag": "res://scenes/arenas/arena_crag.tscn", "rampage": "res://scenes/arenas/arena_rampage.tscn",
+}
+const SCAN_STEP: float = 0.25
+## Same radius as the original's scan spheres (bs_probe.py SCAN_RADIUS).
+const SCAN_RADIUS: float = 0.12
+const SCAN_MARGIN: float = 1.0
+const HOCKEY_LANE_Z: float = -3.5
+const BOT_FILES: Dictionary = {
+	"brawler": "res://config/bots/tier1_brawler.tres", "bomber": "res://config/bots/tier1_bomber.tres",
+	"charger": "res://config/bots/tier1_charger.tres", "sticky": "res://config/bots/tier2_sticky.tres",
+	"impact": "res://config/bots/tier2_impact.tres", "explodey": "res://config/bots/tier2_explodey.tres",
+	"heavy": "res://config/bots/tier2_heavy.tres",
+}
+const BOT_COUNT: int = 4
+const BOT_RING: float = 5.0  # same as bs_probe.py (fits the football field)
+const BOT_LIMIT_S: float = 40.0
+## Scenarios with no randomness run once whatever --reps says.
+const SINGLE_RUN: Array[String] = ["bot_params"]
 
 var _fixtures: Node3D
 var _dt: float = 1.0 / 60.0
@@ -44,6 +70,10 @@ var _last_stand: Dictionary[String, Vector3] = {}
 ## proxy, so reading the shape then would shift every knocked-down sample by 0.21 m (T-298).
 var _half: Dictionary[String, float] = {}
 var _pressed: Dictionary[StringName, bool] = {}
+var _floor: StaticBody3D
+## Long M3 fights sample every n-th physics frame to keep traces small.
+var _every: int = 1
+var _tick: int = 0
 
 
 func _ready() -> void:
@@ -65,6 +95,7 @@ func _run() -> void:
 	floor_body.add_child(shape)
 	floor_body.position = Vector3(0.0, -0.5, 0.0)
 	add_child(floor_body)
+	_floor = floor_body
 
 	var runs: Array = []
 	await _frames(2, false)
@@ -73,7 +104,8 @@ func _run() -> void:
 	for scenario: String in SCENARIOS:
 		if not only.is_empty() and not only.has(scenario):
 			continue
-		for rep: int in range(reps):
+		var count: int = 1 if scenario.begins_with("scan_") or SINGLE_RUN.has(scenario) else reps
+		for rep: int in range(count):
 			_begin()
 			var error: String = await _play(scenario)
 			_sample()
@@ -121,12 +153,15 @@ func _begin() -> void:
 	_rag_offset.clear()
 	_last_stand.clear()
 	_half.clear()
+	_every = 1
+	_tick = 0
 
 
 func _end() -> void:
 	for action: StringName in _pressed.keys():
 		_release(action)
 	_pressed.clear()
+	_floor.collision_layer = 1
 	_fixtures.queue_free()
 	await _frames(3, false)
 
@@ -135,7 +170,8 @@ func _frames(count: int, sample: bool = true) -> void:
 	for i: int in range(count):
 		await get_tree().physics_frame
 		_t += _dt
-		if sample:
+		_tick += 1
+		if sample and _tick % _every == 0:
 			_sample()
 
 
@@ -192,8 +228,10 @@ func _run_key(on: bool) -> void:
 
 # ------------------------------------------------------------------- subjects
 func _spawn(subject: String, x: float, facing_x: float = 1.0, foot_y: float = 0.0, slot: int = 1,
-		z: float = 0.0) -> CharacterBody3D:
+		z: float = 0.0, config: CharacterConfig = null) -> CharacterBody3D:
 	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+	if config != null:
+		(actor.get_node("Health") as HealthComponent).character_config = config
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot
 	actor.position = Vector3(x, foot_y + _half_height(actor) + 0.02, z)
 	# Forward is -Z; yaw -90 degrees faces +X.
@@ -290,6 +328,14 @@ func _carry(subject: String) -> CarryComponent:
 
 # ------------------------------------------------------------------ scenarios
 func _play(scenario: String) -> String:
+	if scenario.begins_with("scan_"):
+		return await _sc_scan(scenario.substr(5))
+	if scenario == "hockey_run":
+		return await _sc_hockey_run()
+	if scenario == "bot_params":
+		return _sc_bot_params()
+	if scenario.begins_with("bots_"):
+		return await _sc_bots(scenario.substr(5))
 	if scenario.begins_with("blast_"):
 		await _sc_blast(float(scenario.substr(6)) / 100.0)
 		return ""
@@ -602,3 +648,242 @@ func _sc_impact(speed: float) -> void:
 	k.linear_velocity = Vector3(speed, 0.5 * gravity * flight, 0.0)
 	_mark("impact")
 	await _wait(1.5)
+
+
+# ------------------------------------------------------------------ M3 (T-398)
+func _arena(key: String) -> Node3D:
+	if not MAP_SCENES.has(key):
+		return null
+	var arena: Node3D = (load(MAP_SCENES[key]) as PackedScene).instantiate() as Node3D
+	_fixtures.add_child(arena)
+	_floor.collision_layer = 0  # only the arena's own ground counts
+	await _frames(2, false)
+	return arena
+
+
+func _static_bounds(root: Node) -> AABB:
+	var box: AABB = AABB()
+	var first: bool = true
+	for node: Node in root.find_children("*", "CollisionShape3D", true, false):
+		var shape: CollisionShape3D = node
+		if not (shape.get_parent() is StaticBody3D) or shape.shape == null:
+			continue
+		var local: AABB = shape.shape.get_debug_mesh().get_aabb()
+		var world: AABB = shape.global_transform * local
+		box = world if first else box.merge(world)
+		first = false
+	return box
+
+
+func _surface_y(x: float, z: float) -> float:
+	var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		Vector3(x, 40.0, z), Vector3(x, -40.0, z), 1)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
+	return (hit.position as Vector3).y if not hit.is_empty() else 0.0
+
+
+func _sc_scan(key: String) -> String:
+	"""Sweep a 0.12 m sphere down over a grid and record the first contact, like the original's
+	dropped spheres (bs_probe.py sc_ground_scan)."""
+	var arena: Node3D = await _arena(key)
+	if arena == null:
+		return "unknown map"
+	var box: AABB = _static_bounds(arena).grow(SCAN_MARGIN)
+	if box.size.x > 120.0 or box.size.z > 120.0:
+		return "arena collision too large to scan"
+	var nx: int = int(box.size.x / SCAN_STEP) + 1
+	var nz: int = int(box.size.z / SCAN_STEP) + 1
+	var top: float = box.end.y + 1.0
+	var drop: float = box.size.y + 2.0
+	var sphere: SphereShape3D = SphereShape3D.new()
+	sphere.radius = SCAN_RADIUS
+	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.collision_mask = 1
+	query.motion = Vector3(0.0, -drop, 0.0)
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var heights: Array = []
+	for iz: int in range(nz):
+		for ix: int in range(nx):
+			var origin: Vector3 = Vector3(box.position.x + ix * SCAN_STEP, top, box.position.z + iz * SCAN_STEP)
+			query.transform = Transform3D(Basis.IDENTITY, origin)
+			var frac: PackedFloat32Array = space.cast_motion(query)
+			if frac.size() < 2 or frac[1] >= 1.0:
+				heights.append(null)
+				continue
+			query.transform = Transform3D(Basis.IDENTITY, origin + query.motion * frac[1])
+			var rest: Dictionary = space.get_rest_info(query)
+			var y: float = (rest.point as Vector3).y if not rest.is_empty() \
+				else origin.y + query.motion.y * frac[1] - SCAN_RADIUS
+			heights.append(snappedf(y, 0.001))
+	_mark("scan_step", SCAN_STEP)
+	_mark("scan_radius", SCAN_RADIUS)
+	_mark("scan_origin", [snappedf(box.position.x, 0.0001), snappedf(box.position.z, 0.0001)])
+	_mark("scan_size", [nx, nz])
+	_mark("heights", heights)
+	var focus: Vector2 = arena.get_meta(&"focus_size", Vector2.ZERO)
+	var bounds: Vector2 = arena.get_meta(&"bounds_size", Vector2.ZERO)
+	_mark("aoi", [0.0, 0.0, 0.0, focus.x, 0.0, focus.y])
+	_mark("bounds", [0.0, 0.0, 0.0, bounds.x, 0.0, bounds.y])
+	_mark("spawns", _arena_points(arena))
+	var goals: Array = []
+	for node: Node in arena.find_children("*", "Area3D", true, false):
+		if node is GoalZone:
+			for child: Node in node.get_children():
+				if child is CollisionShape3D and (child as CollisionShape3D).shape is BoxShape3D:
+					var shape: CollisionShape3D = child
+					var size: Vector3 = (shape.shape as BoxShape3D).size * shape.global_transform.basis.get_scale()
+					var at: Vector3 = shape.global_position
+					goals.append([at.x, at.y, at.z, size.x, size.y, size.z])
+	_mark("goals", goals)
+	return ""
+
+
+func _arena_points(arena: Node3D) -> Dictionary:
+	"""Same keys as the original map points: spawn1/spawn2 (team centroids), ffa_spawnN, powerup_spawnN."""
+	var out: Dictionary = {}
+	var teams: Dictionary = {1: [], 2: []}
+	var folder: Node = arena.get_node_or_null("SpawnPoints")
+	var n: int = 0
+	if folder != null:
+		for child: Node in folder.get_children():
+			if child is Marker3D:
+				var p: Vector3 = (child as Marker3D).global_position
+				n += 1
+				out["ffa_spawn%d" % n] = [p.x, p.y, p.z]
+				var team: int = int(child.get_meta(&"team", 0))
+				if teams.has(team):
+					(teams[team] as Array).append(p)
+	for team: int in [1, 2]:
+		var pts: Array = teams[team]
+		if not pts.is_empty():
+			var sum: Vector3 = Vector3.ZERO
+			for p: Vector3 in pts:
+				sum += p
+			sum /= float(pts.size())
+			out["spawn%d" % team] = [sum.x, sum.y, sum.z]
+	var items: Node = arena.get_node_or_null("ItemPoints")
+	n = 0
+	if items != null:
+		for child: Node in items.get_children():
+			if child is Marker3D:
+				n += 1
+				var p: Vector3 = (child as Marker3D).global_position
+				out["powerup_spawn%d" % n] = [p.x, p.y, p.z]
+	return out
+
+
+func _sc_hockey_run() -> String:
+	"""Run 2.5 s on the ice beside the goal mouths, then let go (bs_probe.py sc_hockey_run)."""
+	var arena: Node3D = await _arena("hockey")
+	if arena == null:
+		return "no hockey arena"
+	_spawn("a", -11.0, 1.0, _surface_y(-11.0, HOCKEY_LANE_Z), 1, HOCKEY_LANE_Z)
+	await _wait(0.5)
+	_mark("press")
+	_run_key(true)
+	_move(1.0)
+	await _wait(2.5)
+	_mark("release")
+	_move(0.0)
+	_run_key(false)
+	await _wait(3.0)
+	return ""
+
+
+func _bot_profile(kind: String) -> Tier1BotProfile:
+	return load(BOT_FILES[kind]) as Tier1BotProfile if BOT_FILES.has(kind) else null
+
+
+func _sc_bot_params() -> String:
+	var params: Dictionary = {}
+	for kind: String in BOT_FILES:
+		var bot: Tier1BotProfile = _bot_profile(kind)
+		if bot == null:
+			continue
+		var tier2: Tier2BotProfile = bot as Tier2BotProfile
+		var runs: bool = bot.tactic == Tier1BotProfile.Tactic.CHARGER or bot.run_to_range or bot.run_min_distance >= 0.0 \
+			or (tier2 != null and tier2.rush)
+		params[kind] = {
+			"punch": bot.punch_chance, "throw": bot.throw_chance, "throw_min": bot.throw_min,
+			"throw_max": bot.throw_max, "throw_rate": bot.throw_rate, "bombs": bot.bomb_capacity,
+			"runs": 1 if runs else 0,
+		}
+	_mark("params", params)
+	return ""
+
+
+func _sc_bots(kind: String) -> String:
+	"""BOT_COUNT bots of one kind against a dummy that never moves (bs_probe.py _bot_fight)."""
+	var profile: Tier1BotProfile = _bot_profile(kind)
+	if profile == null:
+		return "unknown bot kind"
+	_every = maxi(1, roundi(0.1 / _dt))
+	# Stun build-up from light hits is a project rule (D class, PLAN.md §13): off for the
+	# comparison, like bomb dodging, so only the original's single-hit knockdowns remain.
+	var stats: CharacterConfig = (load("res://config/character_config.tres") as CharacterConfig).duplicate()
+	stats.stun_threshold = 1.0e6
+	var dummy: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, ControlSource.MAX_SEATS, 0.0, stats)
+	await _wait(1.1)
+	var health: HealthComponent = dummy.get_node("Health") as HealthComponent
+	var bots: Array[CharacterBody3D] = []
+	var punches: Array = []
+	var bombs: Array = []
+	var hits: Array = []
+	var on_damage: Callable = func(entity: Node3D, _damage: float, _stun: float, _source: Node3D,
+			weapon_id: StringName) -> void:
+		if entity == dummy:
+			var kind_name: String = "punch" if weapon_id == PunchComponent.PUNCH_WEAPON_ID else "explosion"
+			hits.append([snappedf(_t, 0.0001), kind_name, String(weapon_id)])
+	var on_punch: Callable = func(attacker: Node3D) -> void:
+		if bots.has(attacker):
+			punches.append(snappedf(_t, 0.0001))
+	var on_child: Callable = func(node: Node) -> void:
+		if node is BombBase:
+			bombs.append(snappedf(_t, 0.0001))
+	EventBus.entity_damaged.connect(on_damage)
+	EventBus.punch_thrown.connect(on_punch)
+	_fixtures.child_entered_tree.connect(on_child)
+	for i: int in range(BOT_COUNT):
+		var angle: float = deg_to_rad(45.0 + 90.0 * i)
+		var bot: CharacterBody3D = AIBrain.spawn(_fixtures,
+			Vector3(BOT_RING * cos(angle), 0.0, BOT_RING * sin(angle)), profile)
+		if bot == null:
+			continue
+		bot.position.y = _half_height(bot) + 0.02
+		var brain: AIBrain = bot.get_node("Brain") as AIBrain
+		brain.dodge_bombs = false  # project-only behaviour, off for the comparison (PLAN.md §7)
+		# bs_probe counts every press past the cooldown, and a press while holding a bomb throws
+		# it: count those here too (real punches come from EventBus.punch_thrown).
+		var carry: CarryComponent = bot.get_node("Carry") as CarryComponent
+		brain.input.action_pressed.connect(func(action: StringName) -> void:
+			if action == ControlSource.PUNCH and _live(carry) and carry.held_body() != null:
+				punches.append(snappedf(_t, 0.0001)))
+		bots.append(bot)
+		_track("a%d" % i, bot)
+	_mark("start")
+	var start: float = _t
+	while _t - start < BOT_LIMIT_S and _live(health) and not health.is_dead:
+		await _frames(3)
+	_mark("end")
+	_mark("killed", 1 if not _live(health) or health.is_dead else 0)
+	_mark("punches", punches)
+	_mark("bombs", bombs)
+	_mark("hits", hits)
+	var fell: int = 0
+	var dead: int = 0
+	for bot: CharacterBody3D in bots:
+		if not _live(bot):
+			dead += 1
+			continue
+		if bot.global_position.y < -1.0:
+			fell += 1
+		var bot_health: HealthComponent = bot.get_node_or_null("Health") as HealthComponent
+		if _live(bot_health) and bot_health.is_dead:
+			dead += 1
+	_mark("bots_fell", fell)
+	_mark("bots_dead", dead)
+	EventBus.entity_damaged.disconnect(on_damage)
+	EventBus.punch_thrown.disconnect(on_punch)
+	_fixtures.child_entered_tree.disconnect(on_child)
+	return ""

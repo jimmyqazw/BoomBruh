@@ -36,6 +36,11 @@ var _control: ControlSource
 var _seat_control: bool = true
 var _jump_cooldown_left: float = 0.0
 var _landing_boost_left: float = 0.0
+## Ice floor factors (FeelConfig ice_traction / ice_drive, or the floor's ground_traction /
+## ground_drive metadata): traction scales braking and turning, drive scales speeding up. Original
+## ice keeps most of its push but hardly brakes: 4.9 m/s after 2.5 s, then a 5 m coast (T-398).
+var _ground_traction: float = 1.0
+var _ground_drive: float = 1.0
 var _jump_started: bool = false
 var _drive_staged: bool = false
 var _drive_base: Vector2
@@ -128,6 +133,17 @@ func _physics_process(delta: float) -> void:
 	var was_airborne: bool = not _body.is_on_floor()
 	var fall_speed: float = -_body.velocity.y
 	_body.move_and_slide()
+	_ground_traction = 1.0
+	_ground_drive = 1.0
+	if _body.is_on_floor() and get_tree().has_group(&"ice_surfaces"):
+		for index: int in _body.get_slide_collision_count():
+			var contact: KinematicCollision3D = _body.get_slide_collision(index)
+			var floor_body := contact.get_collider() as StaticBody3D
+			if is_instance_valid(floor_body) and contact.get_normal().y >= 0.7:
+				if floor_body.is_in_group(&"ice_surfaces"):
+					_ground_traction = _unit(floor_body.get_meta(&"ground_traction", feel_config.ice_traction))
+					_ground_drive = _unit(floor_body.get_meta(&"ground_drive", feel_config.ice_drive))
+				break
 	if was_airborne and _body.is_on_floor() and fall_speed > 0.0:
 		if fall_speed >= LANDING_BOOST_MIN_FALL:
 			_landing_boost_left = _positive_limit(feel_config.landing_boost_seconds, 1.0)
@@ -149,6 +165,11 @@ func _direction() -> Vector2:
 	return direction if direction.is_finite() else Vector2.ZERO
 
 
+func _unit(value: Variant) -> float:
+	var number: float = float(value) if value is float or value is int else 1.0
+	return clampf(number, 0.01, 1.0) if is_finite(number) else 1.0
+
+
 func _planar_velocity() -> Vector2:
 	var planar: Vector2 = Vector2(_body.velocity.x, _body.velocity.z)
 	if not planar.is_finite():
@@ -157,11 +178,14 @@ func _planar_velocity() -> Vector2:
 
 
 func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -> Vector2:
+	var grip: float = step * (_ground_traction if on_ground else 1.0)
+	if on_ground:
+		step *= _ground_drive
 	if not on_ground and direction == Vector2.ZERO:
 		return planar
 	if direction == Vector2.ZERO:
 		var brake: float = _positive_limit(feel_config.brake_acceleration, MAX_ACCELERATION)
-		return planar.move_toward(Vector2.ZERO, brake * step)
+		return planar.move_toward(Vector2.ZERO, brake * grip)
 	var run_strength: float = _positive_limit(control.run_strength(), 1.0)
 	if _is_carrying():
 		run_strength = minf(run_strength, _positive_limit(feel_config.carry_run_ratio, 1.0))
@@ -187,12 +211,13 @@ func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -
 		var turn: float = heading.angle_to(direction)
 		if is_equal_approx(absf(turn), PI):
 			turn = PI  # A straight reversal carves to the left.
-		heading = heading.rotated(clampf(turn, -rate * step, rate * step))
+		heading = heading.rotated(clampf(turn, -rate * grip, rate * grip))
 	else:
 		heading = direction.normalized()
-	var change: float = maxf(_positive_limit(feel_config.run_acceleration, MAX_ACCELERATION), boost) \
-		if speed > current else _positive_limit(feel_config.brake_acceleration, MAX_ACCELERATION)
-	return heading * move_toward(current, speed, change * step)
+	if speed > current:
+		var push: float = maxf(_positive_limit(feel_config.run_acceleration, MAX_ACCELERATION), boost)
+		return heading * move_toward(current, speed, push * step)
+	return heading * move_toward(current, speed, _positive_limit(feel_config.brake_acceleration, MAX_ACCELERATION) * grip)
 
 
 func _try_jump(gravity: float) -> void:

@@ -2,7 +2,7 @@ extends Node3D
 ## PO feel lab (docs/parity/PLAN.md §12.2).
 ##
 ## Run: godot --path . res://tests/parity/feel_lab.tscn
-## Keys: 1-5 station, R restart, F1/F2/F3 parameter set, B detonate (blast station), Esc release mouse.
+## Keys: 1-6 station, R restart, F1/F2/F3 parameter set, B detonate (blast station), Esc release mouse.
 ## Player 1 controls (WASD/arrows per Input Map, run, jump, punch, grab, bomb) drive the test character.
 ## Saving writes config/*.tres and project.godot directly and records the choice in
 ## config/po_feel.json. Development continues with those values; anything not listed there
@@ -29,10 +29,10 @@ const OTHER_BLASTS: Array[String] = [
 	"config/powerups/curse_blast.tres",
 ]
 const SET_NAMES: Array[String] = ["F1 最接近原版", "F2 目前專案", "F3 我的調整"]
-const STATIONS: Array[String] = ["1 跑道", "2 跳台", "3 投擲靶", "4 爆炸假人", "5 出拳假人"]
+const STATIONS: Array[String] = ["1 跑道", "2 跳台", "3 投擲靶", "4 爆炸假人", "5 出拳假人", "6 冰面"]
 const STATION_ORIGINS: Array[Vector3] = [
 	Vector3(-14.0, 0.0, -20.0), Vector3(0.0, 0.0, -20.0), Vector3(-14.0, 0.0, 0.0),
-	Vector3(0.0, 0.0, 0.0), Vector3(14.0, 0.0, 0.0),
+	Vector3(0.0, 0.0, 0.0), Vector3(14.0, 0.0, 0.0), Vector3(14.0, 0.0, -20.0),
 ]
 const BLAST_FRACTIONS: Array[float] = [0.10, 0.25, 0.50, 0.75, 0.95]
 
@@ -60,6 +60,8 @@ const PARAMS: Array[Dictionary] = [
 	{"id": "punch_run_impulse", "label": "跑步拳擊退力道", "owner": "feel", "min": 0.0, "max": 40.0, "step": 0.5, "st": [4]},
 	{"id": "punch_run_damage", "label": "跑步拳傷害", "owner": "feel", "min": 0.0, "max": 100.0, "step": 0.1, "st": [4]},
 	{"id": "punch_damage", "label": "站著拳傷害", "owner": "feel", "min": 0.0, "max": 100.0, "step": 0.1, "st": [4]},
+	{"id": "ice_traction", "label": "冰面煞車與轉向（越小越滑）", "owner": "feel", "min": 0.01, "max": 1.0, "step": 0.01, "st": [5]},
+	{"id": "ice_drive", "label": "冰面起步（越小越難加速）", "owner": "feel", "min": 0.01, "max": 1.0, "step": 0.01, "st": [5]},
 ]
 
 var _sets: Array[Dictionary] = [{}, {}, {}]
@@ -211,6 +213,27 @@ func _station_props(index: int, origin: Vector3) -> void:
 	match index:
 		0:
 			for m: int in range(0, 13):
+				marks.append(float(m))
+		5:
+			# Hockey ice: a slab on top of the floor in the same group the arena uses.
+			var ice: StaticBody3D = StaticBody3D.new()
+			ice.add_to_group(&"ice_surfaces")
+			var ice_shape: CollisionShape3D = CollisionShape3D.new()
+			var ice_box: BoxShape3D = BoxShape3D.new()
+			ice_box.size = Vector3(26.0, 0.1, 6.0)
+			ice_shape.shape = ice_box
+			ice.add_child(ice_shape)
+			var ice_mesh: MeshInstance3D = MeshInstance3D.new()
+			var ice_plane: BoxMesh = BoxMesh.new()
+			ice_plane.size = ice_box.size
+			var ice_material: StandardMaterial3D = StandardMaterial3D.new()
+			ice_material.albedo_color = Color(0.78, 0.9, 1.0)
+			ice_plane.material = ice_material
+			ice_mesh.mesh = ice_plane
+			ice.add_child(ice_mesh)
+			ice.position = origin + Vector3(11.0, -0.049, 0.0)
+			add_child(ice)
+			for m: int in range(0, 25, 2):
 				marks.append(float(m))
 		2:
 			marks = [2.0, 4.0, 6.0, 8.0, 10.0]
@@ -529,7 +552,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.is_echo():
 		return
 	var key: Key = (event as InputEventKey).keycode
-	if key >= KEY_1 and key <= KEY_5:
+	if key >= KEY_1 and key <= KEY_6:
 		_station = int(key - KEY_1)
 		_restart_station()
 	elif key == KEY_R:
@@ -580,7 +603,7 @@ func _selftest() -> void:
 	_check(pick_blind(5) == -1, "invalid blind pick is ignored")
 	var orphans: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	for i: int in range(50):
-		_station = i % 5
+		_station = i % STATIONS.size()
 		_restart_station()
 		await get_tree().physics_frame
 	await get_tree().physics_frame

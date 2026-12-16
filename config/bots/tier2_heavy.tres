@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Tier2BotProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/bots_tier2.gd" id="1"]
+[ext_resource type="Resource" path="res://config/powerups/gloves.tres" id="2"]
+[ext_resource type="Resource" path="res://config/powerups/shield.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+innate_gloves = ExtResource("2")
+spawn_effect = ExtResource("3")
+health_multiplier = 1.8
+punch_chance = 0.95
+move_strength = 1.0
+run_min_distance = 4.0

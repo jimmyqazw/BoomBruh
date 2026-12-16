@@ -52,6 +52,7 @@ PO_AFFECTS: dict[str, tuple[str, ...]] = {
     'knockout_damage_percent': (*_BLASTS, 'punch_'),
     'max_knockout_seconds': (*_BLASTS, 'punch_'),
     'punch_run_impulse': ('punch_',), 'punch_run_damage': ('punch_',), 'punch_damage': ('punch_',),
+    'ice_traction': ('hockey_run',), 'ice_drive': ('hockey_run',),
 }
 STEP = 1.0 / 60.0
 PCT = 'pp'  # percentage points of max health
@@ -151,7 +152,72 @@ CATALOG.update({
     'chain_10_total': ('T-206', '10 顆間隔 1.5 m 的連鎖總時間', 's', 'B', 0.15, 0.05, 'PY/actor/bomb.py'),
     'chain_10_links': ('T-206', '2.5 秒內被連鎖引爆的顆數', '顆', 'B', 0.0, 1.0, 'PY/actor/bomb.py'),
 })
+
+# ------------------------------------------------------------------ M3 (T-398, PLAN.md §7)
+_MAPS = {'shroom': ('Doom Shroom', 'T-304'), 'bridgit': ('Bridgit', 'T-304'),
+         'hockey': ('Hockey', 'T-305'), 'football': ('Football', 'T-305'),
+         'crag': ('Crag Castle', 'T-306'), 'rampage': ('Rampage', 'T-306')}
+CELL = 0.25  # map scan grid step on both sides: one cell of slack
+for _m, (_zh, _task) in _MAPS.items():
+    _r = f'PY/mapdata/{_m}.py + bs_probe scan'
+    CATALOG.update({
+        f'map_{_m}_area': (_task, f'{_zh}：可站面積', 'm²', 'B', 0.15, 0.0, _r),
+        f'map_{_m}_span_x': (_task, f'{_zh}：可站範圍 X', 'm', 'B', 0.15, CELL, _r),
+        f'map_{_m}_span_z': (_task, f'{_zh}：可站範圍 Z', 'm', 'B', 0.15, CELL, _r),
+        f'map_{_m}_height': (_task, f'{_zh}：高低差（2–98%）', 'm', 'B', 0.15, CELL, _r),
+        f'map_{_m}_narrowest': (_task, f'{_zh}：兩隊出生點間最窄通道', 'm', 'B', 0.15, CELL, _r),
+        f'map_{_m}_spawn_gap': (_task, f'{_zh}：兩隊出生點間距', 'm', 'B', 0.15, CELL, _r),
+        f'map_{_m}_spawn_edge': (_task, f'{_zh}：出生點到最近邊緣', 'm', 'B', 0.15, CELL, _r),
+        f'map_{_m}_center_edge': (_task, f'{_zh}：場中央到最近邊緣', 'm', 'B', 0.15, CELL, _r),
+        f'map_{_m}_focus_x': (_task, f'{_zh}：鏡頭範圍 X', 'm', 'A', 0.01, 0.0, _r),
+        f'map_{_m}_focus_z': (_task, f'{_zh}：鏡頭範圍 Z', 'm', 'A', 0.01, 0.0, _r),
+        f'map_{_m}_bounds_x': (_task, f'{_zh}：場外範圍 X', 'm', 'A', 0.01, 0.0, _r),
+        f'map_{_m}_bounds_z': (_task, f'{_zh}：場外範圍 Z', 'm', 'A', 0.01, 0.0, _r),
+        f'map_{_m}_items': (_task, f'{_zh}：道具點數', '個', 'A', 0.0, 0.0, _r),
+    })
+for _m in ('hockey', 'football'):
+    _zh, _task = _MAPS[_m]
+    _r = f'PY/mapdata/{_m}.py'
+    CATALOG.update({
+        f'map_{_m}_goal_x': (_task, f'{_zh}：球門區 X 厚', 'm', 'A', 0.05, 0.0, _r),
+        f'map_{_m}_goal_z': (_task, f'{_zh}：球門區 Z 寬', 'm', 'A', 0.05, 0.0, _r),
+        f'map_{_m}_goal_gap': (_task, f'{_zh}：兩球門區距離', 'm', 'B', 0.15, CELL, _r),
+    })
+CATALOG.update({
+    'hockey_run_speed': ('T-305', 'Hockey 冰面跑 2.5 秒的速度', 'm/s', 'B', 0.15, 0.1, 'measured'),
+    'hockey_run_slide': ('T-305', 'Hockey 冰面放手後滑行距離', 'm', 'B', 0.15, 0.1, 'measured'),
+})
+_BOTS = {'brawler': ('拳擊手', 'T-302'), 'bomber': ('炸彈兵', 'T-302'), 'charger': ('衝鋒兵', 'T-302'),
+         'sticky': ('黏性彈兵', 'T-303'), 'impact': ('觸發彈兵', 'T-303'),
+         'explodey': ('自爆兵', 'T-303'), 'heavy': ('重裝兵', 'T-303')}
+_BOT_PARAM_ZH = {'punch': ('出拳機率', ''), 'throw': ('投擲機率', ''), 'throw_min': ('投擲最近距離', 'm'),
+                 'throw_max': ('投擲最遠距離', 'm'), 'throw_rate': ('投擲倍率', ''),
+                 'bombs': ('炸彈數', '顆'), 'runs': ('會跑（0/1）', '0/1')}
+for _k, (_zh, _task) in _BOTS.items():
+    _r = 'PY/actor/spazbot.py'
+    _pre = f'{_zh}×4 對站立木樁'
+    CATALOG.update({
+        f'bot_{_k}_kill_time': (_task, f'{_pre}：擊殺秒數', 's', 'B', 0.15, 1.0, _r),
+        f'bot_{_k}_killed': (_task, f'{_pre}：40 秒內擊殺（0/1）', '0/1', 'B', 0.0, 0.0, _r),
+        f'bot_{_k}_punch_rate': (_task, f'{_pre}：每隻每分鐘出拳', '次', 'B', 0.15, 3.0, _r),
+        f'bot_{_k}_punch_hit': (_task, f'{_pre}：出拳命中率', '', 'B', 0.15, 0.1, _r),
+        f'bot_{_k}_distance': (_task, f'{_pre}：與木樁平均距離', 'm', 'B', 0.15, 0.5, _r),
+        f'bot_{_k}_fell': (_task, f'{_pre}：自己掉下去的比例', '', 'B', 0.0, 0.0, _r),
+    })
+    if _k in metrics.BOT_THROWERS:
+        CATALOG.update({
+            f'bot_{_k}_bomb_rate': (_task, f'{_pre}：每隻每分鐘丟彈', '顆', 'B', 0.15, 3.0, _r),
+            f'bot_{_k}_bomb_hit': (_task, f'{_pre}：炸彈命中率', '', 'B', 0.15, 0.1, _r),
+        })
+    for _p, (_pzh, _unit) in _BOT_PARAM_ZH.items():
+        if f'bot_{_k}_p_{_p}' in metrics.METRICS:
+            CATALOG[f'bot_{_k}_p_{_p}'] = (_task, f'{_zh}：{_pzh}', _unit, 'A', 0.0, 0.001, _r)
 CLASS_ORDER = {'A': 0, 'B': 1, 'C': 2, 'M': 3, 'info': 4}
+MILESTONES = (('T-3', 'M3'), ('T-2', 'M2'))
+
+
+def _milestone(plan: str) -> str:
+    return next((m for prefix, m in MILESTONES if plan.startswith(prefix)), 'M1')
 
 
 def _load_json(path: str) -> dict[str, Any]:
@@ -170,8 +236,8 @@ def build_baseline(paths: list[str], out: str) -> dict[str, Any]:
     for mid, (plan, label, unit, cls, tol_pct, tol_abs, ref) in CATALOG.items():
         r = results.get(mid, {})
         prev = old.get(mid, {})
-        items.append({
-            'id': mid, 'milestone': 'M2' if plan.startswith('T-2') else 'M1',
+        item = {
+            'id': mid, 'milestone': _milestone(plan),
             'plan_item': plan, 'label': label,
             'original': r.get('median'), 'unit': unit, 'class': cls,
             'tolerance_pct': tol_pct, 'tolerance_abs': round(tol_abs, 4),
@@ -179,7 +245,12 @@ def build_baseline(paths: list[str], out: str) -> dict[str, Any]:
             'source_ref': ref, 'spread': [r.get('min'), r.get('max')], 'n': r.get('n', 0),
             'po_target': prev.get('po_target'), 'po_confirmed': prev.get('po_confirmed'),
             'waived': prev.get('waived'),
-        })
+        }
+        # Traces given for new items only: earlier items keep their measured values (T-398).
+        if not r.get('n') and prev.get('original') is not None:
+            for key in ('original', 'source', 'spread', 'n'):
+                item[key] = prev[key]
+        items.append(item)
     baseline = {
         'format': 1, 'plan': 'docs/parity/PLAN.md',
         'measured_on': datetime.date.today().isoformat(),
@@ -206,7 +277,10 @@ SPREAD_JUDGED_SUFFIXES = ('_launch_h',)
 
 def _spread_judged(item: dict[str, Any]) -> bool:
     spread = item.get('spread') or [None, None]
-    return (item['id'].endswith(SPREAD_JUDGED_SUFFIXES) and not isinstance(item.get('po_target'), dict)
+    # Bot fights are random too (bomber kill time 3.5–23 s over 20 runs): judged the same way.
+    bot_result = item['id'].startswith('bot_') and '_p_' not in item['id']
+    return ((item['id'].endswith(SPREAD_JUDGED_SUFFIXES) or bot_result)
+            and not isinstance(item.get('po_target'), dict)
             and None not in spread and item.get('n', 0) >= 10)
 
 
