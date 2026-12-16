@@ -17,6 +17,9 @@ const CHAIN_DELAY_MAX: float = 0.2
 @onready var _blast: Area3D = $Blast
 @onready var _blast_sphere: SphereShape3D = $Blast/Collision.shape as SphereShape3D
 
+## The character that planted this bomb, credited for its hits. Null for world bombs.
+var source: Node3D
+
 var _fuse_remaining: float = 0.0
 var _explosion_requested: bool = false
 var _exploded: bool = false
@@ -186,7 +189,8 @@ func _apply_blast(target: Node3D, origin: Vector3, data: WeaponResource) -> void
 		_apply_impulse(target, impulse)
 	var damage: float = maxf(0.0, data.damage) if is_finite(data.damage) else 0.0
 	var stun: float = maxf(0.0, data.stun_amount) if is_finite(data.stun_amount) else 0.0
-	EventBus.publish_entity_hit(target, damage * damage_falloff, stun * falloff)
+	var cause: Node3D = source if is_instance_valid(source) and source != target else null
+	EventBus.publish_entity_hit(target, damage * damage_falloff, stun * falloff, cause, data.weapon_id)
 
 
 func _apply_impulse(target: Node3D, impulse: Vector3) -> void:

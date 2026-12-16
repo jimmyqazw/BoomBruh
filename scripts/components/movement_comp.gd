@@ -1,28 +1,37 @@
 class_name MovementComponent
 extends Node
-## Drives a CharacterBody3D parent using the selected local player's actions.
+## Drives a CharacterBody3D parent from its seat's ControlSource (keyboard, gamepad, touch or AI).
+
+signal control_changed(source: ControlSource)
 
 const DEFAULT_FEEL: FeelConfig = preload("res://config/feel_config.tres")
 const MAX_SPEED: float = 120.0
 const MAX_ACCELERATION: float = 120.0
 const MAX_STEP_SECONDS: float = 0.05
 
-@export_range(1, 2) var player_slot: int = 1:
+## Seat 1..8. Changing it swaps in that seat's InputMap source unless a custom control is set.
+@export_range(1, 8) var player_slot: int = 1:
 	set(value):
-		player_slot = clampi(value, 1, 2)
-		_set_actions()
+		player_slot = clampi(value, 1, ControlSource.MAX_SEATS)
+		if _seat_control:
+			_assign_control(ControlSource.for_seat(player_slot), true)
+
+## Replace to drive this character from AI, touch or a replay. Null restores the seat's InputMap.
+var control: ControlSource:
+	get:
+		if _control == null:
+			_assign_control(ControlSource.for_seat(player_slot), true)
+		return _control
+	set(value):
+		_assign_control(value if value != null else ControlSource.for_seat(player_slot), value == null)
 
 @export var feel_config: FeelConfig = DEFAULT_FEEL:
 	set(value):
 		feel_config = value if is_instance_valid(value) and value.is_valid() else DEFAULT_FEEL
 
 var _body: CharacterBody3D
-var _left: StringName
-var _right: StringName
-var _up: StringName
-var _down: StringName
-var _run: StringName
-var _jump: StringName
+var _control: ControlSource
+var _seat_control: bool = true
 var _jump_cooldown_left: float = 0.0
 var _jump_started: bool = false
 var _drive_staged: bool = false
@@ -33,30 +42,42 @@ var _staged_direction: Vector2
 
 func _ready() -> void:
 	_body = get_parent() as CharacterBody3D
-	_set_actions()
+	if _control == null:
+		_assign_control(ControlSource.for_seat(player_slot), true)
 	set_physics_process(is_instance_valid(_body) and _body.is_inside_tree())
 
 
-func _set_actions() -> void:
-	var prefix: String = "p%d_" % player_slot
-	_left = StringName(prefix + "move_left")
-	_right = StringName(prefix + "move_right")
-	_up = StringName(prefix + "move_up")
-	_down = StringName(prefix + "move_down")
-	_run = StringName(prefix + "run")
-	_jump = StringName(prefix + "jump")
+func _assign_control(source: ControlSource, from_seat: bool) -> void:
+	_seat_control = from_seat
+	if source == _control:
+		return
+	if _control != null and _control.action_pressed.is_connected(_on_control_pressed):
+		_control.action_pressed.disconnect(_on_control_pressed)
+	_control = source
+	_control.action_pressed.connect(_on_control_pressed)
+	control_changed.emit(_control)
 
 
 func _input(event: InputEvent) -> void:
 	if event.is_echo() or not _can_move():
 		return
-	if event.is_action_pressed(_jump):
+	var source: ControlSource = control
+	if source.is_event_press(event, ControlSource.JUMP):
 		_try_jump(_gravity())
-	if not (event.is_action_pressed(_left) or event.is_action_pressed(_right)
-			or event.is_action_pressed(_up) or event.is_action_pressed(_down)
-			or event.is_action_pressed(_run)):
-		return
+	if source.is_event_press(event, ControlSource.MOVE) or source.is_event_press(event, ControlSource.RUN):
+		_stage_drive()
 
+
+func _on_control_pressed(action: StringName) -> void:
+	if not _can_move():
+		return
+	if action == ControlSource.JUMP:
+		_try_jump(_gravity())
+	elif action == ControlSource.MOVE or action == ControlSource.RUN:
+		_stage_drive()
+
+
+func _stage_drive() -> void:
 	var step: float = _positive_limit(get_physics_process_delta_time(), MAX_STEP_SECONDS)
 	var direction: Vector2 = _direction()
 	if direction == Vector2.ZERO or step <= 0.0:
@@ -78,7 +99,7 @@ func _physics_process(delta: float) -> void:
 	var step: float = minf(delta, MAX_STEP_SECONDS)
 	_jump_cooldown_left = maxf(0.0, _jump_cooldown_left - step)
 	var gravity: float = _gravity()
-	if Input.is_action_just_pressed(_jump):
+	if control.just_pressed(ControlSource.JUMP):
 		_try_jump(gravity)
 	var on_ground: bool = _body.is_on_floor() and not _jump_started
 	var vertical: float = _body.velocity.y if is_finite(_body.velocity.y) else 0.0
@@ -100,7 +121,11 @@ func _physics_process(delta: float) -> void:
 		var damping: float = _positive_limit(feel_config.turn_damping, MAX_ACCELERATION)
 		_body.rotation.y = lerp_angle(_body.rotation.y, target_yaw, 1.0 - exp(-damping * step))
 	_body.velocity = Vector3(planar.x, clampf(vertical, -MAX_SPEED, MAX_SPEED), planar.y)
+	var was_airborne: bool = not _body.is_on_floor()
+	var fall_speed: float = -_body.velocity.y
 	_body.move_and_slide()
+	if was_airborne and _body.is_on_floor() and fall_speed > 0.0:
+		EventBus.publish_landing(_body, fall_speed)
 
 
 func _can_move() -> bool:
@@ -114,7 +139,7 @@ func _gravity() -> float:
 func _direction() -> Vector2:
 	if _is_frozen():
 		return Vector2.ZERO
-	var direction: Vector2 = Input.get_vector(_left, _right, _up, _down)
+	var direction: Vector2 = control.move_vector()
 	return direction if direction.is_finite() else Vector2.ZERO
 
 
@@ -131,7 +156,7 @@ func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -
 	if direction == Vector2.ZERO:
 		var brake: float = _positive_limit(feel_config.brake_acceleration, MAX_ACCELERATION)
 		return planar.move_toward(Vector2.ZERO, brake * step)
-	var run_strength: float = _positive_limit(Input.get_action_strength(_run), 1.0)
+	var run_strength: float = _positive_limit(control.run_strength(), 1.0)
 	if _is_carrying():
 		run_strength = minf(run_strength, _positive_limit(feel_config.carry_run_ratio, 1.0))
 	var speed: float = lerpf(feel_config.walk_speed, feel_config.run_speed, run_strength) * _speed_multiplier()
@@ -151,6 +176,7 @@ func _try_jump(gravity: float) -> void:
 	if jump_speed > 0.0:
 		_body.velocity.y = jump_speed
 		_jump_started = true
+		EventBus.publish_jump(_body)
 		var cooldown: float = feel_config.jump_cooldown
 		_jump_cooldown_left = maxf(0.0, cooldown) if is_finite(cooldown) else DEFAULT_FEEL.jump_cooldown
 

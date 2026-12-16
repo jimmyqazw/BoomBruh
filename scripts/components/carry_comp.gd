@@ -15,6 +15,10 @@ const MAX_SPEED: float = WeaponResource.MAX_IMPULSE
 const MAX_YAW_SPEED: float = 24.0
 const MAX_INHERIT_RATIO: float = 4.0
 const HOLDER_META: StringName = &"bombgame_carry_owner"
+## Any RigidBody3D in this group can be picked up and thrown like a bomb (flags, props).
+const GRABBABLE_GROUP: StringName = &"grabbable"
+## Grab queries see grabbable props on the bomb layer.
+const GRABBABLE_LAYER: int = 1 << 4
 
 @export var bomb_scene: PackedScene = DEFAULT_BOMB
 @export var spin_inherit_ratio: float = 1.0
@@ -39,6 +43,8 @@ var _held_seconds: float = 0.0
 var _back_lob: bool = false
 var _query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 var _sweep: PhysicsTestMotionParameters3D = PhysicsTestMotionParameters3D.new()
+var _control: ControlSource
+var _fallback_control: ControlSource
 
 
 func _ready() -> void:
@@ -54,10 +60,27 @@ func _ready() -> void:
 	_query.exclude = [_actor.get_rid()]
 	EventBus.entity_hit.connect(_on_entity_hit)
 	EventBus.entity_fell_out.connect(_on_entity_fell_out)
+	if _usable(_movement):
+		_movement.control_changed.connect(_bind_control)
+	_bind_control(_source())
 
 
 func _exit_tree() -> void:
 	_detach()
+
+
+## Lets players grab and throw `body`. It joins the grab query's layer; returns false if unusable.
+static func register_grabbable(body: RigidBody3D) -> bool:
+	if not is_instance_valid(body) or body.is_queued_for_deletion():
+		return false
+	body.add_to_group(GRABBABLE_GROUP)
+	body.collision_layer |= GRABBABLE_LAYER
+	return true
+
+
+static func unregister_grabbable(body: RigidBody3D) -> void:
+	if is_instance_valid(body):
+		body.remove_from_group(GRABBABLE_GROUP)
 
 
 func held_body() -> RigidBody3D:
@@ -74,19 +97,45 @@ func request_throw() -> bool:
 func _input(event: InputEvent) -> void:
 	if event.is_echo() or not _can_act():
 		return
-	var prefix: String = _input_prefix()
-	var grab: bool = event.is_action_pressed(StringName(prefix + "grab"))
-	var bomb: bool = event.is_action_pressed(StringName(prefix + "bomb"))
-	var punch: bool = event.is_action_pressed(StringName(prefix + "punch"))
+	var source: ControlSource = _source()
+	if _handle_press(source.is_event_press(event, ControlSource.GRAB),
+			source.is_event_press(event, ControlSource.BOMB), source.is_event_press(event, ControlSource.PUNCH)):
+		get_viewport().set_input_as_handled()
+
+
+## Pushed presses (AI, touch) take the same path as device events.
+func _on_control_pressed(action: StringName) -> void:
+	if _can_act():
+		_handle_press(action == ControlSource.GRAB, action == ControlSource.BOMB, action == ControlSource.PUNCH)
+
+
+func _handle_press(grab: bool, bomb: bool, punch: bool) -> bool:
 	if _usable(_held) and (grab or bomb or punch):
 		# Original pro trick: keep the bomb button down and throw with another button.
-		var lob: bool = not bomb and Input.is_action_pressed(StringName(prefix + "bomb"))
+		var lob: bool = not bomb and _source().is_held(ControlSource.BOMB)
 		if request_throw():
 			_back_lob = lob
-			get_viewport().set_input_as_handled()
+			return true
 	elif not _usable(_held) and (grab or bomb):
 		_commit.call_deferred(Action.GRAB if grab else Action.BOMB)
-		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+
+func _source() -> ControlSource:
+	if _usable(_movement):
+		return _movement.control
+	if _fallback_control == null:
+		_fallback_control = ControlSource.for_seat(1)
+	return _fallback_control
+
+
+func _bind_control(source: ControlSource) -> void:
+	if _control != null and _control.action_pressed.is_connected(_on_control_pressed):
+		_control.action_pressed.disconnect(_on_control_pressed)
+	_control = source
+	if _control != null:
+		_control.action_pressed.connect(_on_control_pressed)
 
 
 func _physics_process(delta: float) -> void:
@@ -153,7 +202,7 @@ func _grab_nearest() -> void:
 		var target: RigidBody3D = collider
 		if _usable(target_ragdoll):
 			target = target_ragdoll.get_physics_body()
-		elif not collider is BombBase:
+		elif not (collider is BombBase or collider.is_in_group(GRABBABLE_GROUP)):
 			continue
 		if not _usable(target) or not _available(target) or not _grip_clear(target):
 			continue
@@ -217,6 +266,7 @@ func _spawn_bomb() -> void:
 	# Enter the tree at the grip so the fuse and physics start from the same position.
 	bomb.top_level = true
 	bomb.position = global_position
+	bomb.source = _actor
 	parent.add_child(bomb)
 	if not _usable(bomb):
 		return
@@ -303,6 +353,8 @@ func _release(thrown: bool) -> void:
 		var throw_speed: float = _feel().throw_speed
 		if thrown and is_finite(throw_speed) and throw_speed > 0.0:
 			_throw(body, velocity)
+			if _usable(body) and _usable(_actor):
+				EventBus.publish_throw(_actor, body, body.linear_velocity)
 		elif not body.freeze:
 			body.linear_velocity = velocity
 			body.sleeping = false
@@ -350,13 +402,14 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 		if (speed <= 0.0 or not bomb.launch(aim, speed, inherited, degrees)) and not bomb.freeze:
 			bomb.linear_velocity = velocity
 		return
-	if not lob:
+	var rig: RagdollComponent = body.get_parent() as RagdollComponent
+	# Characters fly flatter; grabbable props keep the bomb arc.
+	if not lob and _usable(rig):
 		degrees = _angle(feel.character_throw_elevation)
 	var pitch: float = deg_to_rad(clampf(degrees, 0.0, 89.0))
 	body.freeze = false
 	body.sleeping = false
 	body.linear_velocity = _bound((aim * cos(pitch) + Vector3.UP * sin(pitch)) * speed + inherited)
-	var rig: RagdollComponent = body.get_parent() as RagdollComponent
 	if _usable(rig):
 		rig.set_rig_velocity(body.linear_velocity)
 
@@ -367,7 +420,9 @@ func _held_is_available() -> bool:
 		var health: HealthComponent = actor.get_node_or_null("Health") as HealthComponent if _usable(actor) else null
 		return _usable(health) and not health.is_dead and _held_ragdoll.get_physics_body() == _held
 	var bomb: BombBase = _held as BombBase
-	return _usable(bomb) and bomb.get_fuse_time_left() > 0.0
+	if _usable(bomb):
+		return bomb.get_fuse_time_left() > 0.0
+	return _usable(_held) and _held.is_in_group(GRABBABLE_GROUP)
 
 
 func _available(body: RigidBody3D) -> bool:
@@ -378,6 +433,8 @@ func _available(body: RigidBody3D) -> bool:
 	var bomb: BombBase = body as BombBase
 	if _usable(bomb):
 		return bomb.get_fuse_time_left() > 0.0
+	if body.is_in_group(GRABBABLE_GROUP):
+		return true
 	var rag: RagdollComponent = body.get_parent() as RagdollComponent
 	if not _usable(rag) or rag == _ragdoll or rag.is_recovering():
 		return false
@@ -406,9 +463,7 @@ func _move_to_grip(body: RigidBody3D) -> bool:
 
 
 func _aim() -> Vector3:
-	var prefix: String = _input_prefix()
-	var steer: Vector2 = Input.get_vector(StringName(prefix + "move_left"), StringName(prefix + "move_right"),
-		StringName(prefix + "move_up"), StringName(prefix + "move_down"))
+	var steer: Vector2 = _source().move_vector()
 	if steer.is_finite() and steer.length_squared() >= WeaponResource.MIN_DIRECTION_DISTANCE_SQUARED:
 		return Vector3(steer.x, 0.0, steer.y).normalized()
 	return _forward()
@@ -416,9 +471,7 @@ func _aim() -> Vector3:
 
 ## 0 with no direction held, 1 with the stick fully pushed.
 func _aim_strength() -> float:
-	var prefix: String = _input_prefix()
-	var steer: Vector2 = Input.get_vector(StringName(prefix + "move_left"), StringName(prefix + "move_right"),
-		StringName(prefix + "move_up"), StringName(prefix + "move_down"))
+	var steer: Vector2 = _source().move_vector()
 	return clampf(steer.length(), 0.0, 1.0) if steer.is_finite() else 0.0
 
 
@@ -444,10 +497,6 @@ func _feel() -> FeelConfig:
 func _grab_radius() -> float:
 	var radius: float = _feel().grab_radius
 	return clampf(radius, 0.05, 3.0) if is_finite(radius) else MovementComponent.DEFAULT_FEEL.grab_radius
-
-
-func _input_prefix() -> String:
-	return "p%d_" % (_movement.player_slot if _usable(_movement) else 1)
 
 
 func _can_act() -> bool:
