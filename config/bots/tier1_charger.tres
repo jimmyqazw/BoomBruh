@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="Tier1BotProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/bots_tier1.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+tactic = 2
+punch_chance = 1.0

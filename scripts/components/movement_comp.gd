@@ -36,6 +36,7 @@ var _control: ControlSource
 var _seat_control: bool = true
 var _jump_cooldown_left: float = 0.0
 var _landing_boost_left: float = 0.0
+var _ground_traction: float = 1.0
 var _jump_started: bool = false
 var _drive_staged: bool = false
 var _drive_base: Vector2
@@ -128,6 +129,14 @@ func _physics_process(delta: float) -> void:
 	var was_airborne: bool = not _body.is_on_floor()
 	var fall_speed: float = -_body.velocity.y
 	_body.move_and_slide()
+	_ground_traction = 1.0
+	if _body.is_on_floor() and get_tree().has_group(&"ice_surfaces"):
+		for index: int in _body.get_slide_collision_count():
+			var contact: KinematicCollision3D = _body.get_slide_collision(index)
+			var floor_body := contact.get_collider() as StaticBody3D
+			if is_instance_valid(floor_body) and contact.get_normal().y >= 0.7:
+				_ground_traction = clampf(floor_body.get_meta(&"ground_traction", 1.0), 0.01, 1.0)
+				break
 	if was_airborne and _body.is_on_floor() and fall_speed > 0.0:
 		if fall_speed >= LANDING_BOOST_MIN_FALL:
 			_landing_boost_left = _positive_limit(feel_config.landing_boost_seconds, 1.0)
@@ -157,6 +166,8 @@ func _planar_velocity() -> Vector2:
 
 
 func _drive(planar: Vector2, direction: Vector2, on_ground: bool, step: float) -> Vector2:
+	if on_ground:
+		step *= _ground_traction
 	if not on_ground and direction == Vector2.ZERO:
 		return planar
 	if direction == Vector2.ZERO:

@@ -1,0 +1,195 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/arenas/hazard_zone.gd" id="hazard"]
+
+[sub_resource type="ConcavePolygonShape3D" id="ConcavePolygonShape3D_1"]
+data = PackedVector3Array(0, 0, 5, 1.5608, 0, 4.904, 0, -1, 5, 1.5608, 0, 4.904, 1.5608, -1, 4.904, 0, -1, 5, 1.5608, 0, 4.904, 3.0616, 0, 4.6194997, 1.5608, -1, 4.904, 3.0616, 0, 4.6194997, 3.0616, -1, 4.6194997, 1.5608, -1, 4.904, 3.0616, 0, 4.6194997, 4.4448, 0, 4.1575, 3.0616, -1, 4.6194997, 4.4448, 0, 4.1575, 4.4448, -1, 4.1575, 3.0616, -1, 4.6194997, 4.4448, 0, 4.1575, 5.6568, 0, 3.5354998, 4.4448, -1, 4.1575, 5.6568, 0, 3.5354998, 5.6568, -1, 3.5354998, 4.4448, -1, 4.1575, 5.6568, 0, 3.5354998, 6.652, 0, 2.7779999, 5.6568, -1, 3.5354998, 6.652, 0, 2.7779999, 6.652, -1, 2.7779999, 5.6568, -1, 3.5354998, 6.652, 0, 2.7779999, 7.3911996, 0, 1.9135, 6.652, -1, 2.7779999, 7.3911996, 0, 1.9135, 7.3911996, -1, 1.9135, 6.652, -1, 2.7779999, 7.3911996, 0, 1.9135, 7.8464, 0, 0.9755, 7.3911996, -1, 1.9135, 7.8464, 0, 0.9755, 7.8464, -1, 0.9755, 7.3911996, -1, 1.9135, 7.8464, 0, 0.9755, 8, 0, 0, 7.8464, -1, 0.9755, 8, 0, 0, 8, -1, 0, 7.8464, -1, 0.9755, 8, 0, 0, 7.8464, 0, -0.9755, 8, -1, 0, 7.8464, 0, -0.9755, 7.8464, -1, -0.9755, 8, -1, 0, 7.8464, 0, -0.9755, 7.3911996, 0, -1.9135, 7.8464, -1, -0.9755, 7.3911996, 0, -1.9135, 7.3911996, -1, -1.9135, 7.8464, -1, -0.9755, 7.3911996, 0, -1.9135, 6.652, 0, -2.7779999, 7.3911996, -1, -1.9135, 6.652, 0, -2.7779999, 6.652, -1, -2.7779999, 7.3911996, -1, -1.9135, 6.652, 0, -2.7779999, 5.6568, 0, -3.5354998, 6.652, -1, -2.7779999, 5.6568, 0, -3.5354998, 5.6568, -1, -3.5354998, 6.652, -1, -2.7779999, 5.6568, 0, -3.5354998, 4.4448, 0, -4.1575, 5.6568, -1, -3.5354998, 4.4448, 0, -4.1575, 4.4448, -1, -4.1575, 5.6568, -1, -3.5354998, 4.4448, 0, -4.1575, 3.0616, 0, -4.6194997, 4.4448, -1, -4.1575, 3.0616, 0, -4.6194997, 3.0616, -1, -4.6194997, 4.4448, -1, -4.1575, 3.0616, 0, -4.6194997, 1.5608, 0, -4.904, 3.0616, -1, -4.6194997, 1.5608, 0, -4.904, 1.5608, -1, -4.904, 3.0616, -1, -4.6194997, 1.5608, 0, -4.904, 0, 0, -5, 1.5608, -1, -4.904, 0, 0, -5, 0, -1, -5, 1.5608, -1, -4.904, 0, 0, -5, -1.5608, 0, -4.904, 0, -1, -5, -1.5608, 0, -4.904, -1.5608, -1, -4.904, 0, -1, -5, -1.5608, 0, -4.904, -3.0616, 0, -4.6194997, -1.5608, -1, -4.904, -3.0616, 0, -4.6194997, -3.0616, -1, -4.6194997, -1.5608, -1, -4.904, -3.0616, 0, -4.6194997, -4.4448, 0, -4.1575, -3.0616, -1, -4.6194997, -4.4448, 0, -4.1575, -4.4448, -1, -4.1575, -3.0616, -1, -4.6194997, -4.4448, 0, -4.1575, -5.6568, 0, -3.5354998, -4.4448, -1, -4.1575, -5.6568, 0, -3.5354998, -5.6568, -1, -3.5354998, -4.4448, -1, -4.1575, -5.6568, 0, -3.5354998, -6.652, 0, -2.7779999, -5.6568, -1, -3.5354998, -6.652, 0, -2.7779999, -6.652, -1, -2.7779999, -5.6568, -1, -3.5354998, -6.652, 0, -2.7779999, -7.3911996, 0, -1.9135, -6.652, -1, -2.7779999, -7.3911996, 0, -1.9135, -7.3911996, -1, -1.9135, -6.652, -1, -2.7779999, -7.3911996, 0, -1.9135, -7.8464, 0, -0.9755, -7.3911996, -1, -1.9135, -7.8464, 0, -0.9755, -7.8464, -1, -0.9755, -7.3911996, -1, -1.9135, -7.8464, 0, -0.9755, -8, 0, 0, -7.8464, -1, -0.9755, -8, 0, 0, -8, -1, 0, -7.8464, -1, -0.9755, -8, 0, 0, -7.8464, 0, 0.9755, -8, -1, 0, -7.8464, 0, 0.9755, -7.8464, -1, 0.9755, -8, -1, 0, -7.8464, 0, 0.9755, -7.3911996, 0, 1.9135, -7.8464, -1, 0.9755, -7.3911996, 0, 1.9135, -7.3911996, -1, 1.9135, -7.8464, -1, 0.9755, -7.3911996, 0, 1.9135, -6.652, 0, 2.7779999, -7.3911996, -1, 1.9135, -6.652, 0, 2.7779999, -6.652, -1, 2.7779999, -7.3911996, -1, 1.9135, -6.652, 0, 2.7779999, -5.6568, 0, 3.5354998, -6.652, -1, 2.7779999, -5.6568, 0, 3.5354998, -5.6568, -1, 3.5354998, -6.652, -1, 2.7779999, -5.6568, 0, 3.5354998, -4.4448, 0, 4.1575, -5.6568, -1, 3.5354998, -4.4448, 0, 4.1575, -4.4448, -1, 4.1575, -5.6568, -1, 3.5354998, -4.4448, 0, 4.1575, -3.0616, 0, 4.6194997, -4.4448, -1, 4.1575, -3.0616, 0, 4.6194997, -3.0616, -1, 4.6194997, -4.4448, -1, 4.1575, -3.0616, 0, 4.6194997, -1.5608, 0, 4.904, -3.0616, -1, 4.6194997, -1.5608, 0, 4.904, -1.5608, -1, 4.904, -3.0616, -1, 4.6194997, -1.5608, 0, 4.904, 0, 0, 5, -1.5608, -1, 4.904, 0, 0, 5, 0, -1, 5, -1.5608, -1, 4.904, 0, 0, 0, 1.5608, 0, 4.904, 0, 0, 5, 0, 0, 0, 3.0616, 0, 4.6194997, 1.5608, 0, 4.904, 0, 0, 0, 4.4448, 0, 4.1575, 3.0616, 0, 4.6194997, 0, 0, 0, 5.6568, 0, 3.5354998, 4.4448, 0, 4.1575, 0, 0, 0, 6.652, 0, 2.7779999, 5.6568, 0, 3.5354998, 0, 0, 0, 7.3911996, 0, 1.9135, 6.652, 0, 2.7779999, 0, 0, 0, 7.8464, 0, 0.9755, 7.3911996, 0, 1.9135, 0, 0, 0, 8, 0, 0, 7.8464, 0, 0.9755, 0, 0, 0, 7.8464, 0, -0.9755, 8, 0, 0, 0, 0, 0, 7.3911996, 0, -1.9135, 7.8464, 0, -0.9755, 0, 0, 0, 6.652, 0, -2.7779999, 7.3911996, 0, -1.9135, 0, 0, 0, 5.6568, 0, -3.5354998, 6.652, 0, -2.7779999, 0, 0, 0, 4.4448, 0, -4.1575, 5.6568, 0, -3.5354998, 0, 0, 0, 3.0616, 0, -4.6194997, 4.4448, 0, -4.1575, 0, 0, 0, 1.5608, 0, -4.904, 3.0616, 0, -4.6194997, 0, 0, 0, 0, 0, -5, 1.5608, 0, -4.904, 0, 0, 0, -1.5608, 0, -4.904, 0, 0, -5, 0, 0, 0, -3.0616, 0, -4.6194997, -1.5608, 0, -4.904, 0, 0, 0, -4.4448, 0, -4.1575, -3.0616, 0, -4.6194997, 0, 0, 0, -5.6568, 0, -3.5354998, -4.4448, 0, -4.1575, 0, 0, 0, -6.652, 0, -2.7779999, -5.6568, 0, -3.5354998, 0, 0, 0, -7.3911996, 0, -1.9135, -6.652, 0, -2.7779999, 0, 0, 0, -7.8464, 0, -0.9755, -7.3911996, 0, -1.9135, 0, 0, 0, -8, 0, 0, -7.8464, 0, -0.9755, 0, 0, 0, -7.8464, 0, 0.9755, -8, 0, 0, 0, 0, 0, -7.3911996, 0, 1.9135, -7.8464, 0, 0.9755, 0, 0, 0, -6.652, 0, 2.7779999, -7.3911996, 0, 1.9135, 0, 0, 0, -5.6568, 0, 3.5354998, -6.652, 0, 2.7779999, 0, 0, 0, -4.4448, 0, 4.1575, -5.6568, 0, 3.5354998, 0, 0, 0, -3.0616, 0, 4.6194997, -4.4448, 0, 4.1575, 0, 0, 0, -1.5608, 0, 4.904, -3.0616, 0, 4.6194997, 0, 0, 0, 0, 0, 5, -1.5608, 0, 4.904, 0, -1, 0, 0, -1, 5, 1.5608, -1, 4.904, 0, -1, 0, 1.5608, -1, 4.904, 3.0616, -1, 4.6194997, 0, -1, 0, 3.0616, -1, 4.6194997, 4.4448, -1, 4.1575, 0, -1, 0, 4.4448, -1, 4.1575, 5.6568, -1, 3.5354998, 0, -1, 0, 5.6568, -1, 3.5354998, 6.652, -1, 2.7779999, 0, -1, 0, 6.652, -1, 2.7779999, 7.3911996, -1, 1.9135, 0, -1, 0, 7.3911996, -1, 1.9135, 7.8464, -1, 0.9755, 0, -1, 0, 7.8464, -1, 0.9755, 8, -1, 0, 0, -1, 0, 8, -1, 0, 7.8464, -1, -0.9755, 0, -1, 0, 7.8464, -1, -0.9755, 7.3911996, -1, -1.9135, 0, -1, 0, 7.3911996, -1, -1.9135, 6.652, -1, -2.7779999, 0, -1, 0, 6.652, -1, -2.7779999, 5.6568, -1, -3.5354998, 0, -1, 0, 5.6568, -1, -3.5354998, 4.4448, -1, -4.1575, 0, -1, 0, 4.4448, -1, -4.1575, 3.0616, -1, -4.6194997, 0, -1, 0, 3.0616, -1, -4.6194997, 1.5608, -1, -4.904, 0, -1, 0, 1.5608, -1, -4.904, 0, -1, -5, 0, -1, 0, 0, -1, -5, -1.5608, -1, -4.904, 0, -1, 0, -1.5608, -1, -4.904, -3.0616, -1, -4.6194997, 0, -1, 0, -3.0616, -1, -4.6194997, -4.4448, -1, -4.1575, 0, -1, 0, -4.4448, -1, -4.1575, -5.6568, -1, -3.5354998, 0, -1, 0, -5.6568, -1, -3.5354998, -6.652, -1, -2.7779999, 0, -1, 0, -6.652, -1, -2.7779999, -7.3911996, -1, -1.9135, 0, -1, 0, -7.3911996, -1, -1.9135, -7.8464, -1, -0.9755, 0, -1, 0, -7.8464, -1, -0.9755, -8, -1, 0, 0, -1, 0, -8, -1, 0, -7.8464, -1, 0.9755, 0, -1, 0, -7.8464, -1, 0.9755, -7.3911996, -1, 1.9135, 0, -1, 0, -7.3911996, -1, 1.9135, -6.652, -1, 2.7779999, 0, -1, 0, -6.652, -1, 2.7779999, -5.6568, -1, 3.5354998, 0, -1, 0, -5.6568, -1, 3.5354998, -4.4448, -1, 4.1575, 0, -1, 0, -4.4448, -1, 4.1575, -3.0616, -1, 4.6194997, 0, -1, 0, -3.0616, -1, 4.6194997, -1.5608, -1, 4.904, 0, -1, 0, -1.5608, -1, 4.904, 0, -1, 5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
+albedo_color = Color(0.615686, 0.400000, 0.360784, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_3"]
+material = SubResource("StandardMaterial3D_2")
+top_radius = 1
+bottom_radius = 1
+height = 1
+radial_segments = 32
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4"]
+albedo_color = Color(0.898039, 0.729412, 0.533333, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_5"]
+material = SubResource("StandardMaterial3D_4")
+top_radius = 1
+bottom_radius = 0.94
+height = 0.24
+radial_segments = 32
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6"]
+albedo_color = Color(0.788235, 0.615686, 0.458824, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_7"]
+material = SubResource("StandardMaterial3D_6")
+top_radius = 1.6
+bottom_radius = 2
+height = 3.8
+radial_segments = 32
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8"]
+albedo_color = Color(0.858824, 0.647059, 0.549020, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_9"]
+material = SubResource("StandardMaterial3D_8")
+top_radius = 0.65
+bottom_radius = 0.65
+height = 0.004
+radial_segments = 32
+rings = 0
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_10"]
+material = SubResource("StandardMaterial3D_8")
+top_radius = 0.55
+bottom_radius = 0.55
+height = 0.004
+radial_segments = 32
+rings = 0
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_11"]
+material = SubResource("StandardMaterial3D_8")
+top_radius = 0.75
+bottom_radius = 0.75
+height = 0.004
+radial_segments = 32
+rings = 0
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_12"]
+material = SubResource("StandardMaterial3D_8")
+top_radius = 0.5
+bottom_radius = 0.5
+height = 0.004
+radial_segments = 32
+rings = 0
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_13"]
+size = Vector3(128, 16, 128)
+
+[node name="Shroom" type="Node3D"]
+metadata/focus_size = Vector2(21.35, 14.67)
+metadata/bounds_size = Vector2(27.75, 22.99)
+
+[node name="Cap" type="StaticBody3D" parent="."]
+position = Vector3(0, 1.72, 0)
+collision_mask = 0
+
+[node name="Hull" type="CollisionShape3D" parent="Cap"]
+shape = SubResource("ConcavePolygonShape3D_1")
+
+[node name="Crown" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.22, 0)
+scale = Vector3(8, 1, 5)
+mesh = SubResource("CylinderMesh_3")
+
+[node name="Rim" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.6, 0)
+scale = Vector3(8, 1, 5)
+mesh = SubResource("CylinderMesh_5")
+
+[node name="Stem" type="MeshInstance3D" parent="."]
+position = Vector3(0, -1.35, 0)
+scale = Vector3(1, 1, 1)
+mesh = SubResource("CylinderMesh_7")
+
+[node name="Spot0" type="MeshInstance3D" parent="."]
+position = Vector3(-3, 1.722, -2)
+scale = Vector3(1, 1, 1)
+mesh = SubResource("CylinderMesh_9")
+
+[node name="Spot1" type="MeshInstance3D" parent="."]
+position = Vector3(2, 1.722, -2.5)
+scale = Vector3(1, 1, 1)
+mesh = SubResource("CylinderMesh_10")
+
+[node name="Spot2" type="MeshInstance3D" parent="."]
+position = Vector3(4, 1.722, 1)
+scale = Vector3(1, 1, 1)
+mesh = SubResource("CylinderMesh_11")
+
+[node name="Spot3" type="MeshInstance3D" parent="."]
+position = Vector3(-1, 1.722, 2)
+scale = Vector3(1, 1, 1)
+mesh = SubResource("CylinderMesh_12")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="ItemPoints" type="Node3D" parent="."]
+
+[node name="WavePoints" type="Node3D" parent="."]
+
+[node name="Player1" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-6.16, 2.36, 0)
+metadata/team = 1
+
+[node name="Player2" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(6.16, 2.36, 0)
+metadata/team = 2
+
+[node name="Player3" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-6.16, 2.36, 1.4)
+metadata/team = 1
+
+[node name="Player4" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(6.16, 2.36, 1.4)
+metadata/team = 2
+
+[node name="Player5" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-5.16, 2.36, -1.4)
+metadata/team = 1
+
+[node name="Player6" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(5.16, 2.36, -1.4)
+metadata/team = 2
+
+[node name="Player7" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(-5.16, 2.36, 0.7)
+metadata/team = 1
+
+[node name="Player8" type="Marker3D" parent="SpawnPoints"]
+position = Vector3(5.16, 2.36, 0.7)
+metadata/team = 2
+
+[node name="Drop1" type="Marker3D" parent="ItemPoints"]
+position = Vector3(-3, 2.36, -2)
+
+[node name="Drop2" type="Marker3D" parent="ItemPoints"]
+position = Vector3(3, 2.36, -2)
+
+[node name="Drop3" type="Marker3D" parent="ItemPoints"]
+position = Vector3(-3, 2.36, 2)
+
+[node name="Drop4" type="Marker3D" parent="ItemPoints"]
+position = Vector3(3, 2.36, 2)
+
+[node name="Wave1" type="Marker3D" parent="WavePoints"]
+position = Vector3(-6.16, 2.36, -1.4)
+
+[node name="Wave2" type="Marker3D" parent="WavePoints"]
+position = Vector3(6.16, 2.36, -1.4)
+
+[node name="Wave3" type="Marker3D" parent="WavePoints"]
+position = Vector3(-6.16, 2.36, 1.4)
+
+[node name="Wave4" type="Marker3D" parent="WavePoints"]
+position = Vector3(6.16, 2.36, 1.4)
+
+[node name="FallZone" type="Area3D" parent="."]
+position = Vector3(0, -10.28, 0)
+collision_layer = 2
+collision_mask = 4
+monitorable = false
+script = ExtResource("hazard")
+
+[node name="Collision" type="CollisionShape3D" parent="FallZone"]
+shape = SubResource("BoxShape3D_13")

@@ -2,6 +2,7 @@ extends Node
 ## Global gameplay notifications. Publish through the typed methods below.
 ## Subscribers should validate node arguments before use, especially after await.
 
+signal goal_entered(defending_team: int, ball: Node3D)
 signal explosion_occurred(world_position: Vector3, radius: float)
 signal entity_hit(entity: Node3D, damage: float, stun_amount: float)
 signal entity_fell_out(entity: Node3D)
@@ -106,6 +107,13 @@ func publish_shattered(entity: Node3D) -> bool:
 	if not is_instance_valid(entity):
 		return false
 	entity_shattered.emit(entity)
+	return true
+
+
+func publish_goal_entry(defending_team: int, ball: Node3D) -> bool:
+	if defending_team not in [1, 2] or not _can_publish_entity(ball):
+		return false
+	goal_entered.emit(defending_team, ball)
 	return true
 
 

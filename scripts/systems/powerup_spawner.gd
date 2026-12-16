@@ -8,6 +8,7 @@ signal box_spawned(box: PowerupBox)
 const BOX: PackedScene = preload("res://scenes/items/powerup_box.tscn")
 const MAX_BOXES: int = 32
 
+var spawn_registry: ArenaRegistry
 @export var catalog: Array[PowerupResource] = StatusComponent.DEFAULT_CATALOG
 @export var interval_seconds: float = 8.0
 @export var drop_height: float = 3.0
@@ -96,6 +97,13 @@ func _physics_process(delta: float) -> void:
 	if _left > 0.0:
 		return
 	_left = _interval()
+	if is_instance_valid(spawn_registry):
+		var anchor := spawn_registry.reserve_spawn(ArenaRegistry.Kind.ITEM)
+		if anchor != null:
+			spawn_box(anchor.global_position)
+		else:
+			_left = 0.25
+		return
 	var anchors: Array[Marker3D] = []
 	for child: Node in get_children():
 		if child is Marker3D:

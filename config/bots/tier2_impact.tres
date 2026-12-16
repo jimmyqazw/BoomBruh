@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="Tier2BotProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/bots_tier2.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/bomb_impact.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+tactic = 1
+bomb_scene = ExtResource("2")
+bomb_capacity = 3
+throw_min = 3.5
+throw_max = 5.5
+throw_rate = 2.0
+punch_chance = 0.75
+move_strength = 0.3
+max_move_strength = 0.5
