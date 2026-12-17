@@ -3,6 +3,11 @@
 [ext_resource type="Script" path="res://scripts/systems/graybox_loop.gd" id="1_loop"]
 [ext_resource type="PackedScene" path="res://scenes/arenas/arena_graybox.tscn" id="2_arena"]
 [ext_resource type="Script" path="res://scripts/systems/powerup_spawner.gd" id="3_spawner"]
+[ext_resource type="Script" path="res://scripts/systems/group_camera.gd" id="4_camera"]
+[ext_resource type="Script" path="res://scripts/systems/juice_director.gd" id="5_juice"]
+[ext_resource type="Script" path="res://scripts/systems/vfx_pool.gd" id="6_vfx"]
+[ext_resource type="Script" path="res://scripts/systems/audio_manager.gd" id="7_audio"]
+[ext_resource type="Script" path="res://scripts/systems/music_manager.gd" id="8_music"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36, 0.52, 0.72, 1)
@@ -44,6 +49,20 @@ directional_shadow_max_distance = 40.0
 [node name="Camera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.766044, 0.642788, 0, -0.642788, 0.766044, 0, 7.74, 8.48)
 fov = 50.0
+script = ExtResource("4_camera")
+
+[node name="Juice" type="Node" parent="." node_paths=PackedStringArray("camera")]
+script = ExtResource("5_juice")
+camera = NodePath("../Camera")
+
+[node name="Vfx" type="Node3D" parent="."]
+script = ExtResource("6_vfx")
+
+[node name="Audio" type="Node" parent="."]
+script = ExtResource("7_audio")
+
+[node name="Music" type="Node" parent="."]
+script = ExtResource("8_music")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 

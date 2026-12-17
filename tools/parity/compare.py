@@ -216,8 +216,12 @@ for _k, (_zh, _task) in _BOTS.items():
 for _key, (_task, _label, _unit) in metrics.RULE_KEYS.items():
     _r = 'PY/game/*.py, PY/bascenev1/_gameactivity.py (tools/parity/rules.py)'
     CATALOG[f'rule_{_key}'] = (_task, _label, _unit, 'A', 0.0, 0.001, _r)
+# ------------------------------------------------------------------ M6 (T-698, PLAN.md §10)
+for _key, (_task, _label, _unit, _cls, _pct, _abs) in metrics.AV_KEYS.items():
+    _r = 'CC game_camera.cc / globals_node.cc, PY/actor/bomb.py, spaz.py (tools/parity/rules.py original_av)'
+    CATALOG[f'av_{_key}'] = (_task, _label, _unit, _cls, _pct, _abs, _r)
 CLASS_ORDER = {'A': 0, 'B': 1, 'C': 2, 'M': 3, 'info': 4}
-MILESTONES = (('T-4', 'M4'), ('T-3', 'M3'), ('T-2', 'M2'))
+MILESTONES = (('T-6', 'M6'), ('T-4', 'M4'), ('T-3', 'M3'), ('T-2', 'M2'))
 
 
 def _milestone(plan: str) -> str:

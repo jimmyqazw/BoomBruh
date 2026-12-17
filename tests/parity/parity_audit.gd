@@ -33,7 +33,7 @@ const SCENARIOS: Array[String] = [
 	"scan_shroom", "scan_bridgit", "scan_hockey", "scan_football", "scan_crag", "scan_rampage",
 	"hockey_run", "bot_params",
 	"bots_brawler", "bots_bomber", "bots_charger", "bots_sticky", "bots_impact", "bots_explodey",
-	"bots_heavy", "mode_rules",
+	"bots_heavy", "mode_rules", "av_rules",
 ]
 ## M3 (T-398): arenas and bots, matching tools/parity/bs_probe.py MAPS and BOT_TYPES.
 const MAP_SCENES: Dictionary = {
@@ -56,7 +56,7 @@ const BOT_COUNT: int = 4
 const BOT_RING: float = 5.0  # same as bs_probe.py (fits the football field)
 const BOT_LIMIT_S: float = 40.0
 ## Scenarios with no randomness run once whatever --reps says.
-const SINGLE_RUN: Array[String] = ["bot_params", "mode_rules"]
+const SINGLE_RUN: Array[String] = ["bot_params", "mode_rules", "av_rules"]
 ## M4 (T-498): co-op presets compared with tools/parity/rules.py COOP.
 const COOP_PRESETS: Array[String] = ["onslaught_rookie", "onslaught_pro", "onslaught_uber",
 	"runaround_rookie", "runaround_pro", "runaround_uber"]
@@ -99,6 +99,17 @@ func _run() -> void:
 	floor_body.position = Vector3(0.0, -0.5, 0.0)
 	add_child(floor_body)
 	_floor = floor_body
+	if String(args.get("av", "0")) == "1":
+		# T-698: every scenario with the M6 camera, juice, effects and sound attached, to show
+		# they change only what is seen and heard (PLAN.md §10).
+		var av_camera := GroupCamera.new()
+		add_child(av_camera)
+		av_camera.current = true
+		var av_juice := JuiceDirector.new()
+		av_juice.camera = av_camera
+		add_child(av_juice)
+		add_child(VfxPool.new())
+		add_child(AudioManager.new())
 
 	var runs: Array = []
 	await _frames(2, false)
@@ -339,6 +350,8 @@ func _play(scenario: String) -> String:
 		return _sc_bot_params()
 	if scenario == "mode_rules":
 		return _sc_mode_rules()
+	if scenario == "av_rules":
+		return await _sc_av_rules()
 	if scenario.begins_with("bots_"):
 		return await _sc_bots(scenario.substr(5))
 	if scenario.begins_with("blast_"):
@@ -962,3 +975,155 @@ func _sc_bots(kind: String) -> String:
 	EventBus.punch_thrown.disconnect(on_punch)
 	_fixtures.child_entered_tree.disconnect(on_child)
 	return ""
+
+
+# ------------------------------------------------------------------ M6 (T-698, PLAN.md §10)
+## Camera, juice, effect and sound values measured on the live M6 nodes, compared with
+## tools/parity/rules.py original_av(). Blast timings use the median light scale 0.75.
+func _sc_av_rules() -> String:
+	var av: Dictionary = {}
+	var view := SubViewport.new()
+	view.size = Vector2i(1280, 720)
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_fixtures.add_child(view)
+	var arena := (load(MAP_SCENES["shroom"]) as PackedScene).instantiate() as Node3D
+	_fixtures.add_child(arena)
+	var camera := GroupCamera.new()
+	camera.arena = arena
+	camera.track_spawns = false
+	view.add_child(camera)
+	camera.current = true
+	await _frames(2, false)
+	var base: Vector2 = camera.view_tangents(-1.0)
+	av["fov_x"] = rad_to_deg(2.0 * atan(base.x))
+	av["fov_y"] = rad_to_deg(2.0 * atan(base.y))
+	av["zoom_out_half_s"] = camera.expand_half_life
+	av["zoom_in_half_s"] = camera.shrink_half_life
+	var lone := _av_marker(Vector3(0, 2.3, 0), camera)
+	camera.snap()
+	var near: float = camera.current_distance()
+	var far := _av_marker(Vector3(8, 2.3, 5), camera)
+	var out_steps: int = _av_steps(camera, near)
+	var wide: float = camera.current_distance()
+	camera.remove_target(far)
+	far.queue_free()
+	var in_steps: int = _av_steps(camera, wide)
+	av["zoom_ratio"] = float(in_steps) / maxf(1.0, float(out_steps))
+	camera.remove_target(lone)
+	lone.queue_free()
+	var size: Vector2 = arena.get_meta(&"focus_size")
+	var spots: Array[Vector3] = [Vector3.ZERO, Vector3(-size.x * 0.4, 0, -size.y * 0.4), Vector3(size.x * 0.4, 0, size.y * 0.4),
+		Vector3(-size.x * 0.4, 0, size.y * 0.4), Vector3(size.x * 0.4, 0, -size.y * 0.4), Vector3(0, 0, -size.y * 0.4),
+		Vector3(0, 0, size.y * 0.4), Vector3(size.x * 0.4, 0, 0)]
+	for count: int in [1, 2, 4, 8]:
+		var group: Array[Node3D] = []
+		for i: int in count:
+			group.append(_av_marker(spots[i] + Vector3(0, 2.3, 0), camera))
+		camera.snap()
+		var top: Vector2 = camera.unproject_position(group[0].global_position + Vector3(0, 0.59, 0))
+		var bottom: Vector2 = camera.unproject_position(group[0].global_position - Vector3(0, 0.59, 0))
+		av["screen_height_%d" % count] = absf(bottom.y - top.y) / 720.0 * 100.0
+		for node: Node3D in group:
+			camera.remove_target(node)
+			node.queue_free()
+	var juice := JuiceDirector.new()
+	juice.camera = camera
+	_fixtures.add_child(juice)
+	juice.set_epic(true)
+	av["epic_speed"] = Engine.time_scale
+	av["epic_pitch"] = AudioServer.playback_speed_scale
+	var music := MusicManager.new()
+	_fixtures.add_child(music)
+	music.advance(0.0)
+	av["epic_music_pitch"] = music._players[0].pitch_scale * AudioServer.playback_speed_scale
+	av["epic_announcer_pitch"] = music._announcer.pitch_scale * AudioServer.playback_speed_scale
+	juice.reset()
+	EventBus.publish_explosion(camera.goal_focus(), 2.0)
+	juice.advance(0.0)
+	av["shake_normal"] = juice.shake_amount() / juice.shake_unit
+	juice.reset()
+	EventBus.publish_explosion(camera.goal_focus(), 2.9)
+	juice.advance(0.0)
+	av["shake_tnt"] = juice.shake_amount() / juice.shake_unit
+	juice.reset()
+	av["hitstop_s"] = juice.hitstop_seconds(100.0)
+	var pool := VfxPool.new()
+	_fixtures.add_child(pool)
+	pool.set_process(false)
+	var blast: Dictionary = _av_blast(pool, 2.0, 0.75)
+	for key: String in blast:
+		av[key] = blast[key]
+	var tnt: Dictionary = _av_blast(pool, 2.9, 0.75 * VfxPool.TNT_SCL)
+	av["blast_tnt_light_radius"] = (float(tnt["blast_flash_radius"]) * 2.9) / (float(blast["blast_flash_radius"]) * 2.9)
+	av["blast_tnt_scl"] = float(tnt["blast_flash_end_s"]) / float(blast["blast_flash_end_s"])
+	var audio := AudioManager.new()
+	_fixtures.add_child(audio)
+	av["punch_sound_normal_share"] = audio.punch_normal_share
+	av["punch_sound_strong_share"] = audio.punch_strong_share
+	av["vol_punch_to_blast"] = db_to_linear(audio.level_db(&"punch") - audio.level_db(&"explosion"))
+	av["vol_weak_to_strong"] = db_to_linear(audio.level_db(&"punch_weak") - audio.level_db(&"punch_strong"))
+	var heard: Array[int] = []
+	audio.played.connect(func(_id: StringName, _usec: int) -> void: heard.append(Engine.get_process_frames()))
+	await get_tree().process_frame
+	var hit_frame: int = Engine.get_process_frames()
+	var dummy := Node3D.new()
+	_fixtures.add_child(dummy)
+	EventBus.entity_damaged.emit(dummy, 59.9, 0.0, null, &"punch")
+	av["hit_sound_frames"] = float(heard[0] - hit_frame) if not heard.is_empty() else 99.0
+	_events["av"] = av
+	return ""
+
+
+func _av_marker(at: Vector3, camera: GroupCamera) -> Node3D:
+	var marker := Node3D.new()
+	_fixtures.add_child(marker)
+	marker.global_position = at
+	camera.add_target(marker)
+	return marker
+
+
+## Frames of 1/60 s until 90% of the distance gap is closed.
+func _av_steps(camera: GroupCamera, start: float) -> int:
+	camera.step(0.0)
+	var goal: float = camera.goal_distance()
+	for i: int in 600:
+		camera.step(1.0 / 60.0)
+		if absf(camera.current_distance() - goal) <= absf(goal - start) * 0.1:
+			return i + 1
+	return 600
+
+
+## Plays one pooled blast with a fixed light scale and times its flash, smoke and sparks.
+func _av_blast(pool: VfxPool, radius: float, scl: float) -> Dictionary:
+	pool.clear()
+	pool.play_explosion(Vector3(0, 2, 0), radius)
+	var entry: Dictionary = pool._active.back()
+	entry["scl"] = scl
+	entry["life"] = maxf(scl * VfxPool.LIGHT_INTENSITY[-1].x, float(entry["life"]))
+	var node := entry["node"] as Node3D
+	var flash := node.get_node("Flash") as MeshInstance3D
+	var smoke := node.get_node("Smoke") as MeshInstance3D
+	var sparks := node.get_node("Sparks") as GPUParticles3D
+	var step: float = 0.0025
+	var t: float = 0.0
+	var result: Dictionary = {"blast_brightest_s": 0.0, "blast_flash_end_s": 0.0, "blast_smoke_end_s": 0.0,
+		"blast_flash_radius": 0.0, "blast_spark_delay_s": -1.0}
+	var peak: float = -1.0
+	pool.advance(0.0)
+	while pool.active_count(VfxPool.Kind.EXPLOSION) > 0 and t < 10.0:
+		var bright: float = 1.0 - flash.transparency if flash.visible else 0.0
+		if bright > peak + 1e-6:
+			peak = bright
+			result["blast_brightest_s"] = t
+		if flash.visible:
+			result["blast_flash_end_s"] = t
+			result["blast_flash_radius"] = maxf(float(result["blast_flash_radius"]), flash.scale.x / radius)
+		if smoke.visible:
+			result["blast_smoke_end_s"] = t
+		if float(result["blast_spark_delay_s"]) < 0.0 and sparks.emitting:
+			result["blast_spark_delay_s"] = t
+		pool.advance(step)
+		t += step
+	pool.clear()
+	return result
+

@@ -230,7 +230,13 @@ M4 由 `GameModeRule` 決定計分、重生、地圖資格與波次資料。驗�
 | 比賽提示 | 開局、最後倒數、爭奪、得分、達陣／冰球汽笛、清波、勝負與頒獎。優先播報需立即反應的事件，遠距同類撞擊合併。 |
 | 音樂與混音 | 主選單、一般對戰、Epic、合作攻防、最後 `15 s` 與結算配置音樂狀態。專案首輪以 `0.35 s` 淡入淡出、局部重複音效音高 `0.95–1.05×` 為校準值。播報、基本計時訊號維持可辨識的音高，重要提示優先於物件碎屑。同一聲源離場歸池，不留下音效循環。 |
 
-原版爆炸從多個樣本抽選，出拳與腳步亦有分級或樣本變體。專案以 `EventBus` 事件驅動 SFX 池與畫面元素，音色、取樣、音樂及特效造型使用本專案素材。 [武器音效樣本](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/bomb.py#L139-L285) [角色與護盾](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazfactory.py#L115-L227) [冰球音效](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/game/hockey.py#L173-L206) [合作波次音效](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/game/onslaught.py#L186-L191)
+**PO 聲音決定（2026-12-17，適用 `T-604`、`T-605`）**
+
+- **素材來源**。准許下載 CC0（可商用、免署名）素材，並在音檔所在資料夾的 `CREDITS.md` 逐檔記錄檔名、來源網址與授權。找不到合適素材就用程式合成，不得停工。禁止使用 BombSquad 原版音檔或授權不明的素材。
+- **配樂**。主選單、一般對戰、Epic、合作攻防、最後 `15 s` 與結算各一首，共 6 首，風格為輕快搞笑的派對風。
+- **播報員語音**。先用英文，只做倒數、開始、勝負。其餘比賽提示用音效，不配語音。
+
+原版爆炸從多個樣本抽選，出拳與腳步亦有分級或樣本變體。專案以 `EventBus` 事件驅動 SFX 池與畫面元素，音效與音樂依上述 PO 決定取材，特效造型使用本專案素材。 [武器音效樣本](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/bomb.py#L139-L285) [角色與護盾](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/actor/spazfactory.py#L115-L227) [冰球音效](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/game/hockey.py#L173-L206) [合作波次音效](https://github.com/efroemling/ballistica/blob/v1.8.7/src/assets/ba_data/python/bascenev1lib/game/onslaught.py#L186-L191)
 
 M6／M7 驗收時逐一跑過三種玩法入口、裝置離開與重新加入、窄／寬視窗、局內切換暫停、顏色保存及系列終局。測試多處同時爆發、快切場與終結瞬間輸入，驗證鏡頭與音效回收、幀預算與輸入延遲；完整 iPhone XR/XS 平均 50 fps 仍依里程碑真機規則驗證。
 

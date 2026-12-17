@@ -777,6 +777,49 @@ for _key in RULE_KEYS:
     METRICS[f'rule_{_key}'] = ('mode_rules', rule_value(_key))
 
 
+# ------------------------------------------------------------------ M6 (T-698): camera, juice, effects, sound
+def av_value(key: str) -> Metric:
+    def m(run: Run) -> Optional[float]:
+        v = (_ev(run, 'av') or {}).get(key)
+        return float(v) if v is not None else None
+    return m
+
+
+# key: (plan task, label, unit, class, tolerance %, tolerance abs)
+AV_KEYS: dict[str, tuple[str, str, str, str, float, float]] = {
+    'fov_x': ('T-601', '鏡頭基礎水平視角', '°', 'A', 0.0, 0.01),
+    'fov_y': ('T-601', '鏡頭基礎垂直視角', '°', 'A', 0.0, 0.01),
+    'zoom_ratio': ('T-601', '鏡頭外擴比內收快幾倍', '×', 'B', 0.15, 0.0),
+    'zoom_out_half_s': ('T-601', '鏡頭外擴半衰期', 's', 'C', 0.0, 0.0),
+    'zoom_in_half_s': ('T-601', '鏡頭內收半衰期', 's', 'C', 0.0, 0.0),
+    'screen_height_1': ('T-601', '1 人時角色佔畫面高度（1280×720）', '%', 'info', 0.0, 0.0),
+    'screen_height_2': ('T-601', '2 人時角色佔畫面高度', '%', 'info', 0.0, 0.0),
+    'screen_height_4': ('T-601', '4 人分散時角色佔畫面高度', '%', 'info', 0.0, 0.0),
+    'screen_height_8': ('T-601', '8 人分散時角色佔畫面高度', '%', 'info', 0.0, 0.0),
+    'epic_speed': ('T-602', 'Epic 遊戲速度', '×', 'A', 0.0, 0.001),
+    'epic_pitch': ('T-602', 'Epic 聲音音高', '×', 'A', 0.0, 0.001),
+    'epic_music_pitch': ('T-605', 'Epic 時配樂的實際音高', '×', 'A', 0.0, 0.001),
+    'epic_announcer_pitch': ('T-605', 'Epic 時播報員的實際音高', '×', 'A', 0.0, 0.001),
+    'shake_normal': ('T-602', '普通爆炸震動強度', '', 'A', 0.0, 0.001),
+    'shake_tnt': ('T-602', 'TNT 爆炸震動強度', '', 'A', 0.0, 0.001),
+    'hitstop_s': ('T-602', '命中停頓（原版沒有，D 類可關閉）', 's', 'A', 0.0, 0.001),
+    'blast_brightest_s': ('T-603', '爆炸最亮的時間點（scl 0.75）', 's', 'B', 0.15, 1.0 / 60.0),
+    'blast_flash_end_s': ('T-603', '爆炸火光持續時間（scl 0.75）', 's', 'B', 0.15, 1.0 / 60.0),
+    'blast_smoke_end_s': ('T-603', '爆炸煙團散去時間', 's', 'B', 0.15, 1.0 / 60.0),
+    'blast_flash_radius': ('T-603', '火光最大範圍／爆炸半徑', '×', 'B', 0.15, 0.0),
+    'blast_spark_delay_s': ('T-603', '火花噴出延遲', 's', 'B', 0.15, 1.0 / 60.0),
+    'blast_tnt_light_radius': ('T-603', 'TNT 火光範圍倍率', '×', 'A', 0.0, 0.01),
+    'blast_tnt_scl': ('T-603', 'TNT 火光時間倍率', '×', 'A', 0.0, 0.01),
+    'punch_sound_normal_share': ('T-604', '中拳音效門檻（佔滿血）', '', 'A', 0.0, 0.001),
+    'punch_sound_strong_share': ('T-604', '重拳音效門檻（佔滿血）', '', 'A', 0.0, 0.001),
+    'vol_punch_to_blast': ('T-604', '拳擊音量／爆炸音量', '×', 'A', 0.0, 0.01),
+    'vol_weak_to_strong': ('T-604', '輕拳音量／重拳音量', '×', 'A', 0.0, 0.01),
+    'hit_sound_frames': ('T-604', '命中到出聲', '幀', 'A', 0.0, 1.0),
+}
+for _key in AV_KEYS:
+    METRICS[f'av_{_key}'] = ('av_rules', av_value(_key))
+
+
 def load(paths: Iterable[str]) -> dict[str, Any]:
     runs: list[Run] = []
     meta: dict[str, Any] = {}
