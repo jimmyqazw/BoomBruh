@@ -1,0 +1,20 @@
+{
+  "groups": {
+    "Head": ["tripo_part_1", "tripo_part_6", "tripo_part_7"],
+    "Torso": ["tripo_part_0"],
+    "Hand": ["tripo_part_2", "tripo_part_3"],
+    "Foot": ["tripo_part_4", "tripo_part_5"]
+  },
+  "pivot_bones": {
+    "Head": "mixamorig:Neck",
+    "Hand_L": "mixamorig:LeftArm",
+    "Hand_R": "mixamorig:RightArm",
+    "Foot_L": "mixamorig:LeftFoot",
+    "Foot_R": "mixamorig:RightFoot"
+  },
+  "height": 1.18,
+  "turn": 2,
+  "tris": 2900,
+  "tex": 1024,
+  "roughness": 0.7
+}

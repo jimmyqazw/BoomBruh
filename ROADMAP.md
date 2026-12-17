@@ -57,7 +57,7 @@
 - **階段門檻**：通過 `T-499`（`M-GATE`），全模式連續輪播切換無狀態殘留與記憶體洩漏。
 
 ### M5：Blender MCP 3D 美術資產管線與多角色系統（3D Assets, Characters & Themes）
-- **階段目標**：透過 Blender MCP 程序化生成全套 BombSquad 風格圓潤低多邊形 `.glb` 資產——至少 6 款可支援布娃娃分件的角色模型（嚴格控管面數以符合 iPhone XR/XS 預算）、5 種炸彈、道具箱、旗幟／球類與 6 張地圖場景物件；導入主色／副色雙色自訂 Shader 與可即時抽換的 `ThemeConfig`，全面替換灰盒模型。
+- **階段目標**：透過 Blender MCP 程序化生成全套 BombSquad 風格圓潤低多邊形 `.glb` 資產——可支援布娃娃分件的角色模型（數量不限，嚴格控管面數以符合 iPhone XR/XS 預算）、5 種炸彈、道具箱、旗幟／球類與 6 張地圖場景物件；導入主色／副色雙色自訂 Shader 與可即時抽換的 `ThemeConfig`，全面替換灰盒模型。
 - **階段門檻**：通過 `T-599`（`M-GATE`），確認所有 `.glb` 比例軸向正確、Draw Calls 與三角面數完全落在 iPhone XR/XS 平均 50fps 預算內。
 
 ### M6：視聽打擊感、動態鏡頭與史詩慢動作（Game Juice, Camera & Audio）
