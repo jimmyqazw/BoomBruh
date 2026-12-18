@@ -42,6 +42,9 @@ var _yaw_speed: float
 var _held_seconds: float = 0.0
 var _back_lob: bool = false
 var _query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+## Escape from a holder: presses counted against the current holder.
+var _struggle_holder: WeakRef
+var _struggle_presses: int = 0
 var _sweep: PhysicsTestMotionParameters3D = PhysicsTestMotionParameters3D.new()
 var _control: ControlSource
 var _fallback_control: ControlSource
@@ -95,7 +98,16 @@ func request_throw() -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_echo() or not _can_act():
+	if event.is_echo():
+		return
+	if _holder() != null:
+		var held_source: ControlSource = _source()
+		for action: StringName in STRUGGLE_ACTIONS:
+			if held_source.is_event_press(event, action):
+				_struggle(action)
+				break
+		return
+	if not _can_act():
 		return
 	var source: ControlSource = _source()
 	if _handle_press(source.is_event_press(event, ControlSource.GRAB),
@@ -105,8 +117,69 @@ func _input(event: InputEvent) -> void:
 
 ## Pushed presses (AI, touch) take the same path as device events.
 func _on_control_pressed(action: StringName) -> void:
+	if _holder() != null:
+		if STRUGGLE_ACTIONS.has(action):
+			_struggle(action)
+		return
 	if _can_act():
 		_handle_press(action == ControlSource.GRAB, action == ControlSource.BOMB, action == ControlSource.PUNCH)
+
+
+const STRUGGLE_ACTIONS: Array[StringName] = [
+	ControlSource.PUNCH, ControlSource.JUMP, ControlSource.RUN, ControlSource.GRAB, ControlSource.BOMB,
+]
+
+
+## The carry component holding this character, or null when nobody is.
+func _holder() -> CarryComponent:
+	if not _usable(_ragdoll) or not _ragdoll.is_carried():
+		return null
+	var body: RigidBody3D = _ragdoll.get_physics_body()
+	if not _usable(body) or not body.has_meta(HOLDER_META):
+		return null
+	var ref: WeakRef = body.get_meta(HOLDER_META) as WeakRef
+	var holder: CarryComponent = ref.get_ref() as CarryComponent if ref != null else null
+	return holder if _usable(holder) and holder != self and holder.held_body() == body else null
+
+
+## A held character that is awake fights back: a punch hits the holder and knocks it out (it drops
+## what it holds when hit), other presses add up until it lets go.
+func _struggle(action: StringName) -> void:
+	var holder: CarryComponent = _holder()
+	if holder == null or _ragdoll.is_knocked_out() or (_usable(_health) and _health.is_dead) \
+			or (_usable(_status) and _status.is_frozen()):
+		return
+	if _struggle_holder == null or _struggle_holder.get_ref() != holder:
+		_struggle_holder = weakref(holder)
+		_struggle_presses = 0
+	var feel: FeelConfig = _feel()
+	if action == ControlSource.PUNCH:
+		_struggle_presses = 0
+		holder.knock_out_by(_actor, feel)
+		return
+	_struggle_presses += 1
+	if _struggle_presses >= maxi(1, feel.held_escape_presses):
+		_struggle_presses = 0
+		holder.let_go()
+
+
+## Struggle result: drop the held body at the next physics step, no throw.
+func let_go() -> void:
+	if _usable(_held):
+		_drop_pending = true
+
+
+## Punched by the character this component holds: take a standing punch and go down.
+func knock_out_by(attacker: Node3D, feel: FeelConfig) -> void:
+	if not _usable(_actor):
+		return
+	_drop_pending = true
+	EventBus.publish_punch(attacker)
+	EventBus.publish_entity_hit(_actor, clampf(feel.punch_damage, 0.0, PunchComponent.MAX_DAMAGE_OR_STUN),
+		clampf(feel.punch_base_stun, 0.0, PunchComponent.MAX_DAMAGE_OR_STUN), attacker, PunchComponent.PUNCH_WEAPON_ID)
+	var seconds: float = feel.held_punch_knockout_seconds
+	if _usable(_ragdoll) and is_finite(seconds) and seconds > 0.0 and (not _usable(_health) or not _health.is_dead):
+		_ragdoll.knock_down(minf(seconds, 10.0))
 
 
 func _handle_press(grab: bool, bomb: bool, punch: bool) -> bool:

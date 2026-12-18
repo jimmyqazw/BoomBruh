@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://scripts/components/status_comp.gd" id="6_status"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_revgd"]
-radius = 0.3
+radius = 0.36
 height = 1.18
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lfpjl"]
@@ -16,7 +16,7 @@ albedo_color = Color(0.48, 0.61, 0.73, 1)
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_rp5of"]
 material = SubResource("StandardMaterial3D_lfpjl")
-radius = 0.3
+radius = 0.36
 height = 1.18
 radial_segments = 12
 rings = 4
@@ -40,7 +40,7 @@ rings = 3
 
 [node name="PlayerGraybox" type="CharacterBody3D" unique_id=190807166]
 collision_layer = 4
-collision_mask = 17
+collision_mask = 21
 
 [node name="Collision" type="CollisionShape3D" parent="." unique_id=1802631225]
 shape = SubResource("CapsuleShape3D_revgd")
@@ -51,7 +51,7 @@ shape = SubResource("CapsuleShape3D_revgd")
 mesh = SubResource("CapsuleMesh_rp5of")
 
 [node name="FrontMarker" type="MeshInstance3D" parent="Visuals" unique_id=210751341]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.26, -0.26)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.26, -0.32)
 mesh = SubResource("BoxMesh_hiufr")
 
 [node name="PunchFist" type="MeshInstance3D" parent="Visuals" unique_id=1065290818]

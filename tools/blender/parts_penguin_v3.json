@@ -1,0 +1,40 @@
+{
+  "groups": {
+    "Head": [
+      "tripo_part_1"
+    ],
+    "Torso": [
+      "tripo_part_0"
+    ],
+    "Hand": [
+      "tripo_part_2",
+      "tripo_part_3"
+    ],
+    "Foot": [
+      "tripo_part_4",
+      "tripo_part_5"
+    ]
+  },
+  "pivots": {
+    "Head": [
+      0,
+      0.9,
+      -0.04
+    ],
+    "Hand": [
+      0.16,
+      0.785,
+      0.005
+    ],
+    "Foot": [
+      0.135,
+      0.12,
+      -0.02
+    ]
+  },
+  "height": 1.18,
+  "turn": 2,
+  "tris": 2900,
+  "tex": 1024,
+  "roughness": 0.7
+}

@@ -27,6 +27,8 @@ func _ground_recovery() -> void:
 	var actor: CharacterBody3D = _spawn(Vector3(0.0, 1.0, 0.0), null, true)
 	var health: HealthComponent = actor.get_node("Health") as HealthComponent
 	var rag: RagdollComponent = actor.get_node("Ragdoll") as RagdollComponent
+	# The standing mask as the scene sets it (world, other characters and bombs since 2026-12-18).
+	var standing_mask: int = actor.collision_mask
 	await _steps(25)
 	_check(_live(actor) and actor.is_on_floor(), "actor settled on Layer 1")
 	if not _live(actor):
@@ -39,7 +41,10 @@ func _ground_recovery() -> void:
 	health.apply_hit(15.0, 0.0)
 	health.apply_hit(0.0, 40.0)
 	_check(health.current_health == 85.0 and health.current_stun == 40.0, "independent HP and stun")
-	await _steps(12)
+	# Stun holds for stun_decay_delay_seconds after the last hit (PO 2026-12-18), then drains.
+	await _steps(roundi(HealthComponent.DEFAULT_CHARACTER.stun_decay_delay_seconds * 60.0) - 6)
+	_check(is_equal_approx(health.current_stun, 40.0), "stun holds right after the hit")
+	await _steps(18)
 	_check(health.current_stun < 40.0 and health.current_stun > 0.0, "partial stun decays")
 	for hit: int in range(3):
 		EventBus.publish_entity_hit(actor, 0.0, 25.0)
@@ -73,7 +78,7 @@ func _ground_recovery() -> void:
 			torso = rag.get_physics_body()
 			if _live(torso):
 				torso.linear_velocity.x = 0.75
-	_check(stood and health.current_stun == 0.0 and actor.collision_mask == 17
+	_check(stood and health.current_stun == 0.0 and actor.collision_mask == standing_mask and standing_mask != 0
 		and actor.get_node("Movement").is_processing_input(), "standing controller restored and stun cleared")
 	_check(stood and carried_speed > 0.25, "get-up retains horizontal momentum")
 	if _live(actor):

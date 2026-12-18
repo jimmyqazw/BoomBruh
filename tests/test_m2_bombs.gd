@@ -60,10 +60,10 @@ func _ice() -> void:
 	var ice: BombBase = _bomb(ICE, Vector3(0.0, 0.3, 0.0))
 	ice.request_explosion()
 	await _frames(3)
-	_check(_status(near).is_frozen(), "ice blast freezes a character inside 2.4 m")
+	_check(_status(near).is_frozen(), "ice blast freezes a character inside its radius")
 	_check(not _status(far).is_frozen(), "ice blast leaves characters outside its radius alone")
 	_check(not _status(shielded).is_frozen(), "a shield refuses the ice freeze")
-	_check(_blasts.has(2.4), "ice blast radius is 2.4")
+	_check(_blasts.has(_radius("ice_bomb")), "ice blast radius is the configured %.2f" % _radius("ice_bomb"))
 	var hp: float = (near.get_node("Health") as HealthComponent).current_health
 	var ice_damage: float = (load("res://config/weapons/ice_bomb.tres") as WeaponResource).damage
 	_check(hp > 100.0 - ice_damage and hp < 100.0, "ice blast deals half-strength damage (near hp %.1f)" % hp)
@@ -138,7 +138,7 @@ func _impact() -> void:
 	_tap(&"p1_bomb")
 	_press(&"p1_move_right", false)
 	await _seconds(1.5)
-	_check(not is_instance_valid(bomb) and _blasts.has(1.4), "thrown impact bomb explodes when it lands (radius 1.4)")
+	_check(not is_instance_valid(bomb) and _blasts.has(_radius("impact_bomb")), "thrown impact bomb explodes when it lands (configured radius)")
 	_check(not (thrower.get_node("Health") as HealthComponent).is_dead, "the thrower survives its own throw")
 	var young: BombImpact = _bomb(IMPACT, Vector3(4.0, 0.31, 0.0)) as BombImpact
 	await _frames(6)
@@ -182,7 +182,7 @@ func _mine() -> void:
 	_blasts.clear()
 	await _seconds(1.5)
 	_press(&"p1_move_right", false)
-	_check(not is_instance_valid(mine) and _blasts.has(1.4), "a player walking onto a live mine sets it off")
+	_check(not is_instance_valid(mine) and _blasts.has(_radius("land_mine")), "a player walking onto a live mine sets it off")
 	var health: HealthComponent = walker.get_node("Health") as HealthComponent
 	var mine_damage: float = (load("res://config/weapons/land_mine.tres") as WeaponResource).damage
 	_check(health.is_dead or health.current_health < 100.0 - 0.25 * mine_damage, "the mine blast is 2.5 times a standard bomb")
@@ -293,3 +293,8 @@ func _check(ok: bool, label: String) -> void:
 	if not ok:
 		_failures += 1
 		printerr("T-202..204 FAIL: ", label)
+
+
+## Blast radius from the weapon resource (PO tunes it in config/, po_feel.json).
+func _radius(weapon: String) -> float:
+	return (load("res://config/weapons/%s.tres" % weapon) as WeaponResource).explosion_radius

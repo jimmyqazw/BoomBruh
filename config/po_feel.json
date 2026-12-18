@@ -7,12 +7,39 @@
 			"key": "run_speed",
 			"value": 6.2,
 			"original": 5.9
+		},
+		"grab_radius": {
+			"label": "抓取判定半徑",
+			"file": "config/feel_config.tres",
+			"key": "grab_radius",
+			"value": 0.45,
+			"original": 0.7
+		},
+		"explosion_radius": {
+			"label": "爆炸範圍",
+			"file": "config/weapon_resource.tres",
+			"key": "explosion_radius",
+			"value": 2.4,
+			"original": 2.0
+		},
+		"explosion_impulse": {
+			"label": "炸飛力道",
+			"file": "config/weapon_resource.tres",
+			"key": "explosion_impulse",
+			"value": 30.0,
+			"original": 25.0
+		},
+		"upward_lift": {
+			"label": "炸飛多高",
+			"file": "config/weapon_resource.tres",
+			"key": "upward_lift",
+			"value": 0.18,
+			"original": 0.15
 		}
 	},
-	"saved_at": "2026-12-16 16:01:08",
+	"saved_at": "2026-12-18 20:12:13",
 	"last_change": [
-		"跑步起步快慢 12.0 → 2.5",
-		"跑多快 6.5 → 6.2",
-		"放手停多快 18.0 → 12.0"
+		"炸飛力道 25 → 30，其他炸彈同比例 ×1.2（PO 口頭：加強炸飛衝擊）",
+		"炸飛多高 0.15 → 0.18（PO 口頭）"
 	]
 }

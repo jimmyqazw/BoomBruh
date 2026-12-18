@@ -6,6 +6,7 @@ signal recovered
 
 const WORLD_MASK: int = 1
 const RAGDOLL_LAYER: int = 1 << 3
+const CHARACTER_LAYER: int = 1 << 2
 const MAX_SPEED: float = WeaponResource.MAX_IMPULSE
 const MAX_ANGULAR_SPEED: float = 24.0
 const MAX_STEP_SECONDS: float = 0.05
@@ -79,6 +80,15 @@ func set_carried(carried: bool) -> bool:
 	_carried = carried
 	_rise = 0.0
 	return true
+
+
+func is_carried() -> bool:
+	return _carried and _down
+
+
+## Down and still out cold (a held character cannot struggle yet).
+func is_knocked_out() -> bool:
+	return _down and (_dead or _remaining > 0.0)
 
 
 ## seconds < 0 uses the configured recovery time. Repeated calls keep the longer time.
@@ -180,7 +190,11 @@ func _physics_process(delta: float) -> void:
 				part.linear_velocity = linear
 			if part.angular_velocity != angular:
 				part.angular_velocity = angular
-	if _dead or _carried or not _pelvis.global_position.is_finite():
+	if _dead or not _pelvis.global_position.is_finite():
+		return
+	if _carried:
+		# The knockout still runs out in the air, so a held character wakes up and can struggle.
+		_remaining = maxf(0.0, _remaining - step)
 		return
 
 	var foot: Dictionary = _find_floor()
@@ -282,7 +296,9 @@ func _has_clearance(center: Vector3) -> bool:
 	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 	query.shape = _capsule
 	query.transform = Transform3D(Basis.IDENTITY, center)
-	query.collision_mask = _standing_mask | WORLD_MASK
+	# Characters are no wall here: two bodies knocked into one heap, or one standing beside the
+	# other, would otherwise keep each other down. MovementComponent eases the overlap apart.
+	query.collision_mask = (_standing_mask | WORLD_MASK) & ~CHARACTER_LAYER
 	query.exclude = [_actor.get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
