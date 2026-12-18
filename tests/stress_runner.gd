@@ -178,7 +178,7 @@ func _distance_falloff(weapon: WEAPON) -> void:
 	var near: CharacterBody3D = _mover(ORIGIN + Vector3.RIGHT * 0.5)
 	near.add_child(_sphere_collision(0.14))
 	var far: CharacterBody3D = _mover(ORIGIN + Vector3.LEFT * 1.5)
-	var outside: CharacterBody3D = _mover(ORIGIN + Vector3.RIGHT * 2.1)
+	var outside: CharacterBody3D = _mover(ORIGIN + Vector3.RIGHT * (weapon.explosion_radius + 0.1))
 	var pickup: Area3D = Area3D.new()
 	pickup.collision_layer = 1 << 6
 	pickup.collision_mask = 0

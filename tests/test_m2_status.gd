@@ -154,7 +154,8 @@ func _curse_and_health() -> void:
 	status.apply_powerup(_res("curse"))
 	_explosions.clear()
 	await _seconds(5.1)
-	_check(health.is_dead and _explosions.has(3.0), "curse explodes after 5 s with radius 3 and kills its carrier")
+	var curse_radius: float = (load("res://config/powerups/curse_blast.tres") as WeaponResource).explosion_radius
+	_check(health.is_dead and _explosions.has(curse_radius), "curse explodes after 5 s with its configured radius and kills its carrier")
 	var b: CharacterBody3D = _actor(Vector3(4.0, 0.0, 0.0), 2)
 	await _frames(2)
 	_status(b).apply_powerup(_res("curse"))

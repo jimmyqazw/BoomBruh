@@ -116,18 +116,51 @@ func steer(desired: Vector2, strength: float, run: bool = false) -> bool:
 		return false
 	var pace: float = movement.feel_config.run_speed if run else movement.feel_config.walk_speed
 	var distance: float = stop + maxf(speed, pace * clampf(strength, 0.0, 1.0)) * interval()
+	# Characters block each other: prefer a heading no other body stands in, so two bots pushing
+	# head-on walk round each other instead of locking up; if every safe heading is crowded, push on.
+	var fallback := Vector2.ZERO
 	for angle: float in [0.0, PI/4, -PI/4, PI/2, -PI/2]:
 		var direction: Vector2 = desired.normalized().rotated(angle)
 		if senses.safe(actor, direction, distance):
-			input.set_move(direction * clampf(strength, 0.0, 1.0))
-			input.set_run(1.0 if run else 0.0)
-			return true
-	return false
+			if not _crowded(direction):
+				fallback = direction
+				break
+			if fallback == Vector2.ZERO:
+				fallback = direction
+	if fallback == Vector2.ZERO:
+		return false
+	input.set_move(fallback * clampf(strength, 0.0, 1.0))
+	input.set_run(1.0 if run else 0.0)
+	return true
 
-## Characters pass through each other (ARCHITECTURE_CORE layer 3), but original fighters stop in
-## body contact (centres about 0.58 m apart, T-398): inside it only turn to face the target, with the
-## original aiming input, so the punch lands instead of swinging past.
+const CHARACTER_LAYER: int = 4
+const CROWD_LOOKAHEAD: float = 0.35
+var _crowd_query: PhysicsShapeQueryParameters3D
+
+## True when a character other than the current enemy stands within a short step along the heading.
+func _crowded(heading: Vector2) -> bool:
+	if _crowd_query == null:
+		for child: Node in actor.get_children():
+			var collision := child as CollisionShape3D
+			if collision != null and collision.shape is CapsuleShape3D:
+				_crowd_query = PhysicsShapeQueryParameters3D.new()
+				_crowd_query.shape = collision.shape
+				_crowd_query.collision_mask = CHARACTER_LAYER
+				break
+		if _crowd_query == null:
+			return false
+	var excluded: Array[RID] = [actor.get_rid()]
+	if is_instance_valid(enemy) and AIPerception.live(enemy):
+		excluded.append(enemy.get_rid())
+	_crowd_query.exclude = excluded
+	_crowd_query.transform = Transform3D(Basis.IDENTITY, actor.global_position + Vector3(heading.x, 0.0, heading.y).normalized() * CROWD_LOOKAHEAD)
+	return not actor.get_world_3d().direct_space_state.intersect_shape(_crowd_query, 1).is_empty()
+
+## Original fighters stop in body contact (centres about 0.58 m apart, T-398): inside it only turn to
+## face the target, with the original aiming input, so the punch lands instead of swinging past.
+## Characters block each other (ARCHITECTURE_CORE layer 3), so contact is two capsule radii.
 const CONTACT_DISTANCE: float = 0.6
+const CONTACT_MARGIN: float = 0.02
 const AIM_INPUT: float = 400.0 / 33000.0
 
 func approach(offset: Vector2, strength: float, run: bool = false) -> bool:
@@ -136,9 +169,25 @@ func approach(offset: Vector2, strength: float, run: bool = false) -> bool:
 	var speed: float = 0.0 if run else AIPerception.flat(actor.velocity).length()
 	var brake: float = movement.feel_config.brake_acceleration
 	var coast: float = speed * speed / (2.0 * brake) if is_finite(speed) and is_finite(brake) and brake > 0.0 else 0.0
-	if offset.length() < CONTACT_DISTANCE + minf(coast, 2.0):
+	if offset.length() < _contact_distance() + minf(coast, 2.0):
 		return steer(offset, AIM_INPUT)
 	return steer(offset, strength, run)
+
+var _contact: float = -1.0
+
+func _contact_distance() -> float:
+	if _contact > 0.0:
+		return _contact
+	var radius: float = 0.0
+	if is_instance_valid(actor):
+		for child: Node in actor.get_children():
+			var collision := child as CollisionShape3D
+			if collision != null and collision.shape is CapsuleShape3D:
+				radius = (collision.shape as CapsuleShape3D).radius
+				break
+	var contact: float = 2.0 * radius + CONTACT_MARGIN
+	_contact = clampf(contact, CONTACT_DISTANCE, 2.0) if is_finite(contact) else CONTACT_DISTANCE
+	return _contact
 
 ## One-shot press after a delay (the original throws 0.1 s after its jump). Dropped with the brain.
 func press_later(action: StringName, delay: float) -> void:

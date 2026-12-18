@@ -5,7 +5,6 @@ extends Node
 signal died
 
 const DEFAULT_CHARACTER: CharacterConfig = preload("res://config/character_config.tres")
-const STUN_DECAY_SECONDS: float = 2.0
 const MAX_STEP_SECONDS: float = 0.05
 
 @export var character_config: CharacterConfig = DEFAULT_CHARACTER
@@ -15,6 +14,8 @@ var current_stun: float = 0.0
 var is_dead: bool = false
 var _config: CharacterConfig = DEFAULT_CHARACTER
 var _protection_left: float = 0.0
+## Seconds since the last hit that added stun; draining waits for stun_decay_delay_seconds.
+var _since_stun: float = 0.0
 
 @onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
@@ -84,6 +85,8 @@ func apply_hit(damage: float, stun_amount: float) -> bool:
 	else:
 		# Bound the addition before computing it so extreme values cannot overflow.
 		current_stun += minf(stun_amount, _stun_threshold - current_stun)
+		if stun_amount > 0.0:
+			_since_stun = 0.0
 		if current_stun >= _stun_threshold and _has_ragdoll():
 			_ragdoll.knock_down()
 	return true
@@ -127,7 +130,11 @@ func _physics_process(delta: float) -> void:
 	_protection_left = maxf(0.0, _protection_left - minf(delta, MAX_STEP_SECONDS))
 	if _has_ragdoll() and _ragdoll.is_ragdolled():
 		return
-	var decay_fraction: float = minf(delta, MAX_STEP_SECONDS) / STUN_DECAY_SECONDS
+	var step: float = minf(delta, MAX_STEP_SECONDS)
+	_since_stun = minf(_since_stun + step, 60.0)
+	if _since_stun < _config.stun_decay_delay_seconds:
+		return
+	var decay_fraction: float = step / maxf(_config.stun_decay_seconds, 0.01)
 	current_stun = maxf(0.0, current_stun - _stun_threshold * decay_fraction)
 
 

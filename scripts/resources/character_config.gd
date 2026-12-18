@@ -9,6 +9,11 @@ extends Resource
 @export var mass: float = 1.0
 @export var max_health: float = 100.0
 @export var stun_threshold: float = 100.0
+## Stun from light hits adds up (project rule, PLAN §13 D class). It starts draining this long after
+## the last hit, then empties a full threshold in stun_decay_seconds (PO 2026-12-18: a short flurry
+## of punches knocks the character down, as players expect from BombSquad).
+@export var stun_decay_delay_seconds: float = 1.0
+@export var stun_decay_seconds: float = 2.0
 @export var ragdoll_recovery_seconds: float = 1.0
 
 @export_group("Knockout")
@@ -31,12 +36,13 @@ extends Resource
 
 
 func is_valid() -> bool:
-	for value: float in [height, capsule_radius, mass, max_health, stun_threshold, ragdoll_recovery_seconds]:
+	for value: float in [height, capsule_radius, mass, max_health, stun_threshold, ragdoll_recovery_seconds,
+			stun_decay_seconds]:
 		if not is_finite(value) or value <= 0.0:
 			return false
 	for value: float in [knockout_damage_percent, knockout_seconds_per_percent, max_knockout_seconds,
 			min_knockout_seconds, spawn_protection_seconds, impact_speed_threshold, impact_intensity_scale,
-			impact_damage_percent_per_intensity, impact_knockout_seconds_per_intensity]:
+			impact_damage_percent_per_intensity, impact_knockout_seconds_per_intensity, stun_decay_delay_seconds]:
 		if not is_finite(value) or value < 0.0:
 			return false
 	return not character_id.is_empty() and capsule_radius <= height * 0.5

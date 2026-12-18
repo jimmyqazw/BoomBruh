@@ -46,6 +46,15 @@ var _drive_staged: bool = false
 var _drive_base: Vector2
 var _staged_drive: Vector2
 var _staged_direction: Vector2
+## Characters block each other (ARCHITECTURE_CORE layer 3). Two capsules dropped onto almost the same
+## spot (shared spawn pad, teleport) would push each other the same way forever and fly off together,
+## so deep overlaps stop colliding until the two have eased apart to touching distance.
+const CHARACTER_LAYER: int = 4
+const DEEP_OVERLAP_FRACTION: float = 0.5
+const SEPARATION_SPEED: float = 2.5
+var _overlap_query: PhysicsShapeQueryParameters3D
+var _overlap_radius: float = 0.0
+var _ghosts: Array[CharacterBody3D] = []
 
 
 func _ready() -> void:
@@ -53,6 +62,16 @@ func _ready() -> void:
 	if _control == null:
 		_assign_control(ControlSource.for_seat(player_slot), true)
 	set_physics_process(is_instance_valid(_body) and _body.is_inside_tree())
+	if is_instance_valid(_body):
+		for child: Node in _body.get_children():
+			var collision := child as CollisionShape3D
+			if collision != null and collision.shape is CapsuleShape3D:
+				_overlap_radius = (collision.shape as CapsuleShape3D).radius
+				_overlap_query = PhysicsShapeQueryParameters3D.new()
+				_overlap_query.shape = collision.shape
+				_overlap_query.collision_mask = CHARACTER_LAYER
+				_overlap_query.exclude = [_body.get_rid()]
+				break
 
 
 func _assign_control(source: ControlSource, from_seat: bool) -> void:
@@ -132,6 +151,7 @@ func _physics_process(delta: float) -> void:
 	_body.velocity = Vector3(planar.x, clampf(vertical, -MAX_SPEED, MAX_SPEED), planar.y)
 	var was_airborne: bool = not _body.is_on_floor()
 	var fall_speed: float = -_body.velocity.y
+	_separate_overlaps(step)
 	_body.move_and_slide()
 	_ground_traction = 1.0
 	_ground_drive = 1.0
@@ -148,6 +168,47 @@ func _physics_process(delta: float) -> void:
 		if fall_speed >= LANDING_BOOST_MIN_FALL:
 			_landing_boost_left = _positive_limit(feel_config.landing_boost_seconds, 1.0)
 		EventBus.publish_landing(_body, fall_speed)
+
+
+func _separate_overlaps(step: float) -> void:
+	if _overlap_query == null or not is_finite(_overlap_radius) or _overlap_radius <= 0.0:
+		return
+	var contact: float = 2.0 * _overlap_radius
+	var push := Vector3.ZERO
+	for index: int in range(_ghosts.size() - 1, -1, -1):
+		var other: CharacterBody3D = _ghosts[index]
+		if not is_instance_valid(other) or not other.is_inside_tree():
+			_ghosts.remove_at(index)
+			continue
+		var offset: Vector3 = _body.global_position - other.global_position
+		if offset.length() >= contact or other.collision_layer & CHARACTER_LAYER == 0:
+			_body.remove_collision_exception_with(other)
+			_ghosts.remove_at(index)
+			continue
+		push += _away(offset, other) * (1.0 - offset.length() / contact)
+	if _body.collision_layer & CHARACTER_LAYER != 0:
+		_overlap_query.transform = _body.global_transform
+		for hit: Dictionary in _body.get_world_3d().direct_space_state.intersect_shape(_overlap_query, 8):
+			var other := hit.get(&"collider") as CharacterBody3D
+			if other == null or _ghosts.has(other) or _body.get_collision_exceptions().has(other):
+				continue
+			var offset: Vector3 = _body.global_position - other.global_position
+			if offset.length() < contact * DEEP_OVERLAP_FRACTION:
+				_body.add_collision_exception_with(other)
+				_ghosts.append(other)
+				push += _away(offset, other)
+	push.y = 0.0
+	if push.is_finite() and push.length_squared() > 0.0:
+		_body.move_and_collide(push.limit_length(1.0) * SEPARATION_SPEED * step)
+
+
+## Horizontal direction away from another character; dead-centre overlaps split by instance id so
+## the two bodies always pick opposite sides.
+func _away(offset: Vector3, other: Node) -> Vector3:
+	var flat := Vector3(offset.x, 0.0, offset.z)
+	if flat.length_squared() > 0.0001:
+		return flat.normalized()
+	return Vector3.RIGHT if get_parent().get_instance_id() > other.get_instance_id() else Vector3.LEFT
 
 
 func _can_move() -> bool:

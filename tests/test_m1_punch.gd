@@ -114,7 +114,7 @@ func _input_and_interruptions() -> void:
 	var victim: CharacterBody3D = _actor(Vector3(0.0, 1.0, -0.95))
 	_focus = victim
 	var punch: PunchComponent = attacker.get_node("Punch") as PunchComponent
-	_tap_key(KEY_Q)
+	_tap_key(KEY_J)
 	_check(not punch.is_punching(), "player 1 input leaves player 2 idle")
 	_tap_gamepad(1)
 	_check(punch.is_punching(), "player 2 controller tap starts immediately")
@@ -124,7 +124,7 @@ func _input_and_interruptions() -> void:
 	_check(_hits.size() == 1 and not punch.is_punching() and not punch.try_punch(),
 		"30 taps create one hit and the cooldown survives recovery")
 	await _steps(10)
-	_tap_key(KEY_K)
+	_tap_key(KEY_KP_1)
 	_check(punch.is_punching(), "next keyboard press works after cooldown")
 	(attacker.get_node("Ragdoll") as RagdollComponent).knock_down()
 	await _steps(10)
