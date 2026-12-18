@@ -12,7 +12,7 @@ for the span, plain copies (its own texture, cut to 1024 px) as the piers, plus 
 """
 import math, os, random, sys
 import bpy, bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit_utils as kit
 
@@ -319,9 +319,52 @@ def bridgit():
         wbox(f'Cube{x:+}', (x, -2.42, 0), (.36, .36, .36), paints[int((x + 3) / 2)], bevel=.04)
 
 
-BUILDERS = {'football': football, 'bridgit': bridgit}
+def rampage():
+    """scenes/arenas/arena_rampage.tscn: one terrace 15.6 x 0.6 x 4.25 (top y 4.41) on a 'building'
+    15.4 x 5 x 4.05 (y -1..4). Built in scene coordinates; the export moves it down 4.41 so the ground is
+    at y 0 (BLENDER_PIPELINE.md 1), and the model node goes back up 4.41 in T-506.
+    A toy-block tower: plank deck, a row of arch blocks, block pillars and courses, towers behind."""
+    plain = wood('wood_plain', (.82, .58, .34), .6)
+    light = wood('wood_light', (.90, .70, .46), .6)
+    dark = wood('wood_dark', (.60, .40, .24), .65)
+    paints = [wood('paint_red', (.88, .34, .28), .45), wood('paint_yellow', (.98, .80, .28), .45),
+              wood('paint_green', (.38, .72, .38), .45), wood('paint_blue', (.30, .52, .90), .45)]
+    soil, rock = mat('soil', (.47, .33, .22), .52), mat('rock', (.38, .35, .33), .52)
+    TOP, L, W = 4.41, 15.6, 4.25
+    # deck: five planks across the terrace (grain front to back), thin seams between them
+    n = 5; pw = L / n
+    for i in range(n):
+        x = -L / 2 + pw * (i + .5)
+        o = wbox(f'Plank{i}', (x, TOP - 0.3, 0), (pw - 0.03, 0.6, W), light if i % 2 else plain, along='x', bevel=.05)
+        grain_uv(o, 'y')   # 'y' turns the top grain to run along z
+    # under the deck: five arch blocks facing the camera, painted, then wooden courses down to the base
+    for i in range(n):
+        x0 = -7.7 + 3.08 * i
+        arch(f'Arch{i}', x0, x0 + 3.08, 2.3, 3.81, -2.0, 2.0, paints[i % 4])
+    for i in range(n + 1):   # pillars under the arch joints (the end ones flush with the building)
+        x = max(-7.25, min(7.25, -7.7 + 3.08 * i))
+        wbox(f'Pillar{i}', (x, 0.9, 0), (0.9, 2.8, 3.6), plain, along='y')
+    for i in range(n):   # loose toy blocks between the pillars, alternating front and back
+        x = -6.16 + 3.08 * i
+        wbox(f'Fill{i}', (x, 0.1, 0.9 if i % 2 else -0.9), (1.3, 1.2, 1.3), paints[(i + 2) % 4], bevel=.06)
+    wbox('Base', (0, -0.75, 0), (15.4, 0.5, 4.05), dark)
+    island('TowerRock', -7.6, 7.6, -2.0, 2.0, -1.0, 4.0, (soil, rock), n_side=12)
+    # behind the deck (off the play area, the camera looks over it): two block towers and a low wall
+    for side in (-1, 1):
+        x = side * 6.6
+        wbox(f'Tower{side:+}a', (x, 3.2, -3.35), (1.2, 2.4, 1.2), plain, along='y')
+        wbox(f'Tower{side:+}b', (x, 5.0, -3.35), (1.2, 1.2, 1.2), paints[1 if side < 0 else 3], bevel=.06)
+        wbox(f'Tower{side:+}c', (x, 6.0, -3.35), (0.9, 0.8, 0.9), light, along='y')
+    for i in range(5):
+        wbox(f'Wall{i}', (-4.8 + 2.4 * i, 3.7, -3.2), (2.3, 0.9, 0.7), dark if i % 2 else plain)
+    island('BackRock', -7.4, 7.4, -3.9, -2.6, 3.25, 2.4, (soil, rock), n_side=10)
+
+
+BUILDERS = {'football': football, 'bridgit': bridgit, 'rampage': rampage}
+GROUND = {'rampage': 4.41}   # graybox ground height; the model is moved down by it
 CAMS = {'football': (((0, 13, 17), (0, 0, 0), 26), ((-17, 3.0, 10), (-4, 0.5, 0), 28), ((0, 34, 0.01), (0, 0, 0), 30)),
-        'bridgit': (((0, 8.5, 12), (0, -0.6, 0), 28), ((-11, 1.2, 7), (-2, -0.8, 0), 28), ((0, 24, 0.01), (0, 0, 0), 30))}
+        'bridgit': (((0, 8.5, 12), (0, -0.6, 0), 28), ((-11, 1.2, 7), (-2, -0.8, 0), 28), ((0, 24, 0.01), (0, 0, 0), 30)),
+        'rampage': (((0, 6.5, 14), (0, -1.5, 0), 26), ((-12, 1.0, 8), (-2, -1.5, 0), 28), ((0, 24, 0.01), (0, 0, 0), 30))}
 
 # ---- build, join, export ------------------------------------------------------------------------
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -334,6 +377,7 @@ arena = bpy.context.view_layer.objects.active
 arena.name = arena.data.name = 'Arena_' + ARENA.capitalize()
 bm = bmesh.new(); bm.from_mesh(arena.data)
 bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(arena.data); bm.free()
+if GROUND.get(ARENA): arena.data.transform(Matrix.Translation(g2b(0, -GROUND[ARENA], 0)))
 for p in arena.data.polygons: p.use_smooth = False   # flat shading (the block's own normals are dropped too)
 tris = len(arena.data.polygons)
 print(f'[arena] {ARENA}: {tris} tris, {len(arena.data.materials)} materials')

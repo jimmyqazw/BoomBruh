@@ -8,7 +8,7 @@
 在 repo 根目錄執行：
 
 ```powershell
-python -I tools/prototype/floppy/build.py floppy.html "penguin=企鵝,tools/prototype/floppy/penguin_parts.glb,assets/models/characters/penguin.glb" "shiba=柴犬,tools/prototype/floppy/shiba_parts.glb,assets/models/characters/shiba.glb" "bear=棕熊,tools/prototype/floppy/bear_parts.glb,assets/models/characters/bear.glb" --bomb=assets/models/weapons/bomb_basic.glb "--arena=bridgit=積木橋,assets/models/arenas/arena_bridgit.glb,-7.5:-4:-2.625:2.625,4:7.5:-2.625:2.625,-4:4:-0.75:0.75" "--arena=football=足球場,assets/models/arenas/arena_football.glb,13:5.7" "--prop=bridgit:assets/models/items/flag_red.glb:-6.6:-1.4" "--prop=bridgit:assets/models/items/flag_blue.glb:6.6:-1.4:180"
+python -I tools/prototype/floppy/build.py floppy.html "penguin=企鵝,tools/prototype/floppy/penguin_parts.glb,assets/models/characters/penguin.glb" "shiba=柴犬,tools/prototype/floppy/shiba_parts.glb,assets/models/characters/shiba.glb" "bear=棕熊,tools/prototype/floppy/bear_parts.glb,assets/models/characters/bear.glb" --bomb=assets/models/weapons/bomb_basic.glb "--arena=bridgit=積木橋,assets/models/arenas/arena_bridgit.glb,-7.5:-4:-2.625:2.625,4:7.5:-2.625:2.625,-4:4:-0.75:0.75" "--arena=rampage=積木塔,assets/models/arenas/arena_rampage.glb,7.8:2.125" "--arena=football=足球場,assets/models/arenas/arena_football.glb,13:5.7" "--prop=bridgit:assets/models/items/flag_red.glb:-6.6:-1.4" "--prop=bridgit:assets/models/items/flag_blue.glb:6.6:-1.4:180"
 ```
 
 - 每個角色一組 `名稱=顯示名稱,分件版.glb,骨架版.glb`，第一個是預設角色；頁面左上的「角色」選單可以切換（網址後面加 `#shiba`、`#bear` 也可以）。

@@ -247,10 +247,10 @@ blender -b --factory-startup --python tools/blender/prop_export.py -- "red flag 
 - 檢核工具對 `arenas` 類別的規則：保留場景座標、y = 0 要有地面、≤ 15,000 面。
 
 ```
-blender -b --factory-startup --python tools/blender/arena_build.py -- football|bridgit --renders 預覽圖資料夾
+blender -b --factory-startup --python tools/blender/arena_build.py -- football|bridgit|rampage --renders 預覽圖資料夾
 ```
 
-輸出 `assets/models/arenas/arena_<名稱>.glb`。目前有兩個。
+輸出 `assets/models/arenas/arena_<名稱>.glb`。目前有三個。
 
 `football`：
 
@@ -266,3 +266,11 @@ blender -b --factory-startup --python tools/blender/arena_build.py -- football|b
 - 橋下有方柱、一根橫樑和幾顆小方塊；兩個橋墩各站在一塊浮空岩石上。
 - 方塊和上漆積木用腳本產生的木紋貼圖：一張可平鋪的灰階木紋加法線圖，顏色靠 glTF 的 base color factor，所以一張圖可以給所有顏色用。
 - 3,520 面、9 個材質，檔案 0.6 MB。
+
+`rampage`（積木塔）：
+
+- 灰盒是一整塊平台 15.6 × 0.6 × 4.25 m，頂面在 y 4.41，下方的建築 15.4 × 5 × 4.05 m。
+- 平台是五塊木板，下面一排五塊上漆的拱形積木，柱子對齊拱門接縫，柱間放幾顆彩色方塊，最下面是底板和浮空岩石。
+- 平台後方（場外）有兩座積木塔和一排矮牆，都在鏡頭看得到、角色走不到的地方。
+- 腳本照場景座標建模，匯出時整體往下移 4.41 m，讓地面在 y 0（`BLENDER_PIPELINE.md` §1 的原點規則）。**T-506 換模時，模型節點要放在 y 4.41** 才會和碰撞對齊（`arena_build.py` 的 `GROUND` 表）。
+- 3,926 面、9 個材質。
