@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="HitProcess"]
+direction = Vector3(0, 1, 0)
+spread = 70.0
+initial_velocity_min = 2.5
+initial_velocity_max = 5.0
+gravity = Vector3(0, -10, 0)
+scale_min = 0.6
+scale_max = 1.0
+
+[sub_resource type="StandardMaterial3D" id="HitMat"]
+shading_mode = 0
+albedo_color = Color(1, 0.95, 0.75, 1)
+disable_receive_shadows = true
+
+[sub_resource type="BoxMesh" id="HitMesh"]
+material = SubResource("HitMat")
+size = Vector3(0.05, 0.05, 0.05)
+
+[node name="HitSpark" type="GPUParticles3D"]
+visible = false
+cast_shadow = 0
+emitting = false
+amount = 8
+lifetime = 0.25
+one_shot = true
+explosiveness = 1.0
+process_material = SubResource("HitProcess")
+draw_pass_1 = SubResource("HitMesh")

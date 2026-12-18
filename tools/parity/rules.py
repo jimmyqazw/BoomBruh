@@ -1,4 +1,4 @@
-"""M4 mode rules from the BombSquad 1.8.11 source (T-498, PLAN.md §8 class A).
+"""M4 mode rules and M6 camera / effect / sound rules from the BombSquad source (T-498, T-698).
 
 The rule values are written in the original source, so they are read from it statically instead of
 being measured: game setting defaults (``bs.IntSetting(..., default=...)``), the respawn table, flag
@@ -10,12 +10,17 @@ The output is a trace in the bs_probe format with one ``mode_rules`` run, so ``c
     python3 tools/parity/compare.py --build-baseline /tmp/bs_rules.json
 
 The project side is the ``mode_rules`` scenario of tests/parity/parity_audit.gd.
+
+M6 (T-698, PLAN.md §10) adds an ``av_rules`` run: camera FOV and zoom speeds, Epic speed and pitch
+from the C++ source (``--cpp``, a ballistica v1.8.7 checkout), and the blast light curve, camera
+shake and punch sound tiers from the Python source. Its project side is the ``av_rules`` scenario.
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -23,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import waves  # noqa: E402
 
+DEFAULT_CPP = Path.home() / 'Desktop/games/ballistica-ref'
 DEFAULT_SOURCE = Path.home() / 'Desktop/games/bs-server/BombSquad_Server_Mac_Arm64_1.8.11/dist/ba_data/python'
 VERSION, BUILD = '1.8.11', 23106
 # Project preset -> (file, original preset, forced lane). Runaround Rookie is the project's
@@ -119,16 +125,80 @@ def original_rules(root: Path) -> dict[str, float]:
     return {k: float(v) for k, v in rules.items()}
 
 
+def _block(text: str, start: str) -> str:
+    """The `{...}` dict literal that follows `start` in `text`."""
+    at = text.index(start)
+    open_ = text.index('{', at)
+    return text[open_:text.index('}', open_) + 1]
+
+
+def original_av(root: Path, cpp: Path) -> dict[str, float]:
+    """M6 values (PLAN.md §10). Blast timings use the median light scale of uniform(0.6, 0.9)."""
+    bomb = (root / 'bascenev1lib/actor/bomb.py').read_text()
+    spaz = (root / 'bascenev1lib/actor/spaz.py').read_text()
+    camera = (cpp / 'src/ballistica/base/graphics/support/game_camera.cc').read_text()
+    globals_node = (cpp / 'src/ballistica/scene_v1/node/globals_node.cc').read_text()
+    sound = (cpp / 'src/ballistica/scene_v1/python/class/python_class_scene_sound.cc').read_text()
+    server = (cpp / 'src/ballistica/base/audio/audio_server.cc').read_text()
+    fov = re.search(r'field_of_view_x_ = ([\d.]+)f;\s*field_of_view_y_ = ([\d.]+)f;', camera)
+    zoom_out = number_in(camera, r'fov_speed_out = ([\d.]+)f')
+    zoom_in = number_in(camera, r'fov_speed_in = ([\d.]+)f')
+    scl_lo, scl_hi = (float(v) for v in re.search(r'scl = random\.uniform\(([\d.]+), ([\d.]+)\)', bomb).groups())
+    scl = (scl_lo + scl_hi) / 2.0
+    intensity = [(float(t), float(v)) for t, v in
+                 re.findall(r'(?:scl \* )?([\d.]+): ([\d.]+) \* iscale', _block(bomb, "'intensity',"))]
+    peak_t = max(intensity, key=lambda kv: kv[1])[0]
+    end_t = next(t for t, v in intensity if t > peak_t and v == 0.0)
+    radius = [float(v) for v in re.findall(r'scl \* [\d.]+: light_radius \* ([\d.]+)', _block(bomb, "'radius',"))]
+    shake = re.search(r"camerashake\(intensity=([\d.]+) if self\.blast_type == 'tnt' else ([\d.]+)\)", bomb)
+    strong = number_in(spaz, r'if damage >= (\d+):\s*sounds = SpazFactory\.get\(\)\.punch_sound_strong')
+    normal = number_in(spaz, r'elif damage >= (\d+):\s*sound = SpazFactory\.get\(\)\.punch_sound\b')
+    punch_volume = number_in(spaz, r'punch_sound_weak\s*sound\.play\(([\d.]+), position')
+    default_volume = number_in(sound, r'float volume = ([\d.]+)f;')
+    full_health = 1000.0
+    return {
+        'fov_x': float(fov.group(1)), 'fov_y': float(fov.group(2)),
+        'zoom_ratio': zoom_out / zoom_in,
+        'zoom_out_half_s': math.log(2.0) / (zoom_out * 1000.0), 'zoom_in_half_s': math.log(2.0) / (zoom_in * 1000.0),
+        'epic_speed': number_in(globals_node, r'SetGameSpeed\(slow_motion_ \? ([\d.]+)f'),
+        'epic_pitch': number_in(globals_node, r'SetSoundPitch\(slow_motion_ \? ([\d.]+)f'),
+        # UpdatePitch leaves music sources at 1.0 and scales every other sound (the announcer too).
+        'epic_music_pitch': 1.0 if re.search(r'if \(current_is_music\(\)\) \{\s*\} else \{\s*val \*= audio_server_->sound_pitch_;', server) else float('nan'),
+        'epic_announcer_pitch': number_in(globals_node, r'SetSoundPitch\(slow_motion_ \? ([\d.]+)f'),
+        'shake_normal': float(shake.group(2)), 'shake_tnt': float(shake.group(1)),
+        'hitstop_s': 0.0,  # The original's punch and blast code has no hitstop at all (PLAN.md §10).
+        'blast_brightest_s': peak_t * scl, 'blast_flash_end_s': end_t * scl,
+        'blast_smoke_end_s': number_in(bomb, r'bs\.timer\(([\d.]+), explosion\.delete\)'),
+        'blast_flash_radius': max(radius),
+        'blast_spark_delay_s': number_in(bomb, r'bs\.timer\(([\d.]+), emit\)'),
+        'blast_tnt_light_radius': number_in(bomb, r'light_radius \*= ([\d.]+)'),
+        'blast_tnt_scl': number_in(bomb, r'scl \*= ([\d.]+)'),
+        'punch_sound_normal_share': normal / full_health, 'punch_sound_strong_share': strong / full_health,
+        'vol_punch_to_blast': punch_volume / default_volume, 'vol_weak_to_strong': 1.0,
+        'hit_sound_frames': 0.0,  # sound.play() runs inside the damage handler (spaz.py:1043).
+    }
+
+
+def number_in(text: str, pattern: str) -> float:
+    match = re.search(pattern, text)
+    if match is None:
+        raise ValueError(f'pattern not found: {pattern}')
+    return float(match.group(1))
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--out', required=True)
     parser.add_argument('--source', default=str(DEFAULT_SOURCE))
+    parser.add_argument('--cpp', default=str(DEFAULT_CPP))
     args = parser.parse_args(argv)
     rules = original_rules(Path(args.source))
+    av = original_av(Path(args.source), Path(args.cpp))
     data = {'format': 1, 'source': 'bombsquad-source', 'version': VERSION, 'build': BUILD, 'sample_s': 0.0,
-            'runs': [{'scenario': 'mode_rules', 'rep': 0, 'samples': {}, 'events': {'rules': rules}}]}
+            'runs': [{'scenario': 'mode_rules', 'rep': 0, 'samples': {}, 'events': {'rules': rules}},
+                     {'scenario': 'av_rules', 'rep': 0, 'samples': {}, 'events': {'av': av}}]}
     Path(args.out).write_text(json.dumps(data, indent=1) + '\n')
-    print(f'RULES wrote {len(rules)} values to {args.out}')
+    print(f'RULES wrote {len(rules)} mode values and {len(av)} M6 values to {args.out}')
     return 0
 
 

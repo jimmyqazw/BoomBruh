@@ -62,6 +62,10 @@ const PARAMS: Array[Dictionary] = [
 	{"id": "punch_damage", "label": "站著拳傷害", "owner": "feel", "min": 0.0, "max": 100.0, "step": 0.1, "st": [4]},
 	{"id": "ice_traction", "label": "冰面煞車與轉向（越小越滑）", "owner": "feel", "min": 0.01, "max": 1.0, "step": 0.01, "st": [5]},
 	{"id": "ice_drive", "label": "冰面起步（越小越難加速）", "owner": "feel", "min": 0.01, "max": 1.0, "step": 0.01, "st": [5]},
+	# M6 (T-698). The original has no hitstop and an uncapped shake, so feel_presets.json lists
+	# neither: F1 shows the project value for these two (PLAN.md §10, class D).
+	{"id": "hitstop_duration", "label": "命中停頓秒數（0 關閉）", "owner": "feel", "min": 0.0, "max": 0.2, "step": 0.005, "st": [3, 4]},
+	{"id": "camera_shake_max", "label": "鏡頭震動上限（m）", "owner": "feel", "min": 0.0, "max": 0.5, "step": 0.01, "st": [3, 4]},
 ]
 
 var _sets: Array[Dictionary] = [{}, {}, {}]
@@ -82,6 +86,8 @@ var _message: String = ""
 var _root: String = "res://"
 var _camera: Camera3D
 var _selftest_failures: int = 0
+## Shows the hitstop and shake values on the blast and punch stations (T-698).
+var _juice: JuiceDirector
 
 
 func _ready() -> void:
@@ -132,6 +138,8 @@ func _apply_set(index: int) -> void:
 	_character = BASE_CHARACTER.duplicate() as CharacterConfig
 	for param: Dictionary in PARAMS:
 		_write(param, float(values.get(param.id, _read_base(param))))
+	if is_instance_valid(_juice):
+		_juice.feel = _feel
 	_restart_station()
 	_refresh_ui()
 
@@ -204,6 +212,9 @@ func _build_scene() -> void:
 	add_child(env)
 	_camera = Camera3D.new()
 	add_child(_camera)
+	_juice = JuiceDirector.new()
+	_juice.camera = _camera
+	add_child(_juice)
 	_world = Node3D.new()
 	add_child(_world)
 

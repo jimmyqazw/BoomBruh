@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="TrailFade"]
+colors = PackedColorArray(1, 0.95, 0.8, 0, 1, 0.95, 0.8, 0.85)
+
+[sub_resource type="StandardMaterial3D" id="TrailMat"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+cull_mode = 2
+disable_receive_shadows = true
+
+[node name="Trail" type="Trail3D"]
+visible = false
+cast_shadow = 0
+emitting = false
+lifetime = 0.15
+width = 0.18
+color_gradient = SubResource("TrailFade")
+material = SubResource("TrailMat")
