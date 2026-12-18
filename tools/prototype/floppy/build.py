@@ -1,11 +1,35 @@
 """Build the floppy-feel play page:
   build.py OUT.html NAME=LABEL,PARTS.glb,SKINNED.glb [NAME=LABEL,PARTS.glb,SKINNED.glb ...] [--bomb=BOMB.glb]
+           [--arena=NAME=LABEL,ARENA.glb,RECT[,RECT...] ...] [--prop=ARENA:MODEL.glb:X:Z[:TURN_DEG] ...]
+--arena adds an arena model (tools/blender/arena_build.py output, ground at y 0); each RECT is a piece of its
+walkable ground (a graybox collision box seen from above): HALF_X:HALF_Z for a box centred on 0, or
+X0:X1:Z0:Z1.
+--prop stands a model on that arena's ground at (X, 0, Z), turned TURN_DEG about y (decoration, no collision).
+A model named flag_* waves its cloth (the part right of the pole, x > 0.03). The page opens on the first arena;
+#CHAR/ARENA in the address picks both, and the arena list also offers the plain round test floor.
 For each character, PARTS.glb is the six-part model (option B) and SKINNED.glb the one-mesh rig (option A).
 The parts are always simulated; in skinned mode they are hidden and the bones copy their poses.
 The first character is the default; the page switches characters by reloading with #NAME."""
 import base64, json, sys
 
-out, specs = sys.argv[1], [s for s in sys.argv[2:] if not s.startswith('--bomb=')]
+out, specs = sys.argv[1], [s for s in sys.argv[2:] if not s.startswith('--')]
+arenas = {}
+for s in sys.argv[2:]:
+    if s.startswith('--arena='):
+        name, rest = s.split('=', 1)[1].split('=', 1)
+        label, path, *rects = rest.split(',')
+        def rect(r):
+            v = [float(x) for x in r.split(':')]
+            return [-v[0], v[0], -v[1], v[1]] if len(v) == 2 else v
+        arenas[name] = {'label': label, 'glb': base64.b64encode(open(path, 'rb').read()).decode('ascii'),
+                        'rects': [rect(r) for r in rects]}
+props = {}   # model path -> base64, shared by every placement
+for s in sys.argv[2:]:
+    if s.startswith('--prop='):
+        arena, path, x, z, *turn = s.split('=', 1)[1].split(':')
+        props.setdefault(path, base64.b64encode(open(path, 'rb').read()).decode('ascii'))
+        arenas[arena].setdefault('props', []).append({'model': path, 'x': float(x), 'z': float(z),
+                                                       'turn': float(turn[0]) if turn else 0.0, 'flag': 'flag_' in path})
 bomb_path = next((s.split('=', 1)[1] for s in sys.argv[2:] if s.startswith('--bomb=')), None)
 bomb_b64 = base64.b64encode(open(bomb_path, 'rb').read()).decode('ascii') if bomb_path else ''
 if not specs:
@@ -64,6 +88,7 @@ html = r'''<!DOCTYPE html>
   <button data-p="stiff">硬（現在的樣子）</button><button data-p="orig" aria-pressed="true">原版風</button><button data-p="jelly">超軟</button>
  </div>
  <div class="row" style="margin-top:8px"><label for="charSel">角色</label><select id="charSel" style="grid-column:2/4"></select></div>
+ <div class="row" style="margin-top:6px"><label for="arenaSel">場地</label><select id="arenaSel" style="grid-column:2/4"></select></div>
  <div class="btns" role="group" aria-label="模型" style="margin-top:8px">
   <button data-m="skin13" aria-pressed="true">A 骨架版（會晃）</button><button data-m="skin6">A 只用 6 根</button><button data-m="parts">B 分件版</button>
  </div>
@@ -77,8 +102,10 @@ html = r'''<!DOCTYPE html>
  <hr>
  <div class="row"><label for="pSpeed">出拳慢</label><input id="pSpeed" type="range" min="100" max="300" value="180"><output for="pSpeed">1.8×</output></div>
  <div class="row"><label for="pAmp">出拳幅度</label><input id="pAmp" type="range" min="50" max="150" value="100"><output for="pAmp">100%</output></div>
+ <div class="row"><label for="zoom">鏡頭遠近</label><input id="zoom" type="range" min="40" max="250" value="100"><output for="zoom">100%</output></div>
  <div class="row"><label for="fuse">引信</label><input id="fuse" type="range" min="20" max="80" value="50"><output for="fuse">5.0 秒</output></div>
  <p class="sub" style="margin:4px 0 0">出拳慢 1.0× 是遊戲現在的時間（0.28 秒）；調慢的話，畫面上的揮拳會比實際命中晚。</p>
+ <p class="sub" style="margin:4px 0 0">鏡頭遠近也可以用滑鼠滾輪或 <kbd>-</kbd> <kbd>=</kbd> 調，數字越大越遠。</p>
  <p class="sub" style="margin:4px 0 0">遊戲裡的引信是 3.0 秒；這裡預設 5 秒，方便看炸彈滾動與引信燒短。</p>
  <p class="sub" style="margin:6px 0 0">數字越小越軟。回彈越大，晃得越久才停。</p>
  <p id="err"></p>
@@ -89,7 +116,8 @@ html = r'''<!DOCTYPE html>
  按住 <kbd>Shift</kbd> 跑步<br>
  <kbd>J</kbd> 出拳　<kbd>K</kbd> 或 <kbd>Space</kbd> 跳<br>
  <kbd>L</kbd> 丟炸彈（引信秒數在面板調）<br>
- <kbd>B</kbd> 在旁邊引爆炸彈
+ <kbd>B</kbd> 在旁邊引爆炸彈<br>
+ 滾輪 或 <kbd>-</kbd> <kbd>=</kbd> 鏡頭遠近
 </div>
 <div class="act">
  <button id="bPunch">出拳</button><button id="bJump">跳</button><button id="bThrow">丟炸彈</button><button id="bBlast">炸飛</button>
@@ -99,11 +127,20 @@ html = r'''<!DOCTYPE html>
 <script>
 const CHARS=__CHARS__;
 const BOMB_GLB=__BOMB__;
-const CHAR=CHARS[location.hash.slice(1)]?location.hash.slice(1):Object.keys(CHARS)[0];
+const ARENAS=__ARENAS__,PROPS=__PROPS__;
+const WAVE={value:0};   // flag cloth time
+// address: #CHAR or #CHAR/ARENA ('round' = the plain round test floor)
+const [H_CHAR,H_ARENA]=location.hash.slice(1).split('/');
+const CHAR=CHARS[H_CHAR]?H_CHAR:Object.keys(CHARS)[0];
+const ARENA=H_ARENA==='round'?null:ARENAS[H_ARENA]?H_ARENA:(Object.keys(ARENAS)[0]||null);
 const GLB=CHARS[CHAR].parts,GLB_SKIN=CHARS[CHAR].skin;
-{const sel=document.getElementById('charSel');
+{const go=(c,a)=>{location.hash=c+'/'+(a||'round');location.reload()};
+ const sel=document.getElementById('charSel');
  for(const [k,c] of Object.entries(CHARS)){const o=document.createElement('option');o.value=k;o.textContent=c.label;sel.appendChild(o)}
- sel.value=CHAR;sel.onchange=()=>{location.hash=sel.value;location.reload()}}
+ sel.value=CHAR;sel.onchange=()=>go(sel.value,ARENA);
+ const as=document.getElementById('arenaSel');
+ for(const [k,l] of [['round','圓台（測試用）'],...Object.entries(ARENAS).map(([k,a])=>[k,a.label])]){const o=document.createElement('option');o.value=k;o.textContent=l;as.appendChild(o)}
+ as.value=ARENA||'round';as.onchange=()=>go(CHAR,as.value)}
 const err=m=>{const e=document.getElementById('err');e.textContent=m;e.style.display='block'};
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const G=20;                     // gravity, as in the project
@@ -128,8 +165,17 @@ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>applyPreset(b.dat
 applyPreset('orig');
 // punch speed (1.0x = the game's timing) and size; separate from the softness presets
 S.pSpeed=180;S.pAmp=100;S.fuse=50;
-for(const [id,fmt] of [['pSpeed',v=>(v/100).toFixed(1)+'×'],['pAmp',v=>v+'%'],['fuse',v=>(v/10).toFixed(1)+' 秒']])
- document.getElementById(id).oninput=e=>{S[id]=+e.target.value;e.target.nextElementSibling.value=fmt(S[id])};
+// camera distance in % (kept across reloads, e.g. when switching character or arena)
+S.zoom=Math.max(40,Math.min(250,+(()=>{try{return localStorage.getItem('floppyZoom')}catch(e){return null}})()||100));
+const FMT={pSpeed:v=>(v/100).toFixed(1)+'×',pAmp:v=>v+'%',fuse:v=>(v/10).toFixed(1)+' 秒',zoom:v=>Math.round(v)+'%'};
+function setVal(id,v){const el=document.getElementById(id);S[id]=v;el.value=v;el.nextElementSibling.value=FMT[id](v);
+ if(id==='zoom')try{localStorage.setItem('floppyZoom',String(Math.round(v)))}catch(e){}}
+for(const id in FMT)document.getElementById(id).oninput=e=>setVal(id,+e.target.value);
+setVal('zoom',S.zoom);
+const zoomBy=f=>setVal('zoom',Math.max(40,Math.min(250,S.zoom*f)));
+addEventListener('wheel',e=>{if(e.target.closest&&e.target.closest('.panel'))return;e.preventDefault();zoomBy(Math.exp(e.deltaY*.0012))},{passive:false});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+ if(e.code==='Minus'||e.code==='NumpadSubtract')zoomBy(1/1.12);if(e.code==='Equal'||e.code==='NumpadAdd')zoomBy(1.12)});
 // Panel: drag by its title bar (kept inside the window), fold with the button.
 (()=>{const panel=document.querySelector('.panel'),bar=document.getElementById('drag'),fold=document.getElementById('fold');
  let d=null;
@@ -155,11 +201,37 @@ const scene=new THREE.Scene();scene.background=new THREE.Color('#1b2330');scene.
 const cam=new THREE.PerspectiveCamera(40,1,.05,80);
 scene.add(new THREE.HemisphereLight(0xdfe8ff,0x3a3328,.8));
 const sun=new THREE.DirectionalLight(0xffffff,1.5);sun.position.set(4,9,3);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,far:30});scene.add(sun);scene.add(sun.target);
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,far:30});scene.add(sun);scene.add(sun.target);
 const R_ARENA=7.5;
 const floor=new THREE.Mesh(new THREE.CylinderGeometry(R_ARENA,R_ARENA,.4,64),new THREE.MeshStandardMaterial({color:'#dfe6ee',roughness:.85}));
 floor.position.y=-.2;floor.receiveShadow=true;scene.add(floor);
 const grid=new THREE.PolarGridHelper(R_ARENA,16,8,64,0xa9b4c2,0xc3ccd6);grid.position.y=.002;grid.material.transparent=true;grid.material.opacity=.4;scene.add(grid);
+// ground shape: the round test floor, or the arena's walkable rectangles (its graybox collision boxes)
+const AR=ARENA?ARENAS[ARENA]:null;
+// a side shared with another rectangle (the bridge meeting a platform) keeps no margin, so you can walk across
+const OPEN=AR?AR.rects.map(r=>{const ov=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0)>.01;
+ return [AR.rects.some(q=>q!==r&&Math.abs(q[1]-r[0])<.01&&ov(q[2],q[3],r[2],r[3])),AR.rects.some(q=>q!==r&&Math.abs(q[0]-r[1])<.01&&ov(q[2],q[3],r[2],r[3])),
+         AR.rects.some(q=>q!==r&&Math.abs(q[3]-r[2])<.01&&ov(q[0],q[1],r[0],r[1])),AR.rects.some(q=>q!==r&&Math.abs(q[2]-r[3])<.01&&ov(q[0],q[1],r[0],r[1]))]}):[];
+const rectIn=(r,m)=>{const o=OPEN[AR.rects.indexOf(r)];return [r[0]+(o[0]?-m:m),r[1]-(o[1]?-m:m),r[2]+(o[2]?-m:m),r[3]-(o[3]?-m:m)]};
+const inRect=(r,x,z,m)=>{const q=rectIn(r,m);return x>q[0]&&x<q[1]&&z>q[2]&&z<q[3]};
+function onGround(x,z,m=0){return AR?AR.rects.some(r=>inRect(r,x,z,m)):Math.hypot(x,z)<R_ARENA-m}
+function clampGround(v,m){   // keep v (x, z) on the ground, m inside the edge; returns true if it was moved
+ if(AR){m=Math.min(m,.15);   // small margin: the bridge is only 1.5 m wide
+  if(AR.rects.some(r=>inRect(r,v.x,v.z,m-1e-6)))return false;
+  let best=null,bd=1e9;   // the nearest point of any rectangle (shrunk by m)
+  for(const r0 of AR.rects){const r=rectIn(r0,m),x=Math.max(r[0],Math.min(r[1],v.x)),z=Math.max(r[2],Math.min(r[3],v.z)),d=(x-v.x)**2+(z-v.z)**2;if(d<bd){bd=d;best=[x,z]}}
+  v.x=best[0];v.z=best[1];return true}
+ const r=Math.hypot(v.x,v.z);if(r>R_ARENA-m){v.x*=(R_ARENA-m)/r;v.z*=(R_ARENA-m)/r;return true}return false}
+if(AR){floor.visible=grid.visible=false;scene.fog.near=24;scene.fog.far=60;
+ new THREE.GLTFLoader().parse(Uint8Array.from(atob(AR.glb),c=>c.charCodeAt(0)).buffer,'',g=>{
+  g.scene.traverse(m=>{if(m.isMesh){m.receiveShadow=true;m.castShadow=true}});scene.add(g.scene)},e=>err('場地模型載入失敗：'+e));
+ for(const pr of AR.props||[])new THREE.GLTFLoader().parse(Uint8Array.from(atob(PROPS[pr.model]),c=>c.charCodeAt(0)).buffer,'',g=>{
+  g.scene.position.set(pr.x,0,pr.z);g.scene.rotation.y=pr.turn*Math.PI/180;
+  g.scene.traverse(m=>{if(!m.isMesh)return;m.castShadow=true;
+   if(pr.flag)m.material.onBeforeCompile=sh=>{   // cloth waves: more the further it is from the pole
+    sh.uniforms.uTime=WAVE;sh.vertexShader='uniform float uTime;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\nfloat k=clamp((position.x-.03)/.24,0.,1.);transformed.z+=k*.06*sin(uTime*5.-position.x*14.+position.y*3.);transformed.x-=k*k*.02;')}});
+  scene.add(g.scene)},e=>err('道具模型載入失敗：'+e))}
 const boom=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:0xffa040,transparent:true,opacity:0}));scene.add(boom);
 // ---- bombs: model bomb_basic.glb (diameter 0.60 m, origin at the ball's centre)
 // The fuse is every vertex above the cap (y > FUSE_Y). It burns from the tip: a fragment is cut when its
@@ -359,7 +431,7 @@ function stepBombs(dt){
  for(const b of bombs.slice()){
   b.fuse-=dt;if(b.fuse<=0){explode(b);continue}
   b.v.y-=G*dt;b.p.addScaledVector(b.v,dt);
-  const onFloor=Math.hypot(b.p.x,b.p.z)<R_ARENA;
+  const onFloor=onGround(b.p.x,b.p.z);
   if(onFloor&&b.p.y<BOMB_R&&b.p.y>-.2){b.p.y=BOMB_R;
    // a heavy ball: each landing gives a small hop (about 40 % of the speed), a few times
    if(b.v.y<-.9){b.v.y*=-.42;b.v.x*=.8;b.v.z*=.8;b.bounces++}else{b.v.y=0;b.ground=true}
@@ -410,7 +482,7 @@ function standStep(dt){
  C.pos.addScaledVector(C.vel,dt);
  if(C.air){C.vy-=G*dt;C.pos.y+=C.vy*dt;if(C.pos.y<=0){C.pos.y=0;C.air=false;C.vy=0;
   for(const n in masses)if(n!=='Torso')masses[n].v.y-=2.5;masses.Torso.v.addScaledVector(fwd(C.yaw),.8)}}
- const r=Math.hypot(C.pos.x,C.pos.z);if(r>R_ARENA-.4){C.pos.x*=(R_ARENA-.4)/r;C.pos.z*=(R_ARENA-.4)/r}
+ clampGround(C.pos,.4);
  const sp=Math.hypot(C.vel.x,C.vel.z);
  if(sp>.3){const ty=Math.atan2(-C.vel.x,-C.vel.z);let d=ty-C.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));C.yaw+=Math.max(-TURN*dt,Math.min(TURN*dt,d))}
  C.phase+=dt*(3+sp*2.2);
@@ -531,7 +603,7 @@ function ragStep(dt){
  C.cvel.y-=G*dt;C.center.addScaledVector(C.cvel,dt);
  const dq=new THREE.Quaternion().setFromAxisAngle(C.w.clone().normalize(),C.w.length()*dt);if(C.w.lengthSq()>1e-8)C.q.premultiply(dq);
  if(C.center.y<.3){C.center.y=.3;if(C.cvel.y<-1)C.cvel.y*=-.3;else C.cvel.y=0;C.cvel.x*=.86;C.cvel.z*=.86;C.w.multiplyScalar(.82);C.grounded=true}
- const r=Math.hypot(C.center.x,C.center.z);if(r>R_ARENA-.3){C.center.x*=(R_ARENA-.3)/r;C.center.z*=(R_ARENA-.3)/r;C.cvel.x*=-.3;C.cvel.z*=-.3}
+ if(clampGround(C.center,.3)){C.cvel.x*=-.3;C.cvel.z*=-.3}
  if(C.grounded)C.ragT-=dt;
  if(C.ragT<=0){ // get up: slide upright over 0.25 s
   C.rise=Math.min(1,C.rise+dt/.25);
@@ -635,18 +707,21 @@ function pose(dt=0){
 }
 
 // ---- loop ---------------------------------------------------------------------------------
-const camOff=V(0,3.6,4.6),camPos=V(),look=V();
+const camBase=AR?V(0,6.2,8.4):V(0,3.6,4.6),camOff=V(),camPos=V(),look=V();   // pulled back on an arena to see the pitch
+const FOG=[scene.fog.near,scene.fog.far];
+function zoomCam(){const k=S.zoom/100;camOff.copy(camBase).multiplyScalar(k);   // the 鏡頭遠近 slider / wheel / - =
+ scene.fog.near=FOG[0]*Math.max(1,k);scene.fog.far=FOG[1]*Math.max(1,k)}       // push the fog back when zoomed out
 function fit(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
 addEventListener('resize',fit);fit();
 let last=performance.now(),acc=0;
 function start(){
- camPos.copy(C.pos).add(camOff);
+ zoomCam();camPos.copy(C.pos).add(camOff);
  renderer.setAnimationLoop(now=>{
   let dt=Math.min(.05,(now-last)/1000);last=now;acc+=dt;
   const h=1/240;
   while(acc>=h){acc-=h;if(C.rag)ragStep(h);else standStep(h);stepBombs(h)}
-  pose(dt);drawBombs(now/1000);
-  const focus=C.rag?C.center:C.pos;
+  pose(dt);drawBombs(now/1000);WAVE.value=now/1000;
+  const focus=C.rag?C.center:C.pos;zoomCam();
   look.lerp(V(focus.x,.6,focus.z),1-Math.exp(-dt*6));
   camPos.lerp(V(focus.x,0,focus.z).add(camOff),1-Math.exp(-dt*4));
   cam.position.copy(camPos);
@@ -659,12 +734,12 @@ function start(){
 }
 // test hook: advance the simulation by a fixed amount of time, independent of frame rate
 window.__dbg={C,masses,feet,P,keys,punch,jump,blast,throwBomb,bombs,S,cam,scene,renderer,fuseInfo:()=>({fuseBase,fuseLen,n:fuseVerts.length}),camOff,SK,setMode,pause(){renderer.setAnimationLoop(null)},render(){renderer.render(scene,cam)},sim(sec){const h=1/240;for(let i=0;i<Math.round(sec/h);i++){if(C.rag)ragStep(h);else standStep(h);stepBombs(h)}pose(sec);drawBombs(performance.now()/1000);
- const f=C.rag?C.center:C.pos;look.set(f.x,.6,f.z);camPos.set(f.x,0,f.z).add(camOff);cam.position.copy(camPos);cam.lookAt(look);
+ zoomCam();const f=C.rag?C.center:C.pos;look.set(f.x,.6,f.z);camPos.set(f.x,0,f.z).add(camOff);cam.position.copy(camPos);cam.lookAt(look);
  sun.position.set(f.x+4,9,f.z+3);sun.target.position.set(f.x,0,f.z);renderer.render(scene,cam)}};
 }catch(e){err('無法執行：'+e.message)}
 </script>
 </body>
 </html>
 '''
-open(out, 'w', encoding='utf-8', newline='\n').write(html.replace('__CHARS__', json.dumps(chars)).replace('__BOMB__', json.dumps(bomb_b64)))
-print('wrote', out, len(html) + len(bomb_b64) + sum(len(c['parts']) + len(c['skin']) for c in chars.values()), list(chars))
+open(out, 'w', encoding='utf-8', newline='\n').write(html.replace('__CHARS__', json.dumps(chars)).replace('__BOMB__', json.dumps(bomb_b64)).replace('__ARENAS__', json.dumps(arenas)).replace('__PROPS__', json.dumps(props)))
+print('wrote', out, len(html) + len(bomb_b64) + sum(len(a['glb']) for a in arenas.values()) + sum(len(v) for v in props.values()) + sum(len(c['parts']) + len(c['skin']) for c in chars.values()), list(chars))

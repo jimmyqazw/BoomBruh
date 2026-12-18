@@ -13,7 +13,8 @@ What is checked (the category is the folder under assets/models/):
   - name: lower-case snake_case file name, in a known category folder.
   - no cameras or lights in the file; every node has scale (1, 1, 1).
   - triangle budget: characters <= 3,000, arenas <= 15,000.
-  - origin: characters, arenas and item boxes stand on the floor centred on (0, 0, 0); bombs and balls
+  - origin: arenas keep their graybox .tscn coordinates (ground at y 0, to line up with the
+    collision shapes); characters and item boxes stand on the floor centred on (0, 0, 0); bombs and balls
     are centred on (0, 0, 0): the centre of the round body when a fuse sticks up. Tolerance 2 cm (5 %
     of the size for arenas).
   - bombs (bomb_*, not the land mine): body diameter 0.60 m (+-3 %).
@@ -31,15 +32,22 @@ MAIN = ['Head', 'Torso', 'Hand_L', 'Hand_R', 'Foot_L', 'Foot_R']
 CATEGORIES = {
     # folder: (origin rule, triangle limit or None)
     'characters': ('floor', 3000),
-    'arenas': ('floor', 15000),
+    'arenas': ('scene', 15000),   # kept in the arena .tscn's coordinates: ground at y 0
     'items': ('floor', None),
     'weapons': ('centre', None),
     'bombs': ('centre', None),
 }
 CENTRED_NAMES = re.compile(r'(^|_)(bomb|ball|puck)(_|$)')   # thrown things: origin at the centre
+POLE_NAMES = re.compile(r'(^|_)flag(_|$)')   # flags: origin at the foot of the pole, not the middle of pole + cloth
 CHAR_HEIGHT = 1.18
 BOMB_DIAMETER = 0.60   # ARCHITECTURE_CORE.md; checked on bomb_* files except the flat land mine
 
+
+def pole_point(pts):
+    """Foot of a flag pole: the middle of the vertices in the lowest 10 % (the pole and its base), y at the bottom."""
+    lo_y = min(p[1] for p in pts); hi_y = max(p[1] for p in pts)
+    low = [p for p in pts if p[1] < lo_y + 0.1 * (hi_y - lo_y)]
+    return ((min(p[0] for p in low) + max(p[0] for p in low)) / 2, lo_y, (min(p[2] for p in low) + max(p[2] for p in low)) / 2)
 
 def origin_point(rule, lo, hi):
     """The point of the bounds (Godot axes, y up) that should sit at (0, 0, 0).
@@ -132,6 +140,7 @@ def check_glb(path, category=None):
         r.error(f'folder "{category}" is not a model category ({", ".join(CATEGORIES)})'); return r
     origin_rule, tri_limit = CATEGORIES[category]
     if origin_rule == 'floor' and CENTRED_NAMES.search(name): origin_rule = 'centre'
+    if origin_rule == 'floor' and POLE_NAMES.search(name): origin_rule = 'pole'
     try:
         js, binc = read_glb(path)
     except Exception as e:
@@ -165,8 +174,14 @@ def check_glb(path, category=None):
     if tri_limit and tris > tri_limit: r.error(f'{tris} tris, over the {category} limit {tri_limit}')
 
     tol = 0.02 if category != 'arenas' else 0.05 * max(size)
-    ox, oy, oz = origin_point(origin_rule, lo, hi)
-    if origin_rule == 'floor':
+    ox, oy, oz = pole_point(pts) if origin_rule == 'pole' else origin_point(origin_rule, lo, hi)
+    if origin_rule == 'scene':
+        # an arena keeps its graybox scene's coordinates so it lines up with the collision shapes;
+        # its ground (where the characters stand) is at y 0, with rock or soil below it
+        if not any(abs(p[1]) < 0.01 for p in pts): r.error('no ground at y 0: an arena keeps its .tscn coordinates')
+        r.note('arena: kept in its scene coordinates, ground at y 0')
+    elif origin_rule in ('floor', 'pole'):
+        if origin_rule == 'pole': r.note('flag: origin at the foot of the pole')
         if abs(oy) > tol: r.error(f'bottom is at y {oy:+.3f}, should stand on y 0')
         if abs(ox) > tol or abs(oz) > tol: r.error(f'not centred on the origin (centre x {ox:+.3f} z {oz:+.3f})')
     else:
@@ -302,7 +317,7 @@ def set_origin(rule='floor', objects=None):
         pts += [ev.matrix_world @ v.co for v in me.vertices]; ev.to_mesh_clear()
     lo = Vector([min(p[k] for p in pts) for k in range(3)]); hi = Vector([max(p[k] for p in pts) for k in range(3)])
     # Blender (x, y, z) is Godot (x, z, -y)
-    g = origin_point(rule, (lo.x, lo.z, -hi.y), (hi.x, hi.z, -lo.y))
+    g = pole_point([(p.x, p.z, -p.y) for p in pts]) if rule == 'pole' else origin_point(rule, (lo.x, lo.z, -hi.y), (hi.x, hi.z, -lo.y))
     shift = -Vector((g[0], -g[2], g[1]))
     for o in bpy.context.scene.objects:
         if o.parent is None and o.type in ('MESH', 'ARMATURE', 'EMPTY'): o.location += shift
@@ -321,7 +336,9 @@ def export_glb(path, origin=None, check=True):
     if rule is None:
         rule = CATEGORIES.get(category, ('floor', None))[0]
         if rule == 'floor' and CENTRED_NAMES.search(os.path.splitext(os.path.basename(path))[0]): rule = 'centre'
-    clean_scene(); apply_transforms(); set_origin(rule)
+        if rule == 'floor' and POLE_NAMES.search(os.path.splitext(os.path.basename(path))[0]): rule = 'pole'
+    clean_scene(); apply_transforms()
+    if rule != 'scene': set_origin(rule)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     skinned = any(o.type == 'ARMATURE' for o in bpy.context.scene.objects)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=True,

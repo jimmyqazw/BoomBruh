@@ -219,3 +219,50 @@ python -I tools/blender/kit_utils.py check assets/models
 ```
 
 結果：996 面、0.10 MB，網格封閉，原點在球心（與 `bomb_basic.tscn` 半徑 0.3 的碰撞球同心），引信頂端在 y 0.51 m。
+
+實例：紅、藍旗（Tripo，旗桿和旗面分兩個零件，共 9,254 面，高 0.98 m，和 `game_flag.tscn` 的 1 m 旗桿相同）
+
+旗子由多個零件組成、貼圖已經對好，不用 `lowpoly_bake.py`，直接用 `prop_export.py` 的選項：
+
+```
+blender -b --factory-startup --python tools/blender/prop_export.py -- "red flag 3d model.glb" assets/models/items/flag_red.glb --max-tris 1400 --tex 512 --cloth-x --no-normal-map
+```
+
+- `--max-tris`：每個零件先合併 UV 接縫的重複點，再各自減到總數的平分額度。沒先合併的話，減面會把旗桿和旗面撕破。
+- `--no-normal-map`：減面後原本的法線貼圖對不上，旗面會出現黑斑，所以拿掉。
+- `--cloth-x`：讓旗面朝 +x，和灰盒的旗面方向一致。
+- 名稱含 `flag` 的模型，檢核工具用「旗桿」規則：原點在旗桿底部中心，而不是整面旗的中心，這樣灰盒套在旗桿上的碰撞圓柱才會對齊。灰盒的 RigidBody 原點在旗桿中段，換模時模型要往下移 0.5 m（T-506）。
+- Tripo 會把零件放在 ROOT 空物件底下，`prop_export.py` 會先拿掉它，讓網格本身就在原點。
+
+結果：每面 1,398 面，約 0.16 MB。
+
+## 場地：arena_build.py
+
+場地不用 AI 整張生成，因為尺寸和碰撞必須和 `scenes/arenas/` 的灰盒完全一致（M3 已照原版調好手感）。做法是**碰撞不動、只換外觀**：
+
+- 腳本照灰盒 `.tscn` 的位置和尺寸，在 Blender 裡程序化建出外觀，座標沿用場景本身（地面在 y = 0），所以模型放進場景原點就會和碰撞體對齊。
+- 能走的地面只畫顏色和標線（高出 3–6 mm），不加任何凸起。
+- 裝飾（球門、看台、角旗）放在場外、比地面低，看起來不會像能站上去的地方。它們沒有碰撞，T-506 換模時保留灰盒的 `CollisionShape3D`，只把網格換掉。
+- 足球場的材質是單色 Principled BSDF（玩具塑膠，粗糙度 0.38–0.52），不用貼圖。積木橋用木紋貼圖（見下）。
+- 檢核工具對 `arenas` 類別的規則：保留場景座標、y = 0 要有地面、≤ 15,000 面。
+
+```
+blender -b --factory-startup --python tools/blender/arena_build.py -- football|bridgit --renders 預覽圖資料夾
+```
+
+輸出 `assets/models/arenas/arena_<名稱>.glb`。目前有兩個。
+
+`football`：
+
+- 浮空的玩具球場島：平台 26 × 1 × 11.4 m 同灰盒，草皮條紋（每條 2 m）、中線、±6.5 m 線、得分線、邊線、中圈。
+- 兩端得分區塗成隊伍色（西紅、東藍）。
+- 下方是土層和岩石。兩側各有一座三層看台和計分板，兩端有球門，四角有角旗，全部在場外。
+- 9,494 面、13 個材質。
+
+`bridgit`（積木橋）用 Tripo 做的木頭拱形積木 `tools/blender/sources/block_arch.glb` 拼成：
+
+- 橋面是四塊上漆的拱形積木（紅、黃、綠、藍，各 2 m），拉成灰盒橋面的 8 × 1.5 m，頂面在 y 0。
+- 兩端平台是木頭方塊，同灰盒 3.5 × 1 × 5.25 m。平台下用原木色的同款積木當橋墩（保留它自己的貼圖，縮到 1024 px），位置和尺寸同灰盒的 Pier。
+- 橋下有方柱、一根橫樑和幾顆小方塊；兩個橋墩各站在一塊浮空岩石上。
+- 方塊和上漆積木用腳本產生的木紋貼圖：一張可平鋪的灰階木紋加法線圖，顏色靠 glTF 的 base color factor，所以一張圖可以給所有顏色用。
+- 3,520 面、9 個材質，檔案 0.6 MB。

@@ -8,7 +8,7 @@
 在 repo 根目錄執行：
 
 ```powershell
-python -I tools/prototype/floppy/build.py floppy.html "penguin=企鵝,tools/prototype/floppy/penguin_parts.glb,assets/models/characters/penguin.glb" "shiba=柴犬,tools/prototype/floppy/shiba_parts.glb,assets/models/characters/shiba.glb" "bear=棕熊,tools/prototype/floppy/bear_parts.glb,assets/models/characters/bear.glb" --bomb=assets/models/weapons/bomb_basic.glb
+python -I tools/prototype/floppy/build.py floppy.html "penguin=企鵝,tools/prototype/floppy/penguin_parts.glb,assets/models/characters/penguin.glb" "shiba=柴犬,tools/prototype/floppy/shiba_parts.glb,assets/models/characters/shiba.glb" "bear=棕熊,tools/prototype/floppy/bear_parts.glb,assets/models/characters/bear.glb" --bomb=assets/models/weapons/bomb_basic.glb "--arena=bridgit=積木橋,assets/models/arenas/arena_bridgit.glb,-7.5:-4:-2.625:2.625,4:7.5:-2.625:2.625,-4:4:-0.75:0.75" "--arena=football=足球場,assets/models/arenas/arena_football.glb,13:5.7" "--prop=bridgit:assets/models/items/flag_red.glb:-6.6:-1.4" "--prop=bridgit:assets/models/items/flag_blue.glb:6.6:-1.4:180"
 ```
 
 - 每個角色一組 `名稱=顯示名稱,分件版.glb,骨架版.glb`，第一個是預設角色；頁面左上的「角色」選單可以切換（網址後面加 `#shiba`、`#bear` 也可以）。
@@ -25,6 +25,13 @@ python -I tools/prototype/floppy/build.py floppy.html "penguin=企鵝,tools/prot
   - 引信燃燒：模型中蓋子以上（y > 0.395）的頂點就是引信。每顆炸彈有自己的材質，著色器把離引信根部超過「剩餘長度」的部分切掉，所以引信從尖端一路燒到蓋子；火花和光暈放在燒到的位置，並噴出小火星。最後 1 秒火花變大、彈體閃紅。
   - 爆炸半徑 2 m（同 `bomb_basic.tscn`），越近炸得越遠。半徑內的其他炸彈會被推開並在 0.12 秒內連鎖引爆。
   - 同時最多 3 顆。丟的動作暫時借用出拳的揮手。
+- 場地（`--arena=名稱=標籤,模型.glb,矩形[,矩形...]`，可給多個）：
+  - 預設開在第一個場地。網址 `#角色/場地` 可同時指定兩者，`#角色/round` 是原本的圓台。面板的「場地」選單也能切換。
+  - 每個矩形是一塊能走的地面（灰盒碰撞方塊從上往下看）：`半寬X:半寬Z`（以原點為中心）或 `X0:X1:Z0:Z1`。足球場是 `13:5.7`；積木橋是兩個平台加一條橋面，共三個矩形。
+  - 相鄰矩形的共用邊可以直接走過去。角色停在場邊不會掉下去（原型簡化，遊戲裡會掉），離邊緣保留 0.15 m；炸彈滾出場邊會掉下去。
+  - 在場地上鏡頭拉遠，陰影範圍加大。
+- 場地道具（`--prop=場地:模型.glb:X:Z[:轉角度]`）：站在該場地 (X, 0, Z) 的裝飾，沒有碰撞。積木橋兩端各插一面旗：紅旗在西、藍旗在東，旗面朝橋。檔名有 `flag_` 的模型，旗面會用頂點著色器飄動。
+- 鏡頭遠近：面板的「鏡頭遠近」滑桿（40–250%）、滑鼠滾輪或 `-` / `=` 鍵。拉遠時霧也跟著往後推；設定存在瀏覽器裡，換角色或場地重新載入後會保留。
 - M 切換顯示：骨架版（有晃動）、只用六根主骨頭（無晃動）、分件版。
 - 面板可拖曳、收合；滑桿調頭、手、身體的軟硬，以及出拳速度（1.0× 是遊戲時間）和幅度。
 
