@@ -5,12 +5,13 @@ extends Node
 ## Characters move with ModelAnimator (walk/run gaits, punches, jumps, carrying, soft head and arms).
 ## Models still missing (other bombs, other arenas) keep their graybox look.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=bridgit|football|...] [--bots=0..6]
-##     [--character=teddy_bear|plush_penguin|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
+##     [--character=teddy_bear|plush_penguin|plush_dog|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
+## Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
 ## F4 shows or hides the sliders, F5 switches the close camera (tests/play_tuner.gd).
 ## F2 toggles models / graybox (to compare a model against its collision shape).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "penguin", "shiba", "bear"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "penguin", "shiba", "bear"]
 const CHARACTER_DIR: String = "res://assets/models/characters/%s.glb"
 ## Motion sliders per character; a character without a file uses the ModelMotion defaults.
 const MOTION: String = "res://config/motion_%s.tres"
@@ -28,7 +29,7 @@ const MODEL_GROUP: StringName = &"play_models_model"
 const GRAYBOX_GROUP: StringName = &"play_models_graybox"
 const FIST_GROUP: StringName = &"play_models_fist"
 
-var _first_character: int = 0
+var _roster: Array[String] = CHARACTERS.duplicate()
 var _next_character: int = 0
 var _show_models: bool = true
 var _models: Dictionary = {}
@@ -41,10 +42,18 @@ func _ready() -> void:
 		if arg.begins_with("--arena="):
 			has_arena = true
 		elif arg.begins_with("--character="):
-			_first_character = maxi(0, CHARACTERS.find(arg.trim_prefix("--character=")))
+			_roster.clear()
+			for id: String in arg.trim_prefix("--character=").split(",", false):
+				if CHARACTERS.has(id):
+					_roster.append(id)
+			if _roster.size() == 1:
+				# One name: start there and go on through the rest of the list.
+				_next_character = CHARACTERS.find(_roster[0])
+				_roster.clear()
+			if _roster.is_empty():
+				_roster.assign(CHARACTERS)
 	if not has_arena and OS.get_environment("M4_ARENA").is_empty():
 		OS.set_environment("M4_ARENA", "bridgit")
-	_next_character = _first_character
 	get_tree().node_added.connect(_on_node_added)
 	add_child(SANDBOX.instantiate())
 	_build_hint()
@@ -80,7 +89,7 @@ func _skin_character(body: CharacterBody3D) -> void:
 	var visuals: Node = body.get_node_or_null("Visuals")
 	if visuals == null or visuals.get_node_or_null("BodyMesh") == null:
 		return
-	var id: String = CHARACTERS[_next_character % CHARACTERS.size()]
+	var id: String = _roster[_next_character % _roster.size()]
 	_next_character += 1
 	for child_name: String in ["BodyMesh", "FrontMarker"]:
 		var mesh := visuals.get_node_or_null(child_name) as MeshInstance3D
