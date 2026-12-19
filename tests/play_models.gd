@@ -5,12 +5,12 @@ extends Node
 ## Characters move with ModelAnimator (walk/run gaits, punches, jumps, carrying, soft head and arms).
 ## Models still missing (other bombs, other arenas) keep their graybox look.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=bridgit|football|...] [--bots=0..6]
-##     [--character=teddy_bear|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
+##     [--character=teddy_bear|plush_penguin|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
 ## F4 shows or hides the sliders, F5 switches the close camera (tests/play_tuner.gd).
 ## F2 toggles models / graybox (to compare a model against its collision shape).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["teddy_bear", "penguin", "shiba", "bear"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "penguin", "shiba", "bear"]
 const CHARACTER_DIR: String = "res://assets/models/characters/%s.glb"
 ## Motion sliders per character; a character without a file uses the ModelMotion defaults.
 const MOTION: String = "res://config/motion_%s.tres"
