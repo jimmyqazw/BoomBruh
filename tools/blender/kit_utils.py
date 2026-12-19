@@ -23,12 +23,16 @@ What is checked (the category is the folder under assets/models/):
       option A: one skinned mesh, the six main bones by exact name, Torso the root, secondary bones
         named <main bone>_<name> under their main bone, <= 16 bones, at most 4 weights a vertex;
       option B: six mesh nodes with the six names;
+      option C: one skinned mesh with exactly the eight bones of MAIN8 (arms with elbows), Body the root;
       left / right: Hand_L and Foot_L on -X, Hand_R and Foot_R on +X;
       front: the toes point to -Z (Blender -Y), judged from the lowest part of each foot.
 """
 import json, math, os, re, struct, sys
 
 MAIN = ['Head', 'Torso', 'Hand_L', 'Hand_R', 'Foot_L', 'Foot_R']
+# option C: bone -> parent
+MAIN8 = {'Body': None, 'Head': 'Body', 'UpperArm_L': 'Body', 'LowerArm_L': 'UpperArm_L', 'UpperArm_R': 'Body',
+         'LowerArm_R': 'UpperArm_R', 'Leg_L': 'Body', 'Leg_R': 'Body'}
 CATEGORIES = {
     # folder: (origin rule, triangle limit or None)
     'characters': ('floor', 3000),
@@ -205,15 +209,23 @@ def check_character(r, js, binc, wm, parent, mesh_pts, size):
         if len(skinned) > 1: r.error(f'{len(skinned)} skinned meshes, option A wants one')
         skin = js['skins'][nodes[skinned[0]]['skin']]
         joints = skin['joints']; names = [nodes[j].get('name') for j in joints]
-        r.note(f'option A: {len(names)} bones')
-        missing = [b for b in MAIN if b not in names]
-        if missing: r.error('missing main bones: ' + ', '.join(missing)); return
-        if len(names) > 16: r.error(f'{len(names)} bones, the limit is 16')
         jset = set(joints)
-        torso = by_name['Torso']
-        if parent.get(torso) in jset: r.error('Torso is not the root bone')
+        eight = 'Body' in names and 'Torso' not in names
+        hand, foot = ('LowerArm_', 'Leg_') if eight else ('Hand_', 'Foot_')
+        r.note(f'option {"C" if eight else "A"}: {len(names)} bones')
+        missing = [b for b in (MAIN8 if eight else MAIN) if b not in names]
+        if missing: r.error('missing main bones: ' + ', '.join(missing)); return
+        if eight:
+            extra = [n for n in names if n not in MAIN8]
+            if extra: r.error('option C allows only its eight bones, extra: ' + ', '.join(map(str, extra)))
+            for b, up in MAIN8.items():
+                k = parent.get(by_name[b]); k = k if k in jset else None
+                if (nodes[k].get('name') if k is not None else None) != up: r.error(f'the parent of {b} should be {up}')
+        else:
+            if len(names) > 16: r.error(f'{len(names)} bones, the limit is 16')
+            if parent.get(by_name['Torso']) in jset: r.error('Torso is not the root bone')
         for j, nm in zip(joints, names):
-            if nm in MAIN: continue
+            if eight or nm in MAIN: continue
             main = nm.split('_')[0] if nm.split('_')[0] in ('Head', 'Torso') else '_'.join(nm.split('_')[:2])
             if main not in MAIN: r.error(f'bone "{nm}" is not named <main bone>_<name>'); continue
             k = parent.get(j)
@@ -228,10 +240,10 @@ def check_character(r, js, binc, wm, parent, mesh_pts, size):
         for p in prim:
             jw += list(zip(accessor(js, binc, p['attributes']['JOINTS_0']), accessor(js, binc, p['attributes']['WEIGHTS_0'])))
         for side in ('L', 'R'):
-            k = names.index('Foot_' + side)
+            k = names.index(foot + side)
             feet[side] = [v for v, (jj, ww) in zip(verts, jw) if max(range(4), key=lambda q: ww[q]) is not None
                           and jj[max(range(4), key=lambda q: ww[q])] == k]
-        side_pos = {nm: pos_of(by_name[nm]) for nm in ('Hand_L', 'Hand_R', 'Foot_L', 'Foot_R')}
+        side_pos = {nm: pos_of(by_name[nm]) for nm in (hand + 'L', hand + 'R', foot + 'L', foot + 'R')}
         # a bone's head is its node origin; for hands use the bone that ends the arm when there is one
         for nm in ('Hand_L', 'Hand_R'):
             tip = by_name.get(nm + '_Tip')
