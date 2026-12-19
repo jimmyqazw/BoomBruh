@@ -5,12 +5,16 @@ extends Node
 ## Characters move with ModelAnimator (walk/run gaits, punches, jumps, carrying, soft head and arms).
 ## Models still missing (other bombs, other arenas) keep their graybox look.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=bridgit|football|...] [--bots=0..6]
-##     [--character=penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
+##     [--character=teddy_bear|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
+## F4 shows or hides the sliders, F5 switches the close camera (tests/play_tuner.gd).
 ## F2 toggles models / graybox (to compare a model against its collision shape).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["penguin", "shiba", "bear"]
+const CHARACTERS: Array[String] = ["teddy_bear", "penguin", "shiba", "bear"]
 const CHARACTER_DIR: String = "res://assets/models/characters/%s.glb"
+## Motion sliders per character; a character without a file uses the ModelMotion defaults.
+const MOTION: String = "res://config/motion_%s.tres"
+const TUNER: GDScript = preload("res://tests/play_tuner.gd")
 const BOMB_SCENE: String = "res://scenes/weapons/bomb_basic.tscn"
 const BOMB_MODEL: String = "res://assets/models/weapons/bomb_basic.glb"
 ## Arena root name -> model. The models share the graybox origin and floor height (y = 0).
@@ -44,6 +48,9 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	add_child(SANDBOX.instantiate())
 	_build_hint()
+	var tuner: Node3D = TUNER.new() as Node3D
+	tuner.name = "Tuner"
+	add_child(tuner)
 
 
 func _exit_tree() -> void:
@@ -98,6 +105,8 @@ func _skin_character(body: CharacterBody3D) -> void:
 		animator.name = "Animator"
 		animator.body = body
 		animator.skeleton = skeleton
+		if ResourceLoader.exists(MOTION % id):
+			animator.motion = load(MOTION % id) as ModelMotion
 		model.add_child(animator)
 
 

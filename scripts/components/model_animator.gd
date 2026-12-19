@@ -23,23 +23,21 @@ const R: int = 1
 const BONE_ORDER: Array[StringName] = [&"Torso", &"Torso_Spine", &"Torso_Chest", &"Head", &"Head_Top",
 	&"Hand_L", &"Hand_R", &"Foot_L", &"Foot_R"]
 const SWING_BONES: Array[StringName] = [&"Torso_Spine", &"Torso_Chest", &"Head_Top"]
+## The 8-bone plush rig (BLENDER_PIPELINE §2 option C) under the same names. It has no spine or head-top
+## bones; it has elbows, its legs turn at the hip, and its rest arms are held out further than it stands.
+const PLUSH_BONES: Dictionary[StringName, StringName] = {
+	&"Torso": &"Body", &"Head": &"Head", &"Hand_L": &"UpperArm_L", &"Hand_R": &"UpperArm_R",
+	&"Foot_L": &"Leg_L", &"Foot_R": &"Leg_R",
+}
+const PLUSH_ELBOWS: Array[StringName] = [&"LowerArm_L", &"LowerArm_R"]
+const PLUSH_FOREARM: float = 0.188
 
 @export var body: CharacterBody3D
 @export var skeleton: Skeleton3D
-## The page's sliders (0-100; 原版風 = 55 / 38 / 62 / 45 / 45). Lower stiffness is floppier.
-@export_range(0, 100) var head_stiffness: float = 55.0
-@export_range(0, 100) var arm_stiffness: float = 38.0
-@export_range(0, 100) var body_stiffness: float = 62.0
-## 回彈: more bounce = less damping.
-@export_range(0, 100) var bounce: float = 45.0
-## 下垂: how much gravity pulls the head and arms.
-@export_range(0, 100) var droop: float = 45.0
-## 出拳慢: the punch is drawn this many times slower than the real hit timing.
-@export_range(1.0, 3.0) var punch_slowdown: float = 1.8
-## 出拳幅度: body turn, lunge and lean of the punch (1 = the page's 100 %).
-@export_range(0.5, 1.5) var punch_size: float = 1.0
-## How hard a hit throws the victim's head, arms and body (m/s per 60 damage).
-@export_range(0.0, 10.0) var flinch_strength: float = 3.0
+## The sliders of this character (config/motion_<character>.tres). Empty or broken = the defaults.
+@export var motion: ModelMotion:
+	set(value):
+		motion = value if is_instance_valid(value) and value.is_valid() else ModelMotion.new()
 
 
 ## A spring point mass: x and v in world space; rest (direction) and anchor in model space.
@@ -77,6 +75,11 @@ class Swing:
 
 var _bones: Dictionary[StringName, int] = {}
 var _ok: bool = false
+## Read through a variable: `FEEL.walk_speed` would be fixed when the script is compiled.
+var _feel: FeelConfig = FEEL
+var _plush: bool = false
+var _elbows: Array[int] = [-1, -1]
+var _elbow_bend: Array[float] = [0.0, 0.0]
 var _punch: PunchComponent
 var _ragdoll: RagdollComponent
 var _carry: CarryComponent
@@ -120,11 +123,22 @@ var _held: bool = false
 
 
 func _ready() -> void:
+	if motion == null:
+		motion = ModelMotion.new()
 	if not is_instance_valid(body) or not is_instance_valid(skeleton):
 		push_warning("ModelAnimator: body or skeleton missing, no animation")
 		return
+	_plush = skeleton.find_bone(&"Torso") < 0 and skeleton.find_bone(&"Body") >= 0
+	if _plush:
+		for side: int in [L, R]:
+			_elbows[side] = skeleton.find_bone(PLUSH_ELBOWS[side])
+			if _elbows[side] < 0:
+				push_warning("ModelAnimator: bone %s missing, no animation" % PLUSH_ELBOWS[side])
+				return
 	for bone: StringName in BONE_ORDER:
-		var index: int = skeleton.find_bone(bone)
+		if _plush and not PLUSH_BONES.has(bone):
+			continue
+		var index: int = skeleton.find_bone(PLUSH_BONES[bone] if _plush else bone)
 		if index < 0:
 			push_warning("ModelAnimator: bone %s missing, no animation" % bone)
 			return
@@ -164,6 +178,8 @@ func _read_rest(model: Node3D) -> void:
 	if not model.is_inside_tree() or not skeleton.is_inside_tree():
 		skel_in_model = Transform3D.IDENTITY
 	for bone: StringName in BONE_ORDER:
+		if not _bones.has(bone):
+			continue
 		var g: Transform3D = skel_in_model * skeleton.get_bone_global_rest(_bones[bone])
 		_rest_head[bone] = g.origin
 		_rest_q[bone] = g.basis.orthonormalized().get_rotation_quaternion()
@@ -183,6 +199,9 @@ func _read_rest(model: Node3D) -> void:
 		var hb := StringName("Hand_" + s)
 		hand.anchor = _rest_head[hb]
 		var tip: Vector3 = tips.get(hb, hand.anchor + Vector3(-0.35 if side == L else 0.35, -0.15, 0.0)) - hand.anchor
+		if _plush:
+			var fore: Transform3D = skel_in_model * skeleton.get_bone_global_rest(_elbows[side])
+			tip = fore.origin + fore.basis.y.normalized() * PLUSH_FOREARM - hand.anchor
 		hand.length = maxf(0.1, tip.length())
 		hand.rest = tip.normalized()
 		hand.side = -1.0 if side == L else 1.0
@@ -192,12 +211,16 @@ func _read_rest(model: Node3D) -> void:
 		var foot := Mass.new()
 		foot.anchor = _rest_head[fb]
 		var ftip: Vector3 = tips.get(fb, foot.anchor + Vector3(0.0, -0.08, -0.12)) - foot.anchor
+		if _plush:
+			ftip = Vector3(0.0, -foot.anchor.y, 0.0)
 		foot.length = maxf(0.05, ftip.length())
 		foot.rest = ftip.normalized()
 		foot.lim = 0.55
 		_masses[fb] = foot
 		_feet[side].home = _rest_head[fb]
 	for bone: StringName in SWING_BONES:
+		if not _bones.has(bone):
+			continue
 		var sw := Swing.new()
 		var child: StringName = {&"Torso_Spine": &"Torso_Chest", &"Torso_Chest": &"Head"}.get(bone, &"")
 		sw.length = _rest_head[child].distance_to(_rest_head[bone]) if child != &"" else 0.12
@@ -255,7 +278,7 @@ func _on_damaged(entity: Node3D, damage: float, _stun: float, source: Node3D, _w
 		d.y = 0.0
 		if d.length() > 0.01:
 			away = d.normalized()
-	var strength: float = clampf(damage / 60.0, 0.25, 1.5) * flinch_strength
+	var strength: float = clampf(damage / 60.0, 0.25, 1.5) * motion.flinch_strength
 	for n: StringName in _masses:
 		_masses[n].v += away * strength + Vector3.UP * strength * 0.3
 
@@ -289,7 +312,7 @@ func _k(v: float) -> float:
 
 
 func _zeta() -> float:
-	return 1.0 - bounce / 100.0 * 0.92
+	return 1.0 - motion.bounce / 100.0 * 0.92
 
 
 func _frame() -> Transform3D:
@@ -408,8 +431,8 @@ func _stand_step(dt: float) -> void:
 				_masses[n].v.y -= 2.5
 		_masses[&"Torso"].v += _fwd(yaw) * 0.8
 	_air = air
-	var walk: float = maxf(0.1, FEEL.walk_speed)
-	var run: float = maxf(walk + 0.1, FEEL.run_speed)
+	var walk: float = maxf(0.1, _feel.walk_speed)
+	var run: float = maxf(walk + 0.1, _feel.run_speed)
 
 	# Gait from the real footsteps: 0..pi while the left foot swings, pi..2pi while the right one does.
 	var fl: Foot = _feet[L]
@@ -424,11 +447,11 @@ func _stand_step(dt: float) -> void:
 	_gw = gw
 	_gr = gr
 	var sm: float = minf(1.0, dt * 35.0)
-	_g_tw += (-cos(_gph) * (0.07 * gw + 0.3 * gr) - _g_tw) * sm
-	_g_roll += (-sin(_gph) * (0.1 * gw + 0.05 * gr) - _g_roll) * sm
-	_g_bob += (absf(sin(_gph)) * (0.014 * gw + 0.05 * gr) - _g_bob) * sm
-	_g_arm += (cos(_gph) * (0.32 * gw + 0.95 * gr) - _g_arm) * sm
-	_g_sway += (sin(_gph) * 0.025 * gw - _g_sway) * sm
+	_g_tw += (-cos(_gph) * (0.07 * gw + 0.3 * gr) * motion.body_sway - _g_tw) * sm
+	_g_roll += (-sin(_gph) * (0.1 * gw + 0.05 * gr) * motion.body_sway - _g_roll) * sm
+	_g_bob += (absf(sin(_gph)) * (0.014 * gw + 0.05 * gr) * motion.body_bob - _g_bob) * sm
+	_g_arm += (cos(_gph) * (0.32 * gw + 0.95 * gr) * motion.arm_swing - _g_arm) * sm
+	_g_sway += (sin(_gph) * 0.025 * gw * motion.body_sway - _g_sway) * sm
 	_update_punch(dt)
 	var ps: Dictionary = _punch_shape(_punch_age)
 	var env: float = float(ps.env)
@@ -454,9 +477,9 @@ func _stand_step(dt: float) -> void:
 			_masses[n].v += kick
 	var ground_y: float = pos.y
 	var t_mass: Mass = _masses[&"Torso"]
-	var lean: Vector3 = fwd * (gw * 0.03 + gr * 0.24 + float(ps.lean))
+	var lean: Vector3 = fwd * ((gw * 0.03 + gr * 0.24) * motion.run_lean + float(ps.lean))
 	var t_target: Vector3 = _torso_pos + (Vector3.UP + lean).normalized() * t_mass.length
-	_step_mass(t_mass, _torso_pos, t_target, _k(body_stiffness), dt, 0.0, ground_y - 10.0)
+	_step_mass(t_mass, _torso_pos, t_target, _k(motion.body_stiffness), dt, 0.0, ground_y - 10.0)
 	var tdir: Vector3 = (t_mass.x - _torso_pos).normalized()
 	if tdir.y < 0.64:  # never folds past ~50 degrees
 		tdir.y = 0.64
@@ -475,7 +498,7 @@ func _stand_step(dt: float) -> void:
 	# Head: up from the neck, sagging a little.
 	var hm: Mass = _masses[&"Head"]
 	var ha: Vector3 = _anchor_world(hm)
-	_step_mass(hm, ha, ha + _torso_q * Vector3.UP * hm.length, _k(head_stiffness), dt, droop / 100.0 * 0.5, ground_y)
+	_step_mass(hm, ha, ha + _torso_q * Vector3.UP * hm.length, _k(motion.head_stiffness), dt, motion.droop / 100.0 * 0.5, ground_y)
 
 	# Arms: keep the model's own pose standing, swing opposite the feet, punch forward.
 	for side: int in [L, R]:
@@ -491,10 +514,11 @@ func _step_hand(side: int, dt: float, ps: Dictionary, gw: float, gr: float, grou
 	var m: Mass = _masses[n]
 	var s: float = m.side
 	var a: Vector3 = _anchor_world(m)
-	var t: Vector3 = Quaternion(Vector3.RIGHT, (1.0 if s < 0.0 else -1.0) * _g_arm) * m.rest
+	var hang: Vector3 = m.rest.rotated(Vector3.BACK, -s * deg_to_rad(motion.arm_hang)) if _plush else m.rest
+	var t: Vector3 = Quaternion(Vector3.RIGHT, (1.0 if s < 0.0 else -1.0) * _g_arm) * hang
 	if _air:
 		t = Quaternion(Vector3.BACK, s * 0.8) * t
-	var kk: float = _k(arm_stiffness) * (1.0 + gw + gr * 3.0)
+	var kk: float = _k(motion.arm_stiffness) * (1.0 + gw + gr * 3.0)
 	var env: float = float(ps.env)
 	var mine: bool = _punch_age >= 0.0 and (s < 0.0) == (_punch_side < 0.0)
 	if _punch_age >= 0.0:
@@ -512,7 +536,9 @@ func _step_hand(side: int, dt: float, ps: Dictionary, gw: float, gr: float, grou
 		else:
 			kk *= 1.5
 	if not mine:
-		m.lim = 1.5
+		m.lim = 2.6 if _plush and _carry_env > 0.05 else 1.5
+	if _plush:
+		_bend_elbow(side, dt, ps, gr, mine)
 	# Carrying (game only): both arms over the head; letting go throws them forward.
 	var up := Vector3(s * 0.25, 1.0, -0.2).normalized()
 	t = t.normalized().slerp(up, _carry_env)
@@ -523,12 +549,26 @@ func _step_hand(side: int, dt: float, ps: Dictionary, gw: float, gr: float, grou
 	m.extra = Vector3(0.0, 0.0, -float(ps.reach) * 0.6) if mine else Vector3.ZERO
 	var a2: Vector3 = _anchor_world(m)
 	target += a2 - a
-	target.y += GRAVITY * (droop / 100.0) / kk  # aim up by the sag, so at rest the arm keeps the model's angle
-	_step_mass(m, a2, target, kk, dt, droop / 100.0, ground_y)
+	target.y += GRAVITY * (motion.droop / 100.0) / kk  # aim up by the sag, so at rest the arm keeps the model's angle
+	_step_mass(m, a2, target, kk, dt, motion.droop / 100.0, ground_y)
 	if mine:  # the body carries the punching arm: no lag, no whip
 		m.x = m.x.lerp(target, env)
 		m.x = a2 + (m.x - a2).normalized() * m.length
 		m.v *= 1.0 - env
+
+
+## Plush elbows: loose when standing, folded when running, cocked before a punch and straight when it lands.
+func _bend_elbow(side: int, dt: float, ps: Dictionary, gr: float, mine: bool) -> void:
+	var bend: float = deg_to_rad(lerpf(motion.elbow_idle, motion.elbow_run, gr))
+	if _air:
+		bend = 0.5
+	if _punch_age >= 0.0:
+		var punch: float = lerpf(deg_to_rad(motion.elbow_punch), 0.0, _ease((float(ps.r) + 1.0) * 0.5)) if mine else 1.5
+		bend = lerpf(bend, punch, float(ps.env))
+	bend = lerpf(bend, 0.25, _carry_env)
+	if _throw_age >= 0.0:
+		bend = 0.1
+	_elbow_bend[side] += (bend - _elbow_bend[side]) * minf(1.0, dt * (45.0 if mine else 16.0))
 
 
 func _step_foot(side: int, dt: float, pos: Vector3, yaw: float, hv: Vector3, sp: float, ground_y: float) -> void:
@@ -538,14 +578,14 @@ func _step_foot(side: int, dt: float, pos: Vector3, yaw: float, hv: Vector3, sp:
 	home.y = ground_y
 	if _air:
 		var a: Vector3 = _anchor_world(m)
-		_step_mass(m, a, a + _torso_q * m.rest * m.length, _k(arm_stiffness), dt, droop / 100.0, ground_y - 10.0)
+		_step_mass(m, a, a + _torso_q * m.rest * m.length, _k(motion.arm_stiffness), dt, motion.droop / 100.0, ground_y - 10.0)
 		f.plant = m.x
 		f.t = 1.0
 		f.yaw = yaw
 		return
 	var other: Foot = _feet[R if side == L else L]
-	var step_time: float = 0.2 - _gr * 0.07
-	var lift: float = 0.04 + _gr * 0.07
+	var step_time: float = (0.2 - _gr * 0.07) * motion.step_time
+	var lift: float = (0.04 + _gr * 0.07) * motion.step_height
 	var gap: float = Vector3(f.plant.x, ground_y, f.plant.z).distance_to(home)
 	# A planted foot never trails too far: it slides after the body instead of detaching.
 	var max_trail: float = 0.3 + _gr * 0.18
@@ -577,7 +617,7 @@ func _update_punch(dt: float) -> void:
 	_was_punching = punching
 	if _punch_age >= 0.0:
 		_punch_age += dt
-		if _punch_age > maxf(0.05, FEEL.punch_duration_seconds) * punch_slowdown:
+		if _punch_age > maxf(0.05, _feel.punch_duration_seconds) * motion.punch_slowdown:
 			_punch_age = -1.0
 
 
@@ -598,10 +638,10 @@ func _update_carry(dt: float) -> void:
 func _punch_shape(t: float) -> Dictionary:
 	if t < 0.0:
 		return {"tw": 0.0, "r": 0.0, "env": 0.0, "lean": 0.0, "reach": 0.0}
-	var a: float = punch_size
-	var w: float = maxf(0.01, FEEL.punch_windup_seconds) * punch_slowdown
-	var strike_end: float = w + maxf(0.01, FEEL.punch_hit_seconds) * punch_slowdown
-	var total: float = maxf(strike_end + 0.01, FEEL.punch_duration_seconds * punch_slowdown)
+	var a: float = motion.punch_size
+	var w: float = maxf(0.01, _feel.punch_windup_seconds) * motion.punch_slowdown
+	var strike_end: float = w + maxf(0.01, _feel.punch_hit_seconds) * motion.punch_slowdown
+	var total: float = maxf(strike_end + 0.01, _feel.punch_duration_seconds * motion.punch_slowdown)
 	if t < w:
 		var e: float = _ease(t / w)
 		return {"tw": -a * e, "r": -e, "env": e, "lean": -0.06 * a * e, "reach": -0.03 * a * e}
@@ -627,6 +667,8 @@ func _pose_skin(dt: float) -> void:
 	var world: Dictionary[StringName, Transform3D] = {}
 	var delta: Dictionary[StringName, Quaternion] = {}
 	for n: StringName in BONE_ORDER:
+		if not _bones.has(n):
+			continue
 		var pos: Vector3
 		var q: Quaternion
 		var parent: StringName = _parent_of(n)
@@ -642,6 +684,22 @@ func _pose_skin(dt: float) -> void:
 					var a: Vector3 = _anchor_world(m)
 					q = _orient(m, a, _torso_q) * _rest_q[n]
 					pos = a
+				elif _plush:
+					# A short leg turns at the hip towards its footprint; the rest of the stride slides a little.
+					var hip: Vector3 = world[parent] * _rest_local[n].origin
+					var to: Vector3 = Vector3(f.plant.x - hip.x, 0.0, f.plant.z - hip.z)
+					# Footprints trail the body; centre the stride under the hip so the legs scissor.
+					var going := Vector3(_prev_vel.x, 0.0, _prev_vel.z)
+					if going.length() > 0.5:
+						to += going.normalized() * (0.12 * _gw + 0.24 * _gr)
+					var out: float = to.length()
+					var turn: float = minf(atan2(out, f.home.y), deg_to_rad(motion.leg_swing))
+					var swing := Quaternion.IDENTITY
+					if out > 0.001:
+						swing = Quaternion(Vector3.DOWN.cross(to / out).normalized(), turn)
+					q = swing * _q_yaw(f.yaw) * _rest_q[n]
+					pos = hip + to.limit_length(clampf(out - f.home.y * tan(turn), 0.0, 0.05))
+					pos.y = lerpf(hip.y, f.plant.y + f.home.y, 0.6) + sin(turn) * 0.04
 				else:
 					q = _q_yaw(f.yaw) * _rest_q[n]
 					pos = Vector3(f.plant.x, f.plant.y + f.home.y, f.plant.z)
@@ -656,6 +714,11 @@ func _pose_skin(dt: float) -> void:
 				q = _orient(m, _anchor_world(m), base) * _rest_q[n]
 				if delta.has(parent):
 					q = delta[parent] * q
+				if _plush and n != &"Head":
+					# Half of the elbow's bend goes back into the shoulder, so the paw stays on its path.
+					var elbow: int = L if n == &"Hand_L" else R
+					var hinge: Vector3 = skeleton.get_bone_rest(_elbows[elbow]).basis.x.normalized()
+					q = q.normalized() * Quaternion(hinge, -0.45 * _elbow_bend[elbow])
 			_:  # Torso_Spine, Torso_Chest, Head_Top: ride the parent and wobble on their own spring
 				var w: Transform3D = world[parent] * _rest_local[n]
 				pos = w.origin
@@ -667,15 +730,27 @@ func _pose_skin(dt: float) -> void:
 		world[n] = Transform3D(Basis(q.normalized()), pos)
 	var skel_inv: Transform3D = skeleton.global_transform.affine_inverse()
 	for n: StringName in BONE_ORDER:
+		if not _bones.has(n):
+			continue
 		var parent: StringName = _parent_of(n)
 		var local: Transform3D = (skel_inv * world[n]) if parent == &"" else world[parent].affine_inverse() * world[n]
 		if not local.is_finite():
 			continue
 		skeleton.set_bone_pose_position(_bones[n], local.origin)
 		skeleton.set_bone_pose_rotation(_bones[n], local.basis.orthonormalized().get_rotation_quaternion())
+	if _plush:
+		_pose_elbows()
+
+
+func _pose_elbows() -> void:
+	for side: int in [L, R]:
+		var rest: Quaternion = skeleton.get_bone_rest(_elbows[side]).basis.get_rotation_quaternion()
+		skeleton.set_bone_pose_rotation(_elbows[side], (rest * Quaternion(Vector3.RIGHT, _elbow_bend[side])).normalized())
 
 
 func _parent_of(n: StringName) -> StringName:
+	if _plush:
+		return &"" if n == &"Torso" else &"Torso"
 	match n:
 		&"Torso":
 			return &""
@@ -705,7 +780,7 @@ func _swing(n: StringName, anchor: Vector3, q: Quaternion, dt: float) -> Quatern
 			sp.x += dl
 	sp.prev_anchor = anchor
 	sp.has_prev = true
-	var kk: float = _k(body_stiffness) * 2.5 if n != &"Head_Top" else _k(head_stiffness) * 1.5
+	var kk: float = _k(motion.body_stiffness) * 2.5 if n != &"Head_Top" else _k(motion.head_stiffness) * 1.5
 	var c: float = 2.0 * _zeta() * sqrt(kk)
 	var steps: int = clampi(ceili(dt / SUBSTEP), 1, 120)
 	var h: float = dt / steps
@@ -747,15 +822,21 @@ func _follow_ragdoll() -> void:
 	model.global_transform = pelvis.global_transform * Transform3D(Basis.IDENTITY, -pelvis_rest + Vector3(0.0, -FEET_Y_OFFSET, 0.0))
 	var inv: Quaternion = pelvis.global_basis.orthonormalized().get_rotation_quaternion().inverse()
 	_pose(&"Torso", Vector3.ZERO, Quaternion.IDENTITY)
-	_pose(&"Torso_Spine", Vector3.ZERO, Quaternion.IDENTITY)
-	_pose(&"Torso_Chest", Vector3.ZERO, Quaternion.IDENTITY)
-	_pose(&"Head_Top", Vector3.ZERO, Quaternion.IDENTITY)
+	for bone_name: StringName in SWING_BONES:
+		if _bones.has(bone_name):
+			_pose(bone_name, Vector3.ZERO, Quaternion.IDENTITY)
+	if _plush:
+		_elbow_bend = [0.4, 0.4]
+		_pose_elbows()
 	_pose(&"Head", Vector3.ZERO, _relative(inv, &"Head"))
 	_apply(_hand(L), Vector3.ZERO, _relative(inv, &"LeftArm"))
 	_apply(_hand(R), Vector3.ZERO, _relative(inv, &"RightArm"))
 	for side: int in [L, R]:
 		var leg: StringName = &"LeftLeg" if side == L else &"RightLeg"
 		var bone: int = _bones[&"Foot_L" if side == L else &"Foot_R"]
+		if _plush:  # the bone starts at the hip
+			_apply(bone, Vector3.ZERO, _relative(inv, leg))
+			continue
 		var foot: Vector3 = skeleton.get_bone_global_rest(bone).origin
 		# The leg turns about its hip joint (ragdoll_comp: 0.18 of the height below the centre).
 		var hip := Vector3(foot.x, FEET_Y_OFFSET - 0.18 * 1.18, foot.z)

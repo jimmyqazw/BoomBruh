@@ -12,7 +12,7 @@
 			"label": "抓取判定半徑",
 			"file": "config/feel_config.tres",
 			"key": "grab_radius",
-			"value": 0.45,
+			"value": 0.4,
 			"original": 0.7
 		},
 		"explosion_radius": {
@@ -35,11 +35,34 @@
 			"key": "upward_lift",
 			"value": 0.18,
 			"original": 0.15
+		},
+		"punch_damage": {
+			"label": "站著拳傷害",
+			"file": "config/feel_config.tres",
+			"key": "punch_damage",
+			"value": 7.5,
+			"original": 4.6
+		},
+		"teddy_bear.droop": {
+			"label": "毛絨熊：頭手下垂感",
+			"file": "config/motion_teddy_bear.tres",
+			"key": "droop",
+			"value": 30.0,
+			"original": 45.0
+		},
+		"teddy_bear.body_sway": {
+			"label": "毛絨熊：身體左右搖擺",
+			"file": "config/motion_teddy_bear.tres",
+			"key": "body_sway",
+			"value": 0.35,
+			"original": 1.0
 		}
 	},
-	"saved_at": "2026-12-18 20:12:13",
+	"saved_at": "2026-12-19 20:54:23",
 	"last_change": [
-		"炸飛力道 25 → 30，其他炸彈同比例 ×1.2（PO 口頭：加強炸飛衝擊）",
-		"炸飛多高 0.15 → 0.18（PO 口頭）"
+		"抓取判定半徑 0.45 → 0.4",
+		"站著拳傷害 4.6 → 7.5",
+		"頭手下垂感 45.0 → 30.0",
+		"身體左右搖擺 1.0 → 0.35"
 	]
 }
