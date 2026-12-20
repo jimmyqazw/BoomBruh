@@ -36,7 +36,7 @@
 - **引擎環境**：Godot 4.8（GDScript 標準版）、M1 Apple Silicon 開發、渲染器鎖定 `Mobile`、物理引擎 `Jolt Physics`。
 - **MCP 優先**：操作場景樹、屬性與讀報錯優先使用 `godot-mcp-toolkit`，避免盲目手改 `.tscn` 破壞 UID；3D 建模優先使用 `blender` MCP 執行 `bpy` 腳本。
 - **合法目錄**：`scenes/`、`scripts/`、`config/`、`assets/`、`tests/`、`tools/`、`docs/`（含 `docs/archive/`）。
-- **硬體與延遲品質紅線**：所有實作必須符合 **iPhone XR/XS（A12）平均 50fps 預算**（真機量測窗口平均幀耗時 <= 20ms；M1 開發機平均幀耗時 <= 4.5ms；Draw Calls <= 120、三角面 <= 45,000、RAM <= 350MB）與 **低操控延遲標準**（輸入到動作 <= 16.67ms、端到端 <= 33.33ms）。
+- **硬體與延遲品質紅線**：所有實作必須符合 **iPhone XR/XS（A12）平均 50fps 預算**（真機量測窗口平均幀耗時 <= 20ms；M1 開發機平均幀耗時 <= 4.5ms；Draw Calls <= 120、三角面 <= 45,000、活躍剛體 <= 160、RAM <= 350MB）與 **低操控延遲標準**（輸入到動作 <= 16.67ms、端到端 <= 33.33ms）。
 - **先對標 BombSquad（M0–M8）、後自由演化（M9）**：所有武器、道具、角色、模式與視覺主題必須透過 **Resource 資料驅動**（`FeelConfig`、`WeaponResource`、`PowerupResource`、`CharacterConfig`、`GameModeRule`、`ThemeConfig`）與 **元件化組合**實作，跨系統一律透過 `EventBus` 解耦。M9 任務預設 `BLOCKED`，未獲 PO 明確指令前禁止解鎖。
 - **手感不等 PO**：手感與數值預設採最接近 BombSquad 的值。PO 隨時可在手感調整室儲存微調，記錄於 `config/po_feel.json`，Agent 開工前必讀並照用，不得改回，也不得為此停工詢問。與原版修不到的差異由 Agent 自行記錄後繼續。細則見 `docs/parity/PLAN.md` §4 與 §12。
 

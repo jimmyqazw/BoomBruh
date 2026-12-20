@@ -12,15 +12,15 @@
 
 ## 2. BombSquad 風格化建模與 iPhone XR/XS 面數預算
 - **幾何造型**：採用圓潤低多邊形（Low-Poly + Bevel 倒角或 Subdivision Level 1），單一角色總面數控制在 **`<= 3,000 tris`**，單張競技場控制在 **`<= 15,000 tris`**，確保 iPhone XR/XS（A12）同屏 8 角色與大量爆炸時平均達 50fps 以上。
-- **角色結構規範（支援 Active Ragdoll）**：角色必須能分成 `Head`、`Torso`、`Hand_L`、`Hand_R`、`Foot_L`、`Foot_R` 六個部位，讓布娃娃逐部位驅動。以下做法擇一（A、B 用這六個部位，C 用 8 個部位，手臂分成上下兩段）：
-  - **A. 單一網格＋骨架（建議）**：一個網格綁定一副 Armature。
-    - **主骨頭**：恰為上述六根，名稱完全相同，每根對應一個布娃娃剛體。`Torso` 為根骨頭，頭端在骨盆附近；`Head`、`Hand_L`、`Hand_R` 的頭端放在脖子、肩膀關節處，`Foot_L`、`Foot_R` 的頭端放在腳踝。
-    - **次要骨頭（可選）**：可在主骨頭之下再加骨頭，讓翅膀、脖子、身體多一段彎曲，命名為 `<主骨頭>_<名稱>`（例如 `Hand_L_Mid`、`Hand_L_Tip`、`Head_Top`、`Torso_Chest`）。次要骨頭只做視覺上的彈簧晃動，不建剛體、不參與碰撞，因此物理成本不變。全身骨頭總數 `<= 16`。
-    - **權重**：關節附近的頂點由相鄰骨頭分配權重，彎曲時接縫像皮膚一樣延展，不露縫也不破面。每個頂點最多受 4 根骨頭影響。
-    - **匯出**：勾選 Skinning，不匯出動畫。可用 Tripo 等工具自動綁定的骨架（例如 Mixamo 骨架）轉換，手指、腳趾等多餘骨頭併入所屬的主骨頭或次要骨頭。
-  - **B. 分件網格**：拆成六個獨立子物件，名稱同上。每個部件必須是封閉網格（沒有開口），原點設在它接身體的關節處。根部要埋進相鄰部件，轉動時不露縫。
-  - **C. 單一網格＋8 根骨頭（有手肘，PO 於 2026-12-19 核准）**：骨頭恰為 `Body`（根）、`Head`、`UpperArm_L`、`LowerArm_L`、`UpperArm_R`、`LowerArm_R`、`Leg_L`、`Leg_R`，每根對應一個布娃娃剛體，不加次要骨頭。`LowerArm_*` 的父骨頭是同側的 `UpperArm_*`，其餘都接在 `Body` 下。權重與匯出規則同 A。遊戲端的 `model_animator.gd` 目前只認 A 的骨頭名稱，採用 C 的角色要先完成對應才能上場。
-  - 各做法的總面數都計入單一角色 `<= 3,000 tris`。
+- **角色結構規範（主動 ragdoll，PO 2026-12-20）**：角色由獨立剛體分件組成，**不使用蒙皮、Armature 或骨頭**。每個網格對應一個剛體，直接跟著該剛體移動。
+  - **分件名稱**（13 件）：`Head`、`Torso`、`Pelvis`、`UpperArm_L`、`LowerArm_L`、`UpperArm_R`、`LowerArm_R`、`UpperLeg_L`、`LowerLeg_L`、`UpperLeg_R`、`LowerLeg_R`、`Foot_L`、`Foot_R`。左側在 `-X`。
+  - **手**：原版的手沒有自己的剛體，網格併入 `LowerArm_*`。耳朵、尾巴、爪子等裝飾併入所屬分件。
+  - **原點**：設在該剛體的中心，尺寸與位置以 `docs/DESIGN_ACTIVE.md` §1.6 為準。
+  - **封閉與重疊**：每件都是封閉網格，關節兩側各留圓頭並互相埋入，彎到底也不露縫。
+  - **滾球與站立體**沒有網格。
+  - 全部分件合計 `<= 3,000 tris`，並共用同一個材質，讓同款角色可以合批。
+  - 舊的骨架做法（六骨、八骨）封存於 `docs/archive/deprecated_specs/2026-12-20_kinematic_character.md`。既有模型已由 `T-518` 重切。
+  - **工具**：`tools/blender/ragdoll_parts.py` 把蒙皮原檔（`tools/blender/sources/skinned/`）切成 13 件，各角色的參數在 `ragdoll_parts.json`。完成後跑 `kit_utils.py check`，再跑 `tests/view_characters.tscn -- --check` 看動起來是否露縫。
 - **材質規範**：
   - 可使用嵌入 `.glb` 的貼圖，或直接使用 `Principled BSDF` 程序化材質。採程序化材質時：
     - 玩具塑膠／黏土質感：`Roughness = 0.38–0.52`，`Specular IOR Level = 0.5`。

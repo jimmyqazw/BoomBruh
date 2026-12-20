@@ -26,7 +26,7 @@
 - **效能審查（`tests/perf_audit.gd`）**：
   - iPhone XR/XS 真機：量測窗口**平均幀率 >= `50 fps`**（平均幀耗時 <= `20 ms`）。M1 開發機：平均幀耗時 <= `4.5 ms`、物理每步平均 <= `1.5 ms`、算繪平均 <= `2.5 ms`。單幀最大值、中位數、p99 與物理單次最大值只列報告參考。
   - 新複製的專案須先執行一次 `godot --headless --path . --import` 建立 class_name 快取，否則 MCP addon 的 autoload 會在命令列審查時噴出解析紅字。
-  - 同屏 Draw Calls <= `120`、可見三角面數 <= `45,000 tris`、活躍剛體 <= `80`、活躍粒子 <= `400`、峰值記憶體 <= `350 MB`。
+  - 同屏 Draw Calls <= `120`、可見三角面數 <= `45,000 tris`、活躍剛體 <= `160`、活躍粒子 <= `400`、峰值記憶體 <= `350 MB`。
 - **操控延遲審查（`tests/input_latency_audit.gd`）**：
   - 輸入事件注入至角色狀態／動作觸發（Input-to-Action）<= `1 frame`（`16.67 ms`）。
   - 輸入至算繪提交完成（Input-to-Frame）<= `2 frames`（`33.33 ms`），60Hz 高頻連點漏鍵率 = `0%`。注入排程晚到（`max_schedule_delay_usec`）量的是測試工具計時器，只列報告參考，不作判定。
