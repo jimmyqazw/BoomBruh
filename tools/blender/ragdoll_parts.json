@@ -1,0 +1,54 @@
+{
+	"plush_penguin": {
+		"hip": 0.1
+	},
+	"shiba": {
+		"neck_to": 0.74,
+		"head_size": 1.52,
+		"shoulder": -0.05,
+		"hip": 0.11,
+		"body_width": 1.0,
+		"arm_out": 0.05,
+		"arm_width": 1.0,
+		"neck": 0.89,
+		"cap_rise": 0.07,
+		"tail_y": -0.12,
+		"shoulder_ball": 0.095
+	},
+	"penguin": {
+		"neck_to": 0.74,
+		"head_size": 1.5,
+		"shoulder": -0.05,
+		"hip": 0.11,
+		"body_width": 0.9,
+		"arm_out": 0.12,
+		"arm_width": 1.0,
+		"neck": 0.88,
+		"cap_rise": 0.07
+	},
+	"bear": {
+		"neck_to": 0.74,
+		"head_size": 1.47,
+		"shoulder": -0.05,
+		"hip": 0.12,
+		"body_width": 1.0,
+		"arm_out": 0.1,
+		"arm_width": 1.0,
+		"neck": 0.88,
+		"cap_rise": 0.07
+	},
+	"teddy_bear": {
+		"arm_out": 0.12,
+		"shoulder": 0.0
+	},
+	"plush_cat": {
+		"head_size": 0.92,
+		"limit": 1870,
+		"source_tris": 1500
+	},
+	"plush_raccoon": {
+		"head_size": 0.92,
+		"limit": 1870,
+		"source_tris": 1500
+	}
+}
