@@ -86,8 +86,8 @@ nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(node["basecolor"].outputs
 nt.links.new(node["normal"].outputs[0], nm.inputs["Color"]); nt.links.new(nm.outputs[0], bsdf.inputs["Normal"])
 
 # ---------- joints (T-pose), same names and parents as the other plush characters ----------
-SH, EL, TIP = Vector((.205, .053, .632)), Vector((.350, .053, .626)), Vector((.525, .053, .622)); HIP = Vector((.143, .025, .205))
-BONES = {"Body": (Vector((0, .025, .21)), Vector((0, .025, .62)), None), "Head": (Vector((0, .035, .735)), Vector((0, .035, 1.08)), "Body")}
+SH, EL, TIP = Vector((.205, .053, .632)), Vector((.350, .053, .626)), Vector((.525, .053, .622)); HIP = Vector((.143, .005, .138))     # as low as the other plush characters: the gait turns the leg by atan(stride / hip height)
+BONES = {"Body": (Vector((0, .025, .13)), Vector((0, .025, .62)), None), "Head": (Vector((0, .035, .735)), Vector((0, .035, 1.08)), "Body")}
 for s, n in ((1, "L"), (-1, "R")):
     f = lambda v, s=s: Vector((s * v.x, v.y, v.z))
     BONES["UpperArm_" + n] = (f(SH), f(EL), "Body"); BONES["LowerArm_" + n] = (f(EL), f(TIP), "UpperArm_" + n); BONES["Leg_" + n] = (f(HIP), Vector((s * HIP.x, HIP.y, 0)), "Body")
@@ -108,12 +108,12 @@ for i, p in enumerate(co):
     part = PART[min(range(6), key=lambda t: trees[t].find_nearest(Vector(p))[3])]; n = "L" if p[0] > 0 else "R"; x = abs(p[0])
     if part == "arm":
         a = ss(.165, .265, x); e = ss(EL.x - .05, EL.x + .05, x); W[i, B["Body"]] = 1 - a; W[i, B["UpperArm_" + n]] = a * (1 - e); W[i, B["LowerArm_" + n]] = a * e
-    elif part == "leg": a = 1 - ss(.150, .270, p[2]); W[i, B["Body"]] = 1 - a; W[i, B["Leg_" + n]] = a
+    elif part == "leg": a = 1 - ss(.060, .200, p[2]); W[i, B["Body"]] = 1 - a; W[i, B["Leg_" + n]] = a
     else:
         h = ss(.685, .785, p[2])
         if part == "head": h = max(h, ss(.16, .20, -p[1]))       # the chin and muzzle hang below the neck but follow the head
         W[i, B["Head"]] = h; W[i, B["Body"]] = 1 - h
-    soft[i] = p[2] < .80 and x < .30 and p[2] > .12 and not (part == "head" and p[1] < -.15)
+    soft[i] = p[2] < .80 and x < .30 and p[2] > .06 and not (part == "head" and p[1] < -.15)
 nb = [[] for _ in co]
 for e in me.edges: a, b = e.vertices; nb[a].append(b); nb[b].append(a)
 for _ in range(3): avg = np.array([W[n].mean(0) for n in nb]); W = np.where(soft[:, None], W * .5 + avg * .5, W)

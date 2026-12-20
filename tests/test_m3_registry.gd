@@ -154,5 +154,5 @@ func bot_trial(arena: Node3D) -> void:
 	await ticks(3)
 
 func ticks(n: int) -> void:
-	for i: int in n:
+	for i: int in roundi(n * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame

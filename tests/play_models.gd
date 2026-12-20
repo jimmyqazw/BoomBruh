@@ -1,37 +1,33 @@
 extends Node
 ## PO playtest: the M4 sandbox (keyboard seats + bots, any mode, Page Up/Down change maps) with the
-## M5 models shown in place of the graybox shapes. Only visuals change: every collision shape,
-## physics value and rule stays the graybox one, so mechanics and feel are the game's real ones.
-## Characters move with ModelAnimator (walk/run gaits, punches, jumps, carrying, soft head and arms).
+## M5 models shown in place of the graybox shapes. Only visuals change: bodies, physics and rules are
+## the game's own, so mechanics and feel are the real ones.
 ## All six arenas show their model, light and background. Models still missing (other bombs) keep their graybox look.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag] [--bots=0..6]
-##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
-## Without --character the four plush characters take turns. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
+##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
+## Without --character everyone gets one of the nine characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
 ## --player=teddy_bear keeps player 1 on that character through every respawn, round and map.
 ## T (or F4) shows or hides the sliders, C (or F5) switches the close camera (tests/play_tuner.gd); --tuner starts with both on.
 ## F2 toggles models / graybox (to compare a model against its collision shape).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "penguin", "shiba", "bear"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "penguin", "shiba", "bear"]
 const CHARACTER_DIR: String = "res://assets/models/characters/%s.glb"
-## Motion sliders per character; a character without a file uses the ModelMotion defaults.
-const MOTION: String = "res://config/motion_%s.tres"
 const TUNER: GDScript = preload("res://tests/play_tuner.gd")
 const BOMB_SCENE: String = "res://scenes/weapons/bomb_basic.tscn"
 const BOMB_MODEL: String = "res://assets/models/weapons/bomb_basic.glb"
 ## Light, background and floor height per arena are shared with the arena gallery.
 const GALLERY: GDScript = preload("res://tests/view_arenas.gd")
 const ARENA_DIR: String = "res://assets/models/arenas/%s.glb"
-const PLUSH: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow"]
-## The graybox capsule is centred on the body; the models stand on their origin.
-const FEET_Y: float = -0.59
 const MODEL_GROUP: StringName = &"play_models_model"
+const BODY_GROUP: StringName = &"play_models_body"
 const GRAYBOX_GROUP: StringName = &"play_models_graybox"
-const FIST_GROUP: StringName = &"play_models_fist"
 
-var _roster: Array[String] = PLUSH.duplicate()
+var _roster: Array[String] = CHARACTERS.duplicate()
 var _next_character: int = 0
 var _player_character: String = ""
+## Seat or bot label -> character, so nobody changes looks on a respawn.
+var _cast: Dictionary[String, String] = {}
 var _show_models: bool = true
 var _models: Dictionary = {}
 var _hint: Label
@@ -61,6 +57,9 @@ func _ready() -> void:
 				_roster.assign(CHARACTERS)
 	if not has_arena and OS.get_environment("M4_ARENA").is_empty():
 		OS.set_environment("M4_ARENA", "bridgit")
+	# Read every model now, not in the middle of a fight.
+	for id: String in _roster:
+		_model(CHARACTER_DIR % id)
 	get_tree().node_added.connect(_on_node_added)
 	add_child(SANDBOX.instantiate())
 	_build_hint()
@@ -80,7 +79,7 @@ func _exit_tree() -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is CharacterBody3D or node is BombBase or node.has_meta(&"focus_size"):
+	if node is SpazBody or node is BombBase or node.has_meta(&"focus_size"):
 		_skin.call_deferred(node)
 
 
@@ -88,8 +87,8 @@ func _skin(node: Node) -> void:
 	if not is_instance_valid(node) or not node.is_inside_tree() or node.has_meta(&"play_models_done"):
 		return
 	node.set_meta(&"play_models_done", true)
-	if node is CharacterBody3D:
-		_skin_character(node as CharacterBody3D)
+	if node is SpazBody:
+		_skin_character(node as SpazBody)
 	elif node is BombBase:
 		if node.scene_file_path == BOMB_SCENE:
 			_swap(node, ["BodyMesh", "FuseMarker"], BOMB_MODEL, Vector3.ZERO)
@@ -97,41 +96,22 @@ func _skin(node: Node) -> void:
 		_skin_arena(node as Node3D)
 
 
-func _skin_character(body: CharacterBody3D) -> void:
-	var visuals: Node = body.get_node_or_null("Visuals")
-	if visuals == null or visuals.get_node_or_null("BodyMesh") == null:
-		return
-	var id: String = _player_character
+func _skin_character(body: SpazBody) -> void:
 	# MatchDirector names the actors P<seat>_<id> and Bot<n>_<id>.
-	if id.is_empty() or not String(body.name).begins_with("P1_"):
-		id = _roster[_next_character % _roster.size()]
-		_next_character += 1
-	for child_name: String in ["BodyMesh", "FrontMarker"]:
-		var mesh := visuals.get_node_or_null(child_name) as MeshInstance3D
-		if mesh != null:
-			_mark_graybox(mesh)
-	# The model hangs on the body, not in Visuals: the ragdoll hides Visuals when knocked down,
-	# and ModelAnimator then flies the model with the ragdoll instead of its graybox limbs.
-	var ragdoll: Node = body.get_node_or_null("Ragdoll")
-	if ragdoll != null:
-		for mesh: Node in ragdoll.find_children("*", "MeshInstance3D", true, false):
-			_mark_graybox(mesh as MeshInstance3D)
-	var model: Node3D = _add_model(body, CHARACTER_DIR % id, Vector3(0.0, FEET_Y, 0.0))
-	# The punch component shows its graybox fist during each punch: the model's own arm punches.
-	var fist := visuals.get_node_or_null("PunchFist") as MeshInstance3D
-	if fist != null and model != null:
-		fist.set_meta(&"play_models_mesh", fist.mesh)
-		fist.add_to_group(FIST_GROUP)
-		fist.mesh = null if _show_models else fist.mesh
-	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D if model != null else null
-	if skeleton != null:
-		var animator := ModelAnimator.new()
-		animator.name = "Animator"
-		animator.body = body
-		animator.skeleton = skeleton
-		if ResourceLoader.exists(MOTION % id):
-			animator.motion = load(MOTION % id) as ModelMotion
-		model.add_child(animator)
+	var who: String = String(body.name).get_slice("_", 0)
+	if not _cast.has(who):
+		if who == "P1" and not _player_character.is_empty():
+			_cast[who] = _player_character
+		else:
+			_cast[who] = _roster[_next_character % _roster.size()]
+			_next_character += 1
+	body.set_meta(&"play_models_character", _model(CHARACTER_DIR % _cast[who]))
+	body.add_to_group(BODY_GROUP)
+	_dress(body)
+
+
+func _dress(body: SpazBody) -> void:
+	body.model = body.get_meta(&"play_models_character") as PackedScene if _show_models else null
 
 
 func _skin_arena(arena: Node3D) -> void:
@@ -155,7 +135,7 @@ func _skin_arena(arena: Node3D) -> void:
 func _inside_actor(node: Node, arena: Node) -> bool:
 	var parent: Node = node.get_parent()
 	while parent != null and parent != arena:
-		if parent is CharacterBody3D or parent is RigidBody3D or parent is MatchDirector:
+		if parent is SpazBody or parent is RigidBody3D or parent is MatchDirector:
 			return true
 		parent = parent.get_parent()
 	return false
@@ -232,8 +212,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		(node as Node3D).visible = _show_models
 	for node: Node in get_tree().get_nodes_in_group(GRAYBOX_GROUP):
 		(node as Node3D).visible = not _show_models
-	for node: Node in get_tree().get_nodes_in_group(FIST_GROUP):
-		(node as MeshInstance3D).mesh = null if _show_models else node.get_meta(&"play_models_mesh") as Mesh
+	for node: Node in get_tree().get_nodes_in_group(BODY_GROUP):
+		_dress(node as SpazBody)
 	_hint.text = _hint_text()
 	get_viewport().set_input_as_handled()
 

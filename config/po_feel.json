@@ -43,20 +43,6 @@
 			"value": 7.5,
 			"original": 4.6
 		},
-		"teddy_bear.droop": {
-			"label": "毛絨熊：頭手下垂感",
-			"file": "config/motion_teddy_bear.tres",
-			"key": "droop",
-			"value": 30.0,
-			"original": 45.0
-		},
-		"teddy_bear.body_sway": {
-			"label": "毛絨熊：身體左右搖擺",
-			"file": "config/motion_teddy_bear.tres",
-			"key": "body_sway",
-			"value": 0.15,
-			"original": 1.0
-		},
 		"damage": {
 			"label": "炸彈傷害",
 			"file": "config/weapon_resource.tres",
@@ -70,7 +56,6 @@
 		"炸飛力道 30.0 → 35.0",
 		"炸飛多高 0.18 → 0.2",
 		"炸彈傷害 100.0 → 90.0",
-		"爆炸範圍 2.4 → 2.5",
-		"身體左右搖擺 0.35 → 0.15"
+		"爆炸範圍 2.4 → 2.5"
 	]
 }

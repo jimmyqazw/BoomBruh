@@ -64,5 +64,5 @@ func run() -> void:
 	get_tree().quit(1 if failures else 0)
 
 func ticks(count: int) -> void:
-	for i: int in count:
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
