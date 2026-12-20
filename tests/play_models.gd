@@ -4,14 +4,14 @@ extends Node
 ## the game's own, so mechanics and feel are the real ones.
 ## All six arenas show their model, light and background. Models still missing (other bombs) keep their graybox look.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag] [--bots=0..6]
-##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
-## Without --character everyone gets one of the nine characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
+##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon] [--mode=res://config/modes/<mode>.tres]
+## Without --character everyone gets one of the six characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
 ## --player=teddy_bear keeps player 1 on that character through every respawn, round and map.
 ## T (or F4) shows or hides the sliders, C (or F5) switches the close camera (tests/play_tuner.gd); --tuner starts with both on.
 ## F2 toggles models / graybox (to compare a model against its collision shape).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "penguin", "shiba", "bear"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon"]
 const CHARACTER_DIR: String = "res://assets/models/characters/%s.glb"
 const TUNER: GDScript = preload("res://tests/play_tuner.gd")
 const BOMB_SCENE: String = "res://scenes/weapons/bomb_basic.tscn"

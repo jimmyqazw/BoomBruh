@@ -12,23 +12,35 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+import numpy as np
+from mathutils import Matrix, Vector, geometry
+from mathutils.bvhtree import BVHTree
 
 # Standing pose of the bodies, measured in game: origin and z axis; x stays sideways.
 POSE = {
     "Head": ((0, 0.95, 0), (0, 0, 1)), "Torso": ((0, 0.497, 0), (0, 0, 1)),
-    "Pelvis": ((0, 0.374, 0.004), (0, 0.583, 0.811)),
+    "Pelvis": ((0, 0.374, 0.004), (0, 0.389, 0.921)),
     "UpperArm": ((0.161, 0.504, 0.03), (0, 0.951, -0.308)), "LowerArm": ((0.153, 0.385, -0.013), (0, 0.582, 0.813)),
     "UpperLeg": ((0.095, 0.28, 0.0), (0, 1, 0)), "LowerLeg": ((0.088, 0.125, 0.0), (0, 1, 0)),
-    "Foot": ((0.085, 0.085, -0.08), (0, 1, 0)),
+    "Foot": ((0.085, 0.075, -0.08), (0, 1, 0)),
 }
 DEFAULTS = {
-    "neck": None, "waist": 0.36, "hip": 0.12, "shoulder": 0.02, "arm_out": 0.13, "arm_width": 0.9, "body_width": 0.86,
+    "neck": None, "waist": 0.36, "hip": 0.12, "shoulder": -0.02, "belly_bottom": 0.2,
+    "leg_split": None, "arm_width": 0.9, "body_width": 0.86,
     # Height of the neck and size of the head after the cut; None keeps the model's own.
     "neck_to": None, "head_size": 1.0, "cap_rise": 0.09, "hip_rise": 0.035,
-    "upper_arm": 0.17, "lower_arm": 0.22, "foot_forward": 0.0, "source_tris": 2000, "leg_radius": 0.085, "limit": 2950, "tail_y": -9.0,
-    "shoulder_ball": 0.075, "elbow_ball": 0.06,
+    "upper_arm": 0.17, "lower_arm": 0.22, "foot_forward": 0.0, "source_tris": 2000, "loose_share": None, "round": 8, "leg_radius": 0.07, "limit": 2980, "tail_y": -9.0,
+    # Where the belly meets the inside of a foot (x, height). The belly between the feet comes off there,
+    # along a slope; None when the feet hang on legs of their own.
+    "crotch": None,
+    # Simple caps on the arms, whose ends are out of sight, to leave more faces for the body.
+    "plain_arms": False,
+    # Feet above this height take one colour: the belly patch of the toys reaches down to the instep.
+    "instep": 0.07, "seat": 0.3,
+    "head_most": 1.25, "shoulder_smooth": 8, "arm_from": 0.03,  # where the arm starts below its joint; its round end lies in the shoulder
 }
+# Physics shapes of SpazBody (docs/DESIGN_ACTIVE.md 1.6) in their body's own frame: axis, half length along it, radius.
+SOLID = {"Head": ((0, 0, 1), 0, 0.23), "Torso": ((0, 0, 1), 0, 0.15), "Pelvis": ((1, 0, 0), 0.06, 0.09)}
 
 
 def B(v):
@@ -74,9 +86,107 @@ def puv_of(bm):
     return bm.loops.layers.uv.active
 
 
-def cap(bm, uv, most, hip_most):
+def base_of(name):
+    return name.rsplit("_", 1)[0]
+
+
+def skull_fit(part, most):
+    """Moves and enlarges a head so that its skull, not its ears, lies around the head body's ball."""
+    centre, radius = B(POSE["Head"][0]), SOLID["Head"][2]
+    main = islands(part)[0]
+    verts = list({v for f in main for v in f.verts})
+    number = {v: i for i, v in enumerate(verts)}
+    tree = BVHTree.FromPolygons([v.co.copy() for v in verts], [[number[v] for v in f.verts] for f in main])
+    base = min(v.co.z for v in verts)
+    foot = Vector((0, 0, base))
+    rays = [Vector((math.cos(a) * math.sqrt(1 - h * h), math.sin(a) * math.sqrt(1 - h * h), h))
+            for h in (-0.5, -0.2, 0.1, 0.4, 0.65, 0.85, 0.97) for a in [i * math.tau / 14 for i in range(14)]]
+    best = None
+    for size in [1.0 + 0.05 * i for i in range(11) if 1.0 + 0.05 * i <= most + 1e-6]:
+        for ahead in [0.02 * i for i in range(-3, 7)]:
+            lack = 0.0
+            start = foot + (centre - Vector((0, ahead, 0)) - foot) / size
+            for ray in rays:
+                hit = tree.ray_cast(start, ray)[0]
+                reach = (hit - start).length * size if hit else 0.0
+                lack += max(0.0, radius * 1.03 - reach) ** 2 + 0.15 * max(0.0, reach - radius * 1.25) ** 2
+            score = lack / len(rays) + 0.0008 * (size - 1.0) + 0.002 * abs(ahead)
+            if best is None or score < best[0]:
+                best = (score, size, ahead)
+    _, size, ahead = best
+    for v in part.verts:
+        v.co = foot + (v.co - foot) * size + Vector((0, ahead * min(1.0, (v.co.z - base) / 0.12), 0))
+    print("   head x%.2f, %+.2f m ahead" % (size, ahead))
+    return ahead
+
+
+def hold(part, centre, axis, half, radius, loose=False):
+    """Pushes the surface out until the physics shape lies inside; loose pieces (eyes, nose) ride along."""
+    want = radius * 1.03 + 0.002
+
+    def push(p):
+        rel = p - centre
+        core = axis * max(-half, min(half, rel.dot(axis)))
+        rel = rel - core
+        return rel.normalized() * max(0.0, want - rel.length) if rel.length > 1e-4 else Vector()
+
+    # Wide flat faces would cut through the shape between their corners.
+    inner = part.verts.layers.int.get("inner")
+    ball = half == 0
+    for _ in range(2 if ball else 0):
+        wide = [e for e in part.edges
+                if e.calc_length() > radius * 0.75 and not any(v[inner] for v in e.verts)
+                and push((e.verts[0].co + e.verts[1].co) / 2).length > 0.002]
+        if not wide:
+            break
+        bmesh.ops.subdivide_edges(part, edges=wide, cuts=1, use_grid_fill=False)
+    bmesh.ops.triangulate(part, faces=[f for f in part.faces if len(f.verts) > 3])
+    groups = islands(part)
+    main = list({v for f in groups[0] for v in f.verts})
+    number = {v: i for i, v in enumerate(main)}
+    before = BVHTree.FromPolygons([v.co.copy() for v in main], [[number[v] for v in f.verts] for f in groups[0]])
+    if not loose:
+        main = list(part.verts)
+    for group in groups[1:] if loose else []:
+        verts = {v for f in group for v in f.verts}
+        middle = sum((v.co for v in verts), Vector()) / len(verts)
+        near = before.find_nearest(middle)[0]
+        move = push(near) if near else Vector()
+        for v in verts:
+            v.co += move
+    # Domes of neck and waist stay where they are, inside the body.
+    own = {v for v in main if not v[inner]}
+    if loose:  # folds under the outer surface (the bear's neck) stay under it
+        lids = BVHTree.FromBMesh(part)
+        own = {v for v in own if (v.co - centre).length < 1e-4 or (v.co - centre).length > want
+               or lids.ray_cast(v.co + (v.co - centre).normalized() * 0.004, (v.co - centre).normalized(), 0.2)[0] is None}
+    for v in own:
+        v.co += push(v.co)
+    # Faces that still cut through the shape between their corners move out whole.
+    faces = [f for f in part.faces if all(v in own for v in f.verts)]
+    for _ in range(40 if ball else 0):
+        moves = {}
+        for f in faces:
+            near = min((geometry.closest_point_on_tri(centre + axis * half * t, *[v.co for v in f.verts])
+                        - (centre + axis * half * t) for t in (-1.0, -0.5, 0.0, 0.5, 1.0)), key=lambda r: r.length)
+            lack = radius * 1.01 - near.length
+            if lack > 1e-4 and near.length > 1e-4:
+                for v in f.verts:
+                    move = near.normalized() * lack
+                    if v not in moves or moves[v].length < move.length:
+                        moves[v] = move
+        if not moves:
+            break
+        for v, move in moves.items():
+            v.co += move * 0.7
+
+
+def cap(bm, uv, tallest, hip_most, fur, head=False, plain=False, body=False):
     """Closes every hole with a dome that bulges away from the mesh."""
     for ring in loops_of(bm):
+        most = tallest
+        known = set(bm.verts)
+        inner_mark = bm.verts.layers.int["inner"]
         if len(ring) < 3:
             continue
         centre = sum((v.co for v in ring), Vector()) / len(ring)
@@ -91,26 +201,41 @@ def cap(bm, uv, most, hip_most):
             normal.negate()
         radius = sum((v.co - centre).length for v in ring) / len(ring)
         uvs = {v: next(l[uv].uv.copy() for l in v.link_loops) for v in ring}
-        if normal.z < -0.8 and centre.z < 0.2:  # under the belly: fur, not the belly patch or the seam
-            uvs = dict.fromkeys(ring, uvs[max(ring, key=lambda v: abs(v.co.x) - v.co.y)])
-        rise = min(radius * 0.75, hip_most if normal.z < -0.8 and centre.z < 0.2 else most)
-        if abs(normal.z) > 0.8 and centre.z > 0.2:
+        # The colour beside each edge of the hole, carried on over the cut.
+        beside = []
+        for i, v in enumerate(ring):
+            edge = bm.edges.get((v, ring[(i + 1) % len(ring)]))
+            beside.append(fur.shade(bm, edge.link_faces[0] if edge and edge.link_faces else v.link_faces[0]))
+        made = [[] for _ in ring]
+        if normal.z < -0.8 and centre.z < 0.3:  # under the belly: fur, not the belly patch or the seam
+            best = max(range(len(ring)), key=lambda i: abs(ring[i].co.x) - ring[i].co.y)
+            uvs = dict.fromkeys(ring, uvs[ring[best]])
+            beside = [beside[best]] * len(ring)
+        if body and abs(normal.x) > 0.5 and centre.z > 0.3:
+            most = min(most, 0.02)  # where the arms were: nearly flat, the arm's own ball covers it
+        waist = abs(normal.z) > 0.8 and 0.3 < centre.z < 0.45
+        if waist:
+            most = min(most, 0.03)  # belly and chest are drawn nearly as one, so a tall dome only pokes out
+        rise = min(radius * 0.75, hip_most if normal.z < -0.8 and centre.z < 0.3 else most)
+        if abs(normal.z) > 0.8 and centre.z > 0.3:
             # Waist and neck: a short straight wall, so a small tilt shows the same surface, not the dome.
-            wall = [bm.verts.new(centre + (v.co - centre) * 0.985 + normal * 0.02) for v in ring]
+            wall = [bm.verts.new(centre + (v.co - centre) * (0.84 if waist else 0.93) + normal * 0.02) for v in ring]
             for i, v in enumerate(ring):
                 j = (i + 1) % len(ring)
                 face = bm.faces.new((v, ring[j], wall[j], wall[i]))
                 face.smooth = True
                 for loop in face.loops:  # one colour: the next vertex may lie on another island of the atlas
                     loop[uv].uv = uvs[v]
+                made[i].append(face)
             uvs = {w: uvs[v] for w, v in zip(wall, ring)}
             ring = wall
             centre = centre + normal * 0.02
-        inner = [bm.verts.new(centre + (v.co - centre) * 0.72 + normal * rise * 0.69) for v in ring]
+        flat = rise < 0.035 or plain
+        inner = ring if flat else [bm.verts.new(centre + (v.co - centre) * 0.72 + normal * rise * 0.69) for v in ring]
         pole = bm.verts.new(centre + normal * rise)
         for i, v in enumerate(ring):
             j = (i + 1) % len(ring)
-            for verts in ((v, ring[j], inner[j], inner[i]), (inner[i], inner[j], pole)):
+            for verts in ((inner[i], inner[j], pole),) if flat else ((v, ring[j], inner[j], inner[i]), (inner[i], inner[j], pole)):
                 try:
                     face = bm.faces.new(verts)
                 except ValueError:
@@ -119,9 +244,16 @@ def cap(bm, uv, most, hip_most):
                 # One flat fur colour per face: neighbours may sit on different islands of the atlas.
                 for corner, loop in enumerate(face.loops):
                     loop[uv].uv = uvs[v] + Vector(((corner & 1) * 0.002, (corner >> 1) * 0.002))
+                made[i].append(face)
             edge = bm.edges.get((v, ring[j]))
             if edge is not None:
                 edge.smooth = False  # keeps the outer shading free of the hidden dome
+        for faces, colour in zip(made, beside):
+            fur.cover(bm, faces, colour)
+        if head or (abs(normal.z) > 0.8 and centre.z > 0.3):
+            for v in bm.verts:
+                if v not in known:
+                    v[inner_mark] = 1
 
 
 def islands(bm):
@@ -165,15 +297,137 @@ def load(path, cfg):
     bm.to_mesh(mesh.data)
     bm.free()
     if count > cfg["source_tris"]:
-        reduce_to(mesh, cfg["source_tris"] / count)
+        reduce_to(mesh, cfg["source_tris"], cfg["loose_share"])
     return mesh, bones
 
 
-def reduce_to(obj, ratio):
+def reduce_to(obj, target, loose_share):
+    """Down to `target` faces. The loose pieces of a face (eyes, nose, stripes) keep `loose_share` of theirs
+    and the rest comes off the body; without a share all are treated alike."""
+    if loose_share is None:
+        return decimate(obj, target / len(obj.data.polygons))
+    total = len(obj.data.polygons)
+    main, loose = split_loose(obj)
+    faces = sum(1 for p in obj.data.polygons if p.vertices[0] in loose)
+    decimate(obj, (total - faces * (1.0 - loose_share)) / total, loose)
+    main, loose = split_loose(obj)
+    decimate(obj, target / len(obj.data.polygons), main)
+
+
+def split_loose(obj):
+    """Vertices of the largest piece, and of all others."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    main = {v.index for f in islands(bm)[0] for v in f.verts}
+    loose = {v.index for v in bm.verts} - main
+    bm.free()
+    return main, loose
+
+
+def decimate(obj, ratio, only=None):
     mod = obj.modifiers.new("less", "DECIMATE")
-    mod.ratio = ratio
+    mod.ratio = min(1.0, ratio)
+    if only is not None:
+        group = obj.vertex_groups.new(name="less")
+        group.add(list(only), 1.0, "REPLACE")
+        mod.vertex_group = group.name
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+class Fur:
+    """Covers new faces (legs, joint balls, cuts) with real fur from a clean spot of the model's own texture."""
+    BLOCK = 8
+
+    def __init__(self, image, bm):
+        w, h = image.size
+        self.w, self.h = w, h
+        pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, image.channels)[:, :, :3]
+        b = self.BLOCK
+        self.blocks = pixels[:h // b * b, :w // b * b].reshape(h // b, b, w // b, b, 3).mean(axis=(1, 3))
+        uv = puv_of(bm)
+        rates = []
+        for f in bm.faces:
+            a, c, d = (l[uv].uv for l in f.loops[:3])
+            area = abs((c - a).cross(d - a)) / 2
+            if f.calc_area() > 1e-6 and area > 1e-9:
+                rates.append((math.sqrt(area / f.calc_area()), f.calc_area()))
+        rates.sort()
+        half, run = sum(r[1] for r in rates) / 2, 0.0
+        for rate, area in rates:
+            run += area
+            if run >= half:
+                self.rate = rate  # texture units per metre on most of the body
+                break
+        self.spots = []
+
+    def shade(self, part, face):
+        """Mean colour under a face."""
+        uv = puv_of(part)
+        at = [l[uv].uv.copy() for l in face.loops]
+        mid = sum(at, Vector((0, 0))) / len(at)
+        rows, cols = self.blocks.shape[:2]
+        found = [self.blocks[int(p.y % 1.0 * rows) % rows, int(p.x % 1.0 * cols) % cols] for p in [mid] + [mid.lerp(q, 0.5) for q in at]]
+        return np.mean(found, axis=0)
+
+    def spot(self, colour):
+        """(centre u, centre v, half width) of the best clean square of that colour, or None."""
+        for known, where in self.spots:
+            if np.linalg.norm(known - colour) < 0.07:
+                return where
+        off = np.linalg.norm(self.blocks - colour, axis=2)
+        best = None
+        # Large and even first; realistic fur is streaky, so a rougher spot will do after that.
+        for size, most, usual in [(n, 0.16, 0.09) for n in (20, 16, 12, 9, 7)] + [(n, 0.26, 0.14) for n in (12, 9, 7, 5, 4, 3)]:
+            view = np.lib.stride_tricks.sliding_window_view(off, (size, size))
+            worst, mean = view.max(axis=(2, 3)), view.mean(axis=(2, 3))
+            score = np.where(worst < most, mean, 9.0)
+            y, x = np.unravel_index(score.argmin(), score.shape)
+            if score[y, x] < usual:
+                b = self.BLOCK
+                best = ((x + size / 2) * b / self.w, (y + size / 2) * b / self.h, (size / 2 * b - 2) / self.w)
+                break
+        self.spots.append((colour, best))
+        return best
+
+    def cover(self, part, faces, colour):
+        """Marks the faces; finish() lays the fur on once the mesh has its final shape."""
+        where = self.spot(colour)
+        if where is not None:
+            for f in faces:
+                f.material_index = 1 + next(i for i, known in enumerate(self.spots) if known[1] is where)
+
+    def finish(self, data):
+        bm = bmesh.new()
+        bm.from_mesh(data)
+        uv = puv_of(bm)
+        for f in bm.faces:
+            if f.material_index == 0:
+                continue
+            u, v, half = self.spots[f.material_index - 1][1]
+            f.material_index = 0
+            f.normal_update()
+            n = [abs(c) for c in f.normal]
+            a, b = ((1, 2), (0, 2), (0, 1))[n.index(max(n))]
+            at = [(l.vert.co[a] * self.rate, l.vert.co[b] * self.rate) for l in f.loops]
+            low = [min(p[k] for p in at) for k in (0, 1)]
+            wide = [max(p[k] for p in at) - low[k] for k in (0, 1)]
+            fit = min(1.0, 2 * half / max(*wide, 1e-6))
+            # Every face lies whole inside the clean square, at the scale of the body's own fur.
+            room = [2 * half - w * fit for w in wide]
+            start = [low[k] % room[k] if room[k] > 1e-6 else 0.0 for k in (0, 1)]
+            for l, p in zip(f.loops, at):
+                l[uv].uv = (u - half + start[0] + (p[0] - low[0]) * fit, v - half + start[1] + (p[1] - low[1]) * fit)
+        bm.to_mesh(data)
+        bm.free()
+
+
+def one_colour(part, fur, height):
+    """Faces of a foot above `height` that differ from the foot's own colour get its fur."""
+    shade = {f: fur.shade(part, f) for f in part.faces}
+    front = [f for f in part.faces if f.calc_center_median().z < height]
+    own = min(front, key=lambda f: sum(np.linalg.norm(shade[f] - shade[g]) * g.calc_area() for g in front))
+    fur.cover(part, [f for f in part.faces if f.calc_center_median().z > height and np.linalg.norm(shade[f] - shade[own]) > 0.08], shade[own])
 
 
 def bone(bones, *names):
@@ -188,6 +442,8 @@ def build(source, target, cfg):
     bm.from_mesh(mesh.data)
     deform, uv = bm.verts.layers.deform.verify(), bm.loops.layers.uv.verify()
     mat = mesh.data.materials[0]
+    links = [l for l in mat.node_tree.links if l.to_socket.name == "Base Color" and l.from_node.type == "TEX_IMAGE"]
+    fur = Fur(links[0].from_node.image if links else next(n.image for n in mat.node_tree.nodes if n.type == "TEX_IMAGE"), bm)
 
     def weight(v, wanted):
         return sum(w for g, w in v[deform].items() if names[g] in wanted)
@@ -198,10 +454,7 @@ def build(source, target, cfg):
         near = [v.co for v in bm.verts if weight(v, arm_names[side]) > 0.5]
         tip = max(near, key=lambda c: (c - start).length)
         along = (tip - start)
-        if arm_names[side][1] in bones:
-            elbow = bones[arm_names[side][1]][0]
-        else:
-            elbow = start + along * 0.48
+        elbow = start + along * cfg["upper_arm"] / (cfg["upper_arm"] + cfg["lower_arm"])
         arms[side] = (start, elbow, tip)
 
     head_bone = bone(bones, "Head")[0]
@@ -220,26 +473,42 @@ def build(source, target, cfg):
     planes = {}
     for side, (start, elbow, tip) in arms.items():
         zone = [f for f in bm.faces if not f[tag] and any(weight(v, arm_names[side]) > 0.02 for v in f.verts)]
-        first = (elbow - start).normalized()
-        planes[side] = (start + first * cfg["shoulder"], first, elbow, (tip - start).normalized())
-        cut(zone, planes[side][0], planes[side][1])
+        first = (tip - start).normalized()
+        planes[side] = (start + first * cfg["shoulder"], first, elbow, first)
+        cut(zone, planes[side][0], first)
+        zone = [f for f in bm.faces if not f[tag] and any(weight(v, arm_names[side]) > 0.02 for v in f.verts)]
+        cut(zone, start + first * cfg["arm_from"], first)
         zone = [f for f in bm.faces if not f[tag] and any(weight(v, arm_names[side]) > 0.02 for v in f.verts)]
         cut(zone, planes[side][2], planes[side][3])
-    for height in (neck, cfg["waist"], cfg["hip"]):
+    for height in (neck, cfg["waist"], cfg["hip"], cfg["leg_split"] or cfg["hip"]):
         zone = [f for f in bm.faces if not f[tag] and not any(
             weight(v, arm_names[s]) > 0.4 and (v.co - planes[s][0]).dot(planes[s][1]) > 1e-4 for s in arms for v in f.verts)]
         cut(zone, Vector((0, 0, height)), Vector((0, 0, 1)))
+
+    slopes = {}
+    if cfg["crotch"]:
+        x, z = cfg["crotch"]
+        for side in arms:
+            slopes[side] = (Vector((x * side, 0, z)), Vector((side, 0, -1.2)).normalized())
+            cut([f for f in bm.faces if not f[tag] and f.calc_center_median().z < cfg["hip"]], *slopes[side])
 
     def label(centre, faces):
         verts = {v for f in faces for v in f.verts}
         for side in arms:
             if sum(weight(v, arm_names[side]) for v in verts) / len(verts) > 0.2 and (centre - planes[side][0]).dot(planes[side][1]) > 0:
                 tail = "_L" if side < 0 else "_R"
+                if (centre - arms[side][0]).dot(planes[side][1]) < cfg["arm_from"]:
+                    return "Cuff" + tail  # between the body's cut and the arm's
                 return ("LowerArm" if (centre - planes[side][2]).dot(planes[side][3]) > 0 else "UpperArm") + tail
         if centre.z > neck:
             return "Head"
         if centre.z < cfg["hip"] and centre.y > cfg["tail_y"]:
+            at, out = slopes.get(-1 if centre.x < 0 else 1, (centre, centre))
+            if (centre - at).dot(out) < 0:
+                return "Shank"
             return "Foot_L" if centre.x < 0 else "Foot_R"
+        if cfg["leg_split"] and cfg["hip"] < centre.z < cfg["leg_split"] and centre.y > cfg["tail_y"]:
+            return "Shank"  # modelled legs that would hang stiffly from the body; the leg parts replace them
         return "Torso" if centre.z > cfg["waist"] else "Pelvis"
 
     groups = {}
@@ -251,10 +520,14 @@ def build(source, target, cfg):
             for f in group:
                 groups.setdefault(label(f.calc_center_median(), [f]), []).append(f)
 
+    groups.pop("Shank", None)
+    for tail in ("_L", "_R"):
+        groups.pop("Cuff" + tail, None)
     pieces = {}
     for name, faces in groups.items():
         part = bmesh.new()
         puv = part.loops.layers.uv.new("UVMap")
+        part.verts.layers.int.new("inner")
         copies = {}
         for f in faces:
             verts = [copies.setdefault(v, None) or copies.__setitem__(v, part.verts.new(v.co)) or copies[v] for v in f.verts]
@@ -269,73 +542,67 @@ def build(source, target, cfg):
         for crumb in islands(part)[1:]:
             if len(crumb) < 6 and any(e.is_boundary for f in crumb for e in f.edges):
                 bmesh.ops.delete(part, geom=crumb, context="FACES")
-        cap(part, puv, cfg["cap_rise"], cfg["hip_rise"])
+        cap(part, puv, cfg["cap_rise"], cfg["hip_rise"], fur, name == "Head", base_of(name) == "Foot" or (cfg["plain_arms"] and "Arm" in name), name in ("Torso", "Pelvis"))
+        if name == "Torso":
+            # The arm holes tear along the coarse faces; smooth the torn edge and its cap into a shoulder.
+            for _ in range(cfg["shoulder_smooth"]):
+                for v, to in [(v, sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges))
+                              for v in part.verts if v.link_edges and cfg["waist"] + 0.02 < v.co.z < neck - 0.01
+                              and any((v.co - arms[s][0]).length < 0.2 and v.co.x * s > 0.1 for s in arms)]:
+                    v.co = v.co.lerp(to, 0.5)
         pieces[name] = part
 
     # The short legs of the toys have no geometry of their own: fur capsules from the belly patch.
     pelvis = [f for f in groups.get("Pelvis", []) if f.is_valid]
     for side, tail in ((-1, "_L"), (1, "_R")):
-        hip = B((0.3 * side, 0.25, 0.1))
+        hip = B((0.3, 0.25, 0.1))  # one side for both: the arms' shade differs from left to right
         patch = min(pelvis, key=lambda f: (f.calc_center_median() - hip).length)
         uv_at = sum((l[uv].uv for l in patch.loops), Vector((0, 0))) / len(patch.loops)
-        for name, length in (("UpperLeg", 0.17), ("LowerLeg", 0.19)):
+        coat = fur.shade(bm, patch)
+        for name, length in (("UpperLeg", 0.05), ("LowerLeg", 0.06)):
             part = bmesh.new()
             puv = part.loops.layers.uv.new("UVMap")
-            r = cfg["leg_radius"] * (1.0 if name == "UpperLeg" else 0.88)
-            bmesh.ops.create_uvsphere(part, u_segments=8, v_segments=5, radius=r)
+            r = cfg["leg_radius"] * (0.82 if name == "UpperLeg" else 0.96)
+            bmesh.ops.create_uvsphere(part, u_segments=cfg["round"], v_segments=cfg["round"] - 2, radius=r)
             place = frame(name, side)
             for v in part.verts:
-                v.co.z *= (length * 0.5 + r * 0.4) / r
+                v.co.z += math.copysign(length, v.co.z) if abs(v.co.z) > 1e-5 else 0.0
+                v.co.z = max(v.co.z, -0.128)  # not into the floor
                 v.co = place.translation + v.co
             for f in part.faces:
                 f.smooth = True
                 for l in f.loops:
                     spot = l.vert.co - place.translation
                     l[puv].uv = uv_at + Vector((spot.x, spot.z)) * 0.08
+            fur.cover(part, part.faces, coat)
             pieces[name + tail] = part
-
     for name, part in pieces.items():
         base, side = name.rsplit("_", 1)[0], (-1 if name.endswith("_L") else 1)
         place = frame(base, side if "_" in name else 0)
         if base in ("UpperArm", "LowerArm"):
-            start, elbow, tip = arms[side]
-            a, b = (start, elbow) if base == "UpperArm" else (elbow, tip)
-            length = cfg["upper_arm"] if base == "UpperArm" else cfg["lower_arm"]
-            down = (b - a).normalized()
+            # Both halves keep the modelled arm's own shape and lie on one straight line: SpazVisual draws
+            # them as one limb, so the elbow never shows.
+            start, _, tip = arms[side]
+            down = (tip - start).normalized()
             front = B((0, 0, -1))
             front = (front - down * front.dot(down)).normalized()
             across = front.cross(-down).normalized()  # x of the body frame: y (front) cross z (up the arm)
-            stretch = length / (b - a).length
+            stretch = (cfg["upper_arm"] + cfg["lower_arm"]) / (tip - start).length
             rot = place.to_3x3()
             body_x, body_up, body_front = rot @ B((1, 0, 0)), rot @ B((0, 0, 1)), rot @ B((0, 1, 0))
-            joint = place.translation + rot @ B((-0.02 * side if base == "UpperArm" else 0.0, 0, 0.1 if base == "UpperArm" else 0.08))
-            joint += Vector((cfg["arm_out"] * side, 0, 0))
+            shoulder = place.translation + body_up * (0.1 if base == "UpperArm" else 0.08 + cfg["upper_arm"])
             w = cfg["arm_width"]
             for v in part.verts:
-                rel = v.co - a
-                v.co = joint + body_x * rel.dot(across) * w - body_up * rel.dot(down) * stretch + body_front * rel.dot(front) * w
-            # A ball that stays inside the neighbour at any angle: at the body's real shoulder, and at the elbow.
-            patch = min(part.faces, key=lambda f: ((f.calc_center_median() - joint).length, f.index))
-            flat = sum((l[puv_of(part)].uv for l in patch.loops), Vector((0, 0))) / len(patch.loops)
-            balls = [(cfg["elbow_ball"], 0.0, joint)]
-            if base == "UpperArm":
-                balls = [(cfg["shoulder_ball"], cfg["arm_out"], joint)]
-            for r, reach, at in balls:
-                known = set(part.verts)
-                bmesh.ops.create_uvsphere(part, u_segments=8, v_segments=5, radius=r)
-                for v in [v for v in part.verts if v not in known]:
-                    for l in v.link_loops:
-                        l[puv_of(part)].uv = flat + Vector((v.co.x, v.co.y)) * 0.05
-                    v.co.x *= (r + reach * 0.5) / r
-                    v.co += at - Vector((reach * 0.5 * side, 0, 0))
-                    for f in v.link_faces:
-                        f.smooth = True
+                rel = v.co - start
+                v.co = shoulder + body_x * rel.dot(across) * w - body_up * rel.dot(down) * stretch + body_front * rel.dot(front) * w
         elif base == "Foot":
-            xs = [v.co.x for v in part.verts]
+            if cfg["instep"]:
+                one_colour(part, fur, cfg["instep"])
+            # As far apart as modelled (the foot bodies are closer together and the feet would merge).
             ys = [v.co.y for v in part.verts]
-            shift = place.translation - Vector(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, 0))
+            shift = place.translation.y - (min(ys) + max(ys)) / 2 + cfg["foot_forward"]
             for v in part.verts:
-                v.co += Vector((shift.x, shift.y + cfg["foot_forward"], 0))
+                v.co = Vector((max(abs(v.co.x) * cfg["body_width"], 0.004) * side, v.co.y + shift, v.co.z))
         neck_to = cfg["neck_to"] or neck
         for v in part.verts:
             if base == "Head":
@@ -343,24 +610,49 @@ def build(source, target, cfg):
             elif base in ("Torso", "Pelvis"):
                 if v.co.z > cfg["waist"]:
                     v.co.z = cfg["waist"] + (v.co.z - cfg["waist"]) * (neck_to - cfg["waist"]) / (neck - cfg["waist"])
+                elif base == "Pelvis":
+                    # Pulled up to show the legs.
+                    top, low = cfg["waist"], cfg["leg_split"] or cfg["hip"]
+                    if v.co.z > low:
+                        v.co.z = top - (top - v.co.z) * (top - cfg["belly_bottom"]) / (top - low)
+                    else:  # a hanging tail
+                        v.co.z *= cfg["belly_bottom"] / low
+                    if v.co.y > cfg["tail_y"]:  # a round seat instead of a skirt around the legs
+                        drop = min(1.0, max(0.0, (cfg["seat"] - v.co.z) / (cfg["seat"] - cfg["belly_bottom"])))
+                        v.co.x *= 1.0 - 0.3 * drop * drop
+                        v.co.y *= 1.0 - 0.3 * drop * drop
                 v.co.x *= cfg["body_width"]
                 v.co.y *= cfg["body_width"]
+    ahead = skull_fit(pieces["Head"], cfg["head_most"])
+    for v in pieces["Torso"].verts:
+        v.co.y += ahead * 0.6 * min(1.0, max(0.0, (v.co.z - 0.5) / 0.24))
+    for name, part in pieces.items():
+        base, side = name.rsplit("_", 1)[0], (-1 if name.endswith("_L") else 1)
+        if base in SOLID:
+            place = frame(base, side if "_" in name else 0)
+            axis, half, radius = SOLID[base]
+            hold(part, place.translation, place.to_3x3() @ B(axis), half, radius, loose=base == "Head")
     for part in pieces.values():
         bmesh.ops.triangulate(part, faces=part.faces)
-    total = {n: len(p.faces) for n, p in pieces.items()}
-    ratio = min(1.0, cfg["limit"] / sum(total.values()))
+    total = sum(len(p.faces) for p in pieces.values())
+    if total > cfg["limit"]:
+        # Reduced again after the cut, rims and belly patches would tear: start over from a lighter whole.
+        fewer = int(cfg["source_tris"] - max(12, (total - cfg["limit"]) * 0.45))
+        if fewer < 300:
+            raise SystemExit("cannot get below %d triangles" % cfg["limit"])
+        return build(source, target, dict(cfg, source_tris=fewer))
+    print("   source tris", cfg["source_tris"], {n: len(p.faces) for n, p in pieces.items()})
     bpy.data.objects.remove(mesh)
     bm.free()
     for name, part in pieces.items():
         bmesh.ops.recalc_face_normals(part, faces=part.faces)
         data = bpy.data.meshes.new(name)
+        data.materials.append(mat)
         part.to_mesh(data)
         part.free()
-        data.materials.append(mat)
         obj = bpy.data.objects.new(name, data)
         bpy.context.scene.collection.objects.link(obj)
-        if ratio < 1.0 and len(data.polygons) > 90:
-            reduce_to(obj, ratio * 0.97)
+        fur.finish(data)
         base, side = name.rsplit("_", 1)[0], (-1 if name.endswith("_L") else 1)
         place = frame(base, side if "_" in name else 0)
         data.transform(place.inverted())

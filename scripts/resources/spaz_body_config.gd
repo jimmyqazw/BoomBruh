@@ -90,6 +90,21 @@ extends Resource
 @export var arm_swing: float = 0.6  ## spaz_node.h:706
 @export var idle_sway: float = 0.05  ## spaz_node.h:707
 
+@export_group("Liveliness")
+## Asked for by the PO (2026-12-20). The original breathes and looks around too, but less visibly.
+@export var breath_rate: float = 3.2  ## Radians per second, one breath in 2 s (original 5.0, N:2488)
+@export var breath_lift: float = 0.02  ## Metres the body rises and sinks (N:3131)
+@export var breath_swell: float = 0.035  ## How much the drawn chest grows; no physics
+@export var look_yaw: float = 0.75  ## Farthest idle look to a side, radians (P:918-927)
+@export var look_pause: Vector2 = Vector2(1.4, 4.0)  ## Shortest and longest wait between idle looks, seconds
+@export var turn_look: float = 1.0  ## Farthest the head turns ahead of the body, radians (P:907-914)
+@export var head_speed: float = 30.0  ## How fast the head goes to where it should look, per second
+@export var body_turn_speed: float = 14.0  ## Radians per second the body comes round behind the head
+@export_range(0.0, 1.0) var idle_stride: float = 0.15  ## Feet drawn together at rest, else the split stance tips the pelvis (original 1, N:2430)
+@export_range(0.0, 1.0) var drawn_pelvis_sway: float = 0.5  ## Share of a hard fold at the waist that a model shows; while walking the belly stays in line with the chest
+@export var step_toe: float = 0.35  ## How far the toes tip up and down in a step, radians
+@export var foot_level_speed: float = 18.0  ## How fast the feet turn level, per second
+
 
 func is_valid() -> bool:
 	for property: Dictionary in get_property_list():

@@ -168,7 +168,7 @@ blender -b --factory-startup --python rig_tripo.py -- shiba_body.glb 原檔.glb 
 blender -b --factory-startup --python prep_parts.py -- 原檔.glb shiba_parts.glb parts_shiba.json renders_parts
 ```
 
-- `shiba.glb`（0.43 MB、2,898 tris、9 根骨頭）放到 `assets/models/characters/`。
+- `shiba.glb`（0.43 MB、2,898 tris、9 根骨頭）已封存於 `sources/archived_characters/`，遊戲不再使用。
 - `shiba_parts.glb`（六分件，給試玩頁算物理）放到 `tools/prototype/floppy/`。
 - 腿的部件從臀部開始，所以 `parts_shiba.json` 的 Foot 關節用 `UpLeg`（髖關節），不是腳踝。
 
@@ -202,7 +202,7 @@ blender -b --factory-startup --python rig_tripo.py -- bear_body.glb 原檔.glb b
 blender -b --factory-startup --python prep_parts.py -- 原檔.glb bear_parts.glb parts_bear.json renders_parts
 ```
 
-結果：`bear.glb`（0.46 MB、2,898 tris、9 根骨頭）放到 `assets/models/characters/`；`bear_parts.glb` 放到 `tools/prototype/floppy/`。
+結果：`bear.glb`（0.46 MB、2,898 tris、9 根骨頭）已封存於 `sources/archived_characters/`；`bear_parts.glb` 放到 `tools/prototype/floppy/`。
 
 ## 道具：炸彈、道具箱、球
 

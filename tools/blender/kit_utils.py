@@ -3,7 +3,7 @@ checker for the .glb files in assets/models/ that runs without Blender.
 
 Check every model (plain Python 3, no Blender needed; exit code 1 if any model fails):
     python -I tools/blender/kit_utils.py check assets/models
-    python -I tools/blender/kit_utils.py check assets/models/characters/bear.glb
+    python -I tools/blender/kit_utils.py check assets/models/characters/teddy_bear.glb
 
 Use from a Blender script (blender -b --python your_script.py):
     import sys; sys.path.insert(0, 'tools/blender'); import kit_utils as kit
@@ -19,7 +19,7 @@ What is checked (the category is the folder under assets/models/):
     of the size for arenas).
   - bombs (bomb_*, not the land mine): body diameter 0.60 m (+-3 %).
   - characters (BLENDER_PIPELINE.md section 2):
-      height 1.18 m (+-2 %);
+      height 1.18 m at the skull, ears and horns up to 30 % above;
       exactly the 13 rigid parts by name, no skin or armature, one shared material;
       every part closed, its origin at its rigid body (PARTS below, +-3 cm), left on -X;
       front: the feet sit toward -Z (Blender -Y).
@@ -31,7 +31,7 @@ PARTS = {'Head': (0, 0.95, 0), 'Torso': (0, 0.497, 0), 'Pelvis': (0, 0.374, 0.00
 for _side, _sign in (('_L', -1), ('_R', 1)):
     PARTS.update({'UpperArm' + _side: (0.161 * _sign, 0.504, 0.03), 'LowerArm' + _side: (0.153 * _sign, 0.385, -0.013),
                   'UpperLeg' + _side: (0.095 * _sign, 0.28, 0.0), 'LowerLeg' + _side: (0.088 * _sign, 0.125, 0.0),
-                  'Foot' + _side: (0.085 * _sign, 0.085, -0.08)})
+                  'Foot' + _side: (0.085 * _sign, 0.075, -0.08)})
 CATEGORIES = {
     # folder: (origin rule, triangle limit or None)
     'characters': ('floor', 3000),
@@ -200,7 +200,8 @@ def check_glb(path, category=None):
 
 def check_character(r, js, binc, wm, parent, mesh_pts, size):
     nodes = js['nodes']
-    if abs(size[1] - CHAR_HEIGHT) > CHAR_HEIGHT * 0.02: r.error(f'height {size[1]:.3f} m, should be {CHAR_HEIGHT}')
+    # The skull reaches CHAR_HEIGHT, the top of the head body; ears and horns may stand above it.
+    if not CHAR_HEIGHT * 0.99 <= size[1] <= CHAR_HEIGHT * 1.3: r.error(f'height {size[1]:.3f} m, should be {CHAR_HEIGHT} plus ears')
     if js.get('skins') or any('skin' in n for n in nodes): r.error('characters are rigid parts: no skin or armature')
     by_name = {n.get('name'): i for i, n in enumerate(nodes) if 'mesh' in n}
     missing = [p for p in PARTS if p not in by_name]

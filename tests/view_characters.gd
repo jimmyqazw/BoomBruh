@@ -1,11 +1,11 @@
 extends Node3D
 ## T-518: every character model on its real ragdoll body.
-## Look: godot --path . res://tests/view_characters.tscn   (all nine; they idle, walk, punch, fall and get up in turn)
+## Look: godot --path . res://tests/view_characters.tscn   (all six; they idle, walk, punch, fall and get up in turn)
 ## Check: godot --headless --path . res://tests/view_characters.tscn -- --check
 ##   Parts, closed surfaces, triangles, no skin, and that linked parts stay inside each other while moving.
 ## Pictures (needs a window): -- --shots=/some/folder
 
-const CHARACTERS: Array[String] = ["bear", "penguin", "shiba", "teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon"]
 const PATH: String = "res://assets/models/characters/%s.glb"
 const BODY: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
 const SPACING: float = 1.6
@@ -195,8 +195,8 @@ func _sample(index: int, act: String) -> void:
 	var actor: SpazBody = _actors[index]
 	for child: StringName in PARENT_OF:
 		var parent: StringName = PARENT_OF[child]
-		var a: Transform3D = actor.parts[SpazBody.PART_NAMES.find(child)].global_transform
-		var b: Transform3D = actor.parts[SpazBody.PART_NAMES.find(parent)].global_transform
+		var a: Transform3D = actor.visual.drawn(SpazBody.PART_NAMES.find(child))
+		var b: Transform3D = actor.visual.drawn(SpazBody.PART_NAMES.find(parent))
 		var key: String = "%s %s %s" % [CHARACTERS[index], act, child]
 		_samples[key] = _samples.get(key, 0) + 1
 		if not _overlap(shapes[child] as Dictionary, shapes[parent] as Dictionary, b.affine_inverse() * a) \

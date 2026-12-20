@@ -32,6 +32,11 @@ const BROKEN_JOINTS: Dictionary[int, Array] = {
 	J_NECK: [], J_PELVIS: [], J_SHOULDER_L: [J_ARM_IK_L], J_SHOULDER_R: [J_ARM_IK_R], J_HIP_L: [J_LEG_IK_L],
 	J_HIP_R: [J_LEG_IK_R], J_ELBOW_L: [J_ARM_IK_L], J_ELBOW_R: [J_ARM_IK_R], J_KNEE_L: [J_LEG_IK_L], J_KNEE_R: [J_LEG_IK_R]}
 
+## Joint -> the limb drawn from that joint to the next one.
+const SPANS: Dictionary[int, int] = {
+	J_SHOULDER_L: Part.UPPER_ARM_L, J_ELBOW_L: Part.UPPER_ARM_L, J_SHOULDER_R: Part.UPPER_ARM_R, J_ELBOW_R: Part.UPPER_ARM_R,
+	J_HIP_L: Part.UPPER_LEG_L, J_KNEE_L: Part.UPPER_LEG_L, J_HIP_R: Part.UPPER_LEG_R, J_KNEE_R: Part.UPPER_LEG_R}
+
 @export var config: SpazBodyConfig = DEFAULT_CONFIG
 @export var body_color: Color = Color(0.48, 0.61, 0.73):
 	set(value):
@@ -101,6 +106,8 @@ var _jump_left: float = 0.0
 var _punch_age: float = 10.0
 var _punch_right: bool = true
 var _clock: float = 0.0
+## Breathing starts anew at each stop: no jolt, and a crowd does not breathe in step.
+var _breath: float = 0.0
 var _ball_size: float = 1.0
 var _roller_shape: SphereShape3D
 var _last_stand_gain: Vector2 = Vector2(-1.0, -1.0)
@@ -122,7 +129,12 @@ var _dizzy: float = 0.0
 var _held: RigidBody3D
 var _hold_joint: RID
 var _hold_handle: Vector3 = Vector3.ZERO
-var _head_back: bool = false
+var _neck_turn: Vector3 = Vector3.ZERO
+var _look: Vector3 = Vector3.ZERO
+var _look_left: float = 1.0
+## Heading of the trunk. It follows `_facing` a moment later, so the head is seen to turn first.
+var _body_facing: Vector3 = Vector3.FORWARD
+var _turn_left: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -277,6 +289,8 @@ func break_apart() -> void:
 			if _joints[index].is_valid():
 				PhysicsServer3D.free_rid(_joints[index])
 				_joints[index] = RID()
+				if visual != null and SPANS.has(index):
+					visual.spans.erase(SPANS[index])
 
 
 func jump() -> bool:
@@ -392,6 +406,7 @@ func teleport(to: Transform3D) -> void:
 	_previous_velocity = Vector3.ZERO
 	_accel = Vector3.ZERO
 	_facing = -base.basis.z
+	_body_facing = _facing
 	global_transform = base
 	_synced = base
 
@@ -412,6 +427,7 @@ func _follow() -> void:
 		if is_holding():
 			_held.global_transform = move * _held.global_transform
 		_facing = (move.basis * _facing).normalized()
+		_body_facing = (move.basis * _body_facing).normalized()
 		_previous_velocity = move.basis * _previous_velocity
 		_direction = Vector2.ZERO
 		torso_at = move * torso_at
@@ -437,6 +453,7 @@ func _physics_process(delta: float) -> void:
 	var step: float = minf(delta, 0.05)
 	var steps: float = step / SOURCE_STEP
 	_clock += step
+	_breath = 0.0 if move_input != Vector2.ZERO or is_limp() else fposmod(_breath + config.breath_rate * step, TAU)
 	_jump_left = maxf(0.0, _jump_left - step)
 	_punch_age += step
 	var torso_state: PhysicsDirectBodyState3D = _states[Part.TORSO]
@@ -464,6 +481,10 @@ func _physics_process(delta: float) -> void:
 	var stand_at: Transform3D = _update_stand(torso_at, roller_state, spin, moving, steps)
 	_update_legs(stand_at, roller_state.angular_velocity.length(), out, steps)
 	_update_arms(torso_at, out, moving)
+	_level_feet(out, step)
+	_update_head(torso_at, wanted, out, step)
+	if visual != null:
+		visual.swell = 0.0 if moving or out else sin(_breath) * config.breath_swell
 
 
 ## Spinning fast for 120 steps knocks a character out (N:2750-2766).
@@ -645,7 +666,7 @@ func _update_roller(velocity: Vector3, out: bool, moving: bool, steps: float) ->
 		_set_linear(roller, config.roller_spring * (config.jump_spring_scale if jumping else Vector2.ONE))
 	var offset: float = (1.0 - size) * 0.3 - (jump_push if jumping else 0.0)
 	if not moving:
-		offset -= sin(_clock * 5.0) * 0.02
+		offset -= sin(_breath) * config.breath_lift
 	PhysicsServer3D.generic_6dof_joint_set_param(roller, 1, PhysicsServer3D.G6DOF_JOINT_LINEAR_SPRING_EQUILIBRIUM_POINT, offset)
 
 
@@ -668,13 +689,22 @@ func _update_stand(torso_at: Transform3D, roller_state: PhysicsDirectBodyState3D
 	tilt *= 0.0 if absf(spin) > 10.0 else lean
 	if moving and _direction.length_squared() > 0.0001:
 		_facing = Vector3(_direction.x, 0.0, _direction.y).normalized()
+		_turn_left = 0.25
+	elif _turn_left > 0.0 and not is_limp():
+		_turn_left -= steps * SOURCE_STEP  # a short tap still brings the body all the way round
 	else:
 		var ahead: Vector3 = -torso_at.basis.z
 		ahead.y = 0.0
 		if ahead.distance_squared_to(_facing) > 0.0025 and ahead.length_squared() > 0.0001:
 			_facing = ahead.normalized()
 	var up: Vector3 = Vector3(tilt.x, 1.0, tilt.y).normalized()
-	var side: Vector3 = _facing.cross(up).normalized()
+	var behind: float = _body_facing.signed_angle_to(_facing, Vector3.UP)
+	if is_finite(behind) and not is_limp():
+		var most: float = config.body_turn_speed * steps * SOURCE_STEP
+		_body_facing = _body_facing.rotated(Vector3.UP, clampf(behind, -most, most)).normalized()
+	else:
+		_body_facing = _facing
+	var side: Vector3 = _body_facing.cross(up).normalized()
 	var basis_now: Basis = Basis(side, up, side.cross(up))
 	var height: float = roller_state.transform.origin.y + 0.2
 	var stand_at: Transform3D = Transform3D(basis_now, Vector3(torso_at.origin.x, height, torso_at.origin.z))
@@ -720,7 +750,7 @@ func _update_legs(stand_at: Transform3D, ball_spin: float, out: bool, steps: flo
 	_roll = fposmod(_roll - lerpf(1.0, 0.8, run_gas) * 0.021 * maxf(ball_spin - 0.1, 0.0) * steps, TAU)
 	var lift: float = stretch * 0.14 * sin(_roll)
 	var base: float = -0.4 - (1.0 - stretch) * 0.2 + 0.055 * run_gas - (0.3 if _jump_left > 0.0 else 0.0)
-	var stride: float = 0.22 * cos(_roll) * lerpf(1.0, 1.35, run_gas)
+	var stride: float = 0.22 * cos(_roll) * lerpf(1.0, 1.35, run_gas) * lerpf(config.idle_stride, 1.0, stretch)
 	var to_pelvis: Transform3D = _states[Part.PELVIS].transform.affine_inverse() * stand_at
 	_set_target(J_LEG_IK_L, to_pelvis * _v(config.step_separation, base + lift, stride))
 	_set_target(J_LEG_IK_R, to_pelvis * _v(-config.step_separation, base - lift, -stride))
@@ -784,11 +814,76 @@ func _update_arms(torso_at: Transform3D, out: bool, moving: bool) -> void:
 		_neck_out = out
 		_set_linear(_joints[J_NECK], config.neck_out_linear if out else config.neck_linear)
 		_set_angular(_joints[J_NECK], config.neck_out_angular if out else config.neck_angular)
-	if holding != _head_back and _joints[J_NECK].is_valid():
-		# Look up to keep out of the arms' way (P:882-892). Jolt wants the negated angle.
-		_head_back = holding
-		PhysicsServer3D.generic_6dof_joint_set_param(_joints[J_NECK], 0,
-			PhysicsServer3D.G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT, 0.5 if holding else 0.0)
+
+
+## The head turns to where the player steers before the body has come round, and looks around now and
+## then while standing (P:882-930). Holding something, it tips back out of the arms' way.
+func _update_head(torso_at: Transform3D, wanted: Vector2, out: bool, step: float) -> void:
+	var turn: Vector3 = Vector3.ZERO
+	if out:
+		_look = Vector3.ZERO
+		_look_left = config.look_pause.x
+	elif wanted.length_squared() > 0.01:
+		_look = Vector3.ZERO
+		_look_left = config.look_pause.x
+		var ahead: Vector3 = -torso_at.basis.z
+		var heading: Vector2 = Vector2(ahead.x, ahead.z)
+		if heading.length_squared() > 0.04:
+			turn.y = clampf(-heading.angle_to(wanted), -config.turn_look, config.turn_look)
+	elif is_holding() or _punch_age < PUNCH_SECONDS:
+		# A glance turns the trunk a little, which would spoil the aim of a throw.
+		_look = Vector3.ZERO
+		_look_left = config.look_pause.x
+	else:
+		_look_left -= step
+		if _look_left <= 0.0:
+			_look_left = _rng.randf_range(config.look_pause.x, maxf(config.look_pause.x, config.look_pause.y))
+			var back: bool = _look != Vector3.ZERO and _rng.randf() < 0.45
+			_look = Vector3.ZERO if back else Vector3(_rng.randf_range(-0.12, 0.12),
+				_rng.randf_range(0.4, 1.0) * config.look_yaw * (1.0 if _rng.randf() < 0.5 else -1.0), 0.0)
+		turn = _look
+	if is_holding():
+		turn = Vector3(0.5, 0.0, 0.0)
+	if not out and not carried and balance > 0.0 and absf(turn.y) > 0.05:
+		# The neck alone drags the heavy head behind the body. Only its sideways spin is set, and only
+		# while it looks aside: nodding is part of how a walk starts (measured, walk_t90).
+		var state: PhysicsDirectBodyState3D = _states[Part.HEAD]
+		var goal: Basis = torso_at.basis.orthonormalized() * Basis.from_euler(turn)
+		var speed: float = config.head_speed if wanted.length_squared() > 0.01 else config.head_speed * 0.2
+		var spin: Vector3 = state.angular_velocity
+		spin.y = clampf(_spin_to(state.transform.basis, goal, minf(speed, 0.9 / maxf(step, 0.001))).y, -config.max_spin, config.max_spin)
+		state.angular_velocity = spin
+	if turn.distance_squared_to(_neck_turn) < 0.0004 or not _joints[J_NECK].is_valid():
+		return
+	_neck_turn = turn
+	for axis: int in 3:
+		# Jolt wants the negated angle; the joint runs from head to torso, so the signs cancel for x only.
+		PhysicsServer3D.generic_6dof_joint_set_param(_joints[J_NECK], axis,
+			PhysicsServer3D.G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT, turn[axis])
+
+
+## The ankle springs are far too soft to keep the soles down, so the feet turn level on their own.
+## Only their spin is set: each foot is a ball to the physics, so this moves nobody.
+func _level_feet(out: bool, step: float) -> void:
+	if out or frozen or carried or balance <= 0.0:
+		return
+	var level: Basis = Basis.looking_at(_body_facing, Vector3.UP) if _body_facing.length_squared() > 0.01 and absf(_body_facing.y) < 0.9 else Basis.IDENTITY
+	var stretch: float = minf(1.0, _direction.length() * 2.0)
+	for left: bool in [true, false]:
+		var phase: float = _roll if left else _roll + PI
+		var toe: float = config.step_toe * stretch * (maxf(0.0, cos(phase)) - maxf(0.0, sin(phase)) * maxf(0.0, -cos(phase)) * 2.0)
+		var state: PhysicsDirectBodyState3D = _states[Part.FOOT_L if left else Part.FOOT_R]
+		# The foot's own axes: y to the toes, z up (tools/blender/ragdoll_parts.py).
+		var goal: Basis = level * Basis(Vector3.RIGHT, toe - PI * 0.5)
+		state.angular_velocity = _spin_to(state.transform.basis, goal, minf(config.foot_level_speed, 0.9 / maxf(step, 0.001)))
+
+
+static func _spin_to(now: Basis, goal: Basis, rate: float) -> Vector3:
+	var away: Quaternion = (goal * now.orthonormalized().inverse()).get_rotation_quaternion()
+	if away.w < 0.0:
+		away = -away
+	var angle: float = away.get_angle()
+	return away.get_axis() * angle * rate if is_finite(angle) and angle > 0.001 else Vector3.ZERO
 
 
 # --- Joint helpers ----------------------------------------------------------------------------
@@ -904,6 +999,7 @@ func _build_bodies() -> void:
 	var pieces: Array[Array] = []
 	var base: Transform3D = Transform3D(global_basis.orthonormalized(), global_position)
 	_facing = -base.basis.z
+	_body_facing = _facing
 	var pose: Array[Transform3D] = _rest_pose()
 	for index: int in PART_NAMES.size():
 		var body: RigidBody3D = RigidBody3D.new()
@@ -938,6 +1034,8 @@ func _build_bodies() -> void:
 			visual.name = &"BodyMesh"
 			add_child(visual)
 		_graybox_pieces = pieces
+		visual.spans = _limb_spans()
+		visual.pelvis_sway = config.drawn_pelvis_sway
 		_show_model()
 	for index: int in CORE_COUNT:
 		PhysicsServer3D.body_set_max_contacts_reported(parts[index].get_rid(), 4 if index == Part.ROLLER else 2)
@@ -952,6 +1050,25 @@ func _build_bodies() -> void:
 	PhysicsServer3D.body_set_state(_stand, PhysicsServer3D.BODY_STATE_TRANSFORM, base * pose[Part.TORSO])
 
 
+## Upper limb -> [inner part, anchor on it, outer part, anchor on it, own inner end, own outer end].
+func _limb_spans() -> Dictionary[int, Array]:
+	var spans: Dictionary[int, Array] = {}
+	for link: Array in _links():
+		if not SPANS.has(link[0] as int):
+			continue
+		var limb: int = SPANS[link[0] as int]
+		var span: Array = spans.get_or_add(limb, [0, Vector3.ZERO, 0, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
+		if link[2] as int == limb:
+			span[0] = link[1]
+			span[1] = link[4]
+			span[4] = link[5]
+		else:
+			span[2] = link[2]
+			span[3] = link[5]
+			span[5] = link[4]
+	return spans
+
+
 ## Draws the model's parts on their bodies, or the graybox shapes without a model.
 func _show_model() -> void:
 	if visual == null:
@@ -959,18 +1076,30 @@ func _show_model() -> void:
 	var look: Resource = model if model != null else config
 	if _looks.has(look):
 		var ready: Array = _looks[look]
+		visual.trunk = ready[2]
+		visual.pelvis_rest = ready[3]
+		visual.foot_out = ready[4]
 		visual.setup(parts, parts[Part.TORSO], ready[0] as ArrayMesh, body_color if model == null else Color.WHITE, ready[1] as Texture2D)
 		return
 	var pieces: Array[Array] = []
 	var albedo: Texture2D = null
+	var foot_out: float = 0.0
+	var belly: Transform3D = _rest_pose()[Part.PELVIS]
 	var source: Node = model.instantiate() if model != null else null
 	if source != null:
+		# Where the model was cut, so that the waist closes exactly.
+		var torso_node: Node3D = source.find_child("Torso", true, false) as Node3D
+		var pelvis_node: Node3D = source.find_child("Pelvis", true, false) as Node3D
+		if torso_node != null and pelvis_node != null:
+			belly = torso_node.transform.affine_inverse() * pelvis_node.transform
 		for node: Node in source.find_children("*", "MeshInstance3D", true, false):
 			var index: int = PART_NAMES.find(StringName(node.name))
 			var shape: Mesh = (node as MeshInstance3D).mesh
 			if index < 0 or shape == null:
 				continue
 			pieces.append([index, shape, Transform3D.IDENTITY])
+			if index == Part.FOOT_R:
+				foot_out = shape.get_aabb().get_center().x
 			var paint: BaseMaterial3D = shape.surface_get_material(0) as BaseMaterial3D
 			if paint != null and albedo == null:
 				albedo = paint.albedo_texture
@@ -978,7 +1107,8 @@ func _show_model() -> void:
 	if pieces.is_empty():
 		for piece: Array in _graybox_pieces:
 			pieces.append([piece[0], _mesh_for(piece[1] as Shape3D), piece[2]])
-	_looks[look] = [SpazVisual.join(pieces), albedo]
+	_looks[look] = [SpazVisual.join(pieces), albedo,
+		SpazVisual.measure_trunk(pieces, belly) if albedo != null else PackedVector3Array(), belly, foot_out]
 	_show_model()
 
 
