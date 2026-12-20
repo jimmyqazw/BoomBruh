@@ -331,7 +331,10 @@ func _flash(entity: Node3D) -> void:
 		return
 	for child: Node in visuals.find_children("*", "GeometryInstance3D", true, false):
 		var geometry := child as GeometryInstance3D
-		if geometry.material_overlay == null and geometry.visible:
+		if geometry is SpazVisual:
+			(geometry as SpazVisual).set_flash(1.0)
+			meshes.append(weakref(geometry))
+		elif geometry.material_overlay == null and geometry.visible:
 			geometry.material_overlay = HIT_FLASH
 			meshes.append(weakref(geometry))
 	if not meshes.is_empty():
@@ -343,7 +346,9 @@ func _end_flash(id: int) -> void:
 	_flashes.erase(id)
 	for ref: WeakRef in flash.get("meshes", []):
 		var geometry := ref.get_ref() as GeometryInstance3D
-		if is_instance_valid(geometry) and geometry.material_overlay == HIT_FLASH:
+		if is_instance_valid(geometry) and geometry is SpazVisual:
+			(geometry as SpazVisual).set_flash(0.0)
+		elif is_instance_valid(geometry) and geometry.material_overlay == HIT_FLASH:
 			geometry.material_overlay = null
 
 

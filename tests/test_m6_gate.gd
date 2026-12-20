@@ -328,7 +328,7 @@ func _arena_finite() -> bool:
 			return false
 		if body is RigidBody3D and not (body as RigidBody3D).linear_velocity.is_finite():
 			return false
-		if body is CharacterBody3D and not (body as CharacterBody3D).velocity.is_finite():
+		if body is SpazBody and not (body as SpazBody).velocity.is_finite():
 			return false
 	return true
 
@@ -349,7 +349,7 @@ func _live_nodes(root: Node) -> int:
 
 func _actors() -> int:
 	var count: int = 0
-	for node: Node in _registry.arena.find_children("*", "CharacterBody3D", true, false):
+	for node: Node in _registry.arena.find_children("*", "SpazBody", true, false):
 		if not node.is_queued_for_deletion():
 			count += 1
 	return count

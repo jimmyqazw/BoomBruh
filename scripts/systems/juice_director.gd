@@ -170,8 +170,9 @@ func hitstop(entity: Node3D, seconds: float) -> bool:
 		var visuals: Node3D = entity.get_node_or_null(VISUALS) as Node3D
 		if not _usable(visuals):
 			return false
-		_frozen[id] = {"visuals": weakref(visuals), "left": seconds, "local": visuals.transform, "top": visuals.top_level}
+		_frozen[id] = {"visuals": weakref(visuals), "left": seconds, "local": visuals.transform, "top": visuals.top_level, "entity": weakref(entity)}
 		visuals.top_level = true
+		_hold_pose(entity, true)
 	_hold_left = maxf(_hold_left, seconds)
 	hitstop_started.emit(entity, seconds)
 	return true
@@ -273,9 +274,17 @@ func _release(id: int) -> void:
 	if entry.is_empty():
 		return
 	var visuals: Node3D = (entry["visuals"] as WeakRef).get_ref() as Node3D
+	_hold_pose((entry["entity"] as WeakRef).get_ref() as Node3D, false)
 	if is_instance_valid(visuals):
 		visuals.top_level = bool(entry["top"])
 		visuals.transform = entry["local"]
+
+
+## Characters are drawn from their bodies' poses, so holding the node alone would not stop them.
+func _hold_pose(entity: Node3D, on: bool) -> void:
+	var character: SpazBody = SpazBody.of(entity)
+	if character != null and is_instance_valid(character.visual):
+		character.visual.hold = on
 
 
 func _release_all() -> void:

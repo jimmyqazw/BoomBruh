@@ -13,7 +13,7 @@ func _ready() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var target := PLAYER.instantiate() as CharacterBody3D
+	var target := PLAYER.instantiate() as SpazBody
 	target.position = Vector3(3, 0.65, 0)
 	add_child(target)
 	target.set_physics_process(false)

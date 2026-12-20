@@ -152,7 +152,7 @@ func _steps_to_close(start: float) -> int:
 func _deaths() -> void:
 	var tracker: GroupCamera = _camera
 	tracker.track_spawns = true
-	var player := PLAYER.instantiate() as CharacterBody3D
+	var player := PLAYER.instantiate() as SpazBody
 	add_child(player)
 	player.global_position = Vector3(6.0, 2.4, 4.0)
 	await _frames(1)

@@ -28,8 +28,8 @@ func _run() -> void:
 	floor_body.add_child(shape)
 	floor_body.position = Vector3(0.0, -0.5, 0.0)
 	add_child(floor_body)
-	_check(is_equal_approx(BASIC_BLAST.explosion_impulse, 30.0) and is_equal_approx(BASIC_BLAST.upward_lift, 0.18),
-		"blast launch force 25 -> 30 and lift 0.15 -> 0.18 (PO)")
+	_check(is_equal_approx(BASIC_BLAST.explosion_impulse, 35.0) and is_equal_approx(BASIC_BLAST.upward_lift, 0.2),
+		"blast launch force and lift match config/po_feel.json (35 and 0.2)")
 	_check(CHARACTER.is_valid() and CHARACTER.stun_decay_delay_seconds > 0.0, "character config valid with stun decay delay")
 	await _flurry_knocks_down()
 	await _spread_hits_do_not()
@@ -88,12 +88,12 @@ func _real_punches() -> void:
 	await _clear()
 
 
-func _spawn(at: Vector3, slot: int) -> CharacterBody3D:
+func _spawn(at: Vector3, slot: int) -> SpazBody:
 	if _fixtures == null or not is_instance_valid(_fixtures):
 		_fixtures = Node3D.new()
 		add_child(_fixtures)
-	var actor := PLAYER.instantiate() as CharacterBody3D
-	actor.position = at + Vector3(0.0, 0.6, 0.0)
+	var actor := PLAYER.instantiate() as SpazBody
+	actor.position = at + Vector3(0.0, 0.52, 0.0)
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot
 	_fixtures.add_child(actor)
 	await _seconds(1.2)  # past spawn protection
@@ -107,7 +107,7 @@ func _clear() -> void:
 
 
 func _seconds(seconds: float) -> void:
-	await _frames(roundi(seconds * 60.0))
+	await _frames(roundi(seconds * Engine.physics_ticks_per_second))
 
 
 func _frames(count: int) -> void:

@@ -20,7 +20,7 @@ func run() -> void:
 	for scene: PackedScene in [ICE, TURF]:
 		var arena := scene.instantiate() as Node3D
 		add_child(arena)
-		var player := PLAYER.instantiate() as CharacterBody3D
+		var player := PLAYER.instantiate() as SpazBody
 		player.position.y = 0.65
 		arena.add_child(player)
 		await ticks(15)

@@ -28,8 +28,8 @@ func _run() -> void:
 	floor_body.add_child(shape)
 	floor_body.position = Vector3(0.0, -0.5, 0.0)
 	add_child(floor_body)
-	_check(is_equal_approx(FEEL.grab_radius, 0.45), "grab radius is 0.45 (PO)")
-	_check(is_equal_approx(BASIC_BLAST.explosion_radius, 2.4), "basic blast radius 2.0 x 1.2")
+	_check(is_equal_approx(FEEL.grab_radius, 0.4), "grab radius matches config/po_feel.json (0.4)")
+	_check(is_equal_approx(BASIC_BLAST.explosion_radius, 2.5), "basic blast radius matches config/po_feel.json (2.5)")
 	_check(FEEL.is_valid() and FEEL.held_escape_presses >= 1, "feel config valid with held escape settings")
 	await _struggle_free()
 	await _punch_holder()
@@ -42,8 +42,8 @@ func _struggle_free() -> void:
 	var pair: Array = await _grabbed_pair()
 	if pair.is_empty():
 		return
-	var holder: CharacterBody3D = pair[0]
-	var held: CharacterBody3D = pair[1]
+	var holder: SpazBody = pair[0]
+	var held: SpazBody = pair[1]
 	var held_input: ScriptedControlSource = pair[2]
 	var holder_carry := holder.get_node("Carry") as CarryComponent
 	# Still limp from the grab: mashing does nothing.
@@ -69,8 +69,8 @@ func _punch_holder() -> void:
 	var pair: Array = await _grabbed_pair()
 	if pair.is_empty():
 		return
-	var holder: CharacterBody3D = pair[0]
-	var held: CharacterBody3D = pair[1]
+	var holder: SpazBody = pair[0]
+	var held: SpazBody = pair[1]
 	var held_input: ScriptedControlSource = pair[2]
 	var holder_carry := holder.get_node("Carry") as CarryComponent
 	var holder_health := holder.get_node("Health") as HealthComponent
@@ -102,8 +102,8 @@ func _spam_and_holder_freed() -> void:
 	var pair: Array = await _grabbed_pair()
 	if pair.is_empty():
 		return
-	var holder: CharacterBody3D = pair[0]
-	var held: CharacterBody3D = pair[1]
+	var holder: SpazBody = pair[0]
+	var held: SpazBody = pair[1]
 	var held_input: ScriptedControlSource = pair[2]
 	await _frames(40)
 	holder.queue_free()  # holder leaves mid-hold while the held one mashes every button
@@ -137,8 +137,8 @@ func _grabbed_pair() -> Array:
 	return [holder, held, held_input] if carry.held_body() != null else []
 
 
-func _actor(at: Vector3, slot: int) -> CharacterBody3D:
-	var actor := PLAYER.instantiate() as CharacterBody3D
+func _actor(at: Vector3, slot: int) -> SpazBody:
+	var actor := PLAYER.instantiate() as SpazBody
 	actor.position = at
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot
 	_fixtures.add_child(actor)
@@ -151,7 +151,8 @@ func _clear() -> void:
 
 
 func _frames(count: int) -> void:
-	for i: int in count:
+	# Counts are in 60ths of a second.
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

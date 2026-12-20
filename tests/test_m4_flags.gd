@@ -35,8 +35,8 @@ func _ctf_capture() -> void:
 	var mode: CtfMode = director.mode as CtfMode
 	_check(mode.flags.size() == 2 and mode.flags[1].at_home() and mode.flags[2].at_home(), "both flags stand at home")
 	_check(mode.bases[1].x < -5.0 and mode.bases[2].x > 5.0, "bases at each team's end (%s)" % str(mode.bases))
-	var one: CharacterBody3D = _actor(director, 1)
-	var two: CharacterBody3D = _actor(director, 2)
+	var one: SpazBody = _actor(director, 1)
+	var two: SpazBody = _actor(director, 2)
 	_check(await _grab(one, mode.flags[2]), "P1 picks up the enemy flag")
 	var taken: GameFlag = mode.flags[2]
 	await _move(one, mode.bases[1])
@@ -76,8 +76,8 @@ func _ctf_returns() -> void:
 	rule.options[&"flag_touch_return_time"] = 0.5
 	var director: MatchDirector = await _start(rule, [1, 2])
 	var mode: CtfMode = director.mode as CtfMode
-	var two: CharacterBody3D = _actor(director, 2)
-	var one: CharacterBody3D = _actor(director, 1)
+	var two: SpazBody = _actor(director, 2)
+	var one: SpazBody = _actor(director, 1)
 	_check(await _grab(two, mode.flags[1]), "P2 grabs P1's flag")
 	await _move(two, Vector3(0, 1, 5))
 	_drop(two)
@@ -122,7 +122,7 @@ func _keep_away() -> void:
 	var mode: KeepAwayMode = director.mode as KeepAwayMode
 	_check(is_instance_valid(mode.flag) and Vector2(mode.flag.global_position.x, mode.flag.global_position.z).length() < 0.5,
 		"neutral flag starts in the middle")
-	var one: CharacterBody3D = _actor(director, 1)
+	var one: SpazBody = _actor(director, 1)
 	_check(await _grab(one, mode.flag), "P1 picks up the flag")
 	await _seconds(2.05)
 	_check(director.score(1) == 2 and director.teams.member(1).score == 2, "two seconds held = 2 (%d)" % director.score(1))
@@ -135,7 +135,7 @@ func _keep_away() -> void:
 	mode.flag.global_position = Vector3(40, 1, 0)
 	await _seconds(0.3)
 	_check(is_instance_valid(mode.flag) and mode.flag.at_home(), "out-of-bounds flag reset")
-	var two: CharacterBody3D = _actor(director, 2)
+	var two: SpazBody = _actor(director, 2)
 	_ends.clear()
 	_check(await _grab(two, mode.flag), "P2 picks it up")
 	await _seconds(4.7)
@@ -201,7 +201,7 @@ func _cycles() -> void:
 	_check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == orphans, "50 flag-mode cycles leave no orphans")
 
 
-func _grab(actor: CharacterBody3D, flag: GameFlag) -> bool:
+func _grab(actor: SpazBody, flag: GameFlag) -> bool:
 	if actor == null or not is_instance_valid(flag):
 		return false
 	var at: Vector3 = flag.global_position
@@ -214,13 +214,13 @@ func _grab(actor: CharacterBody3D, flag: GameFlag) -> bool:
 	return is_instance_valid(flag) and flag.holder() == actor
 
 
-func _drop(actor: CharacterBody3D) -> void:
+func _drop(actor: SpazBody) -> void:
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
 	if carry.held_body() != null:
 		carry._release(false)
 
 
-func _move(actor: CharacterBody3D, to: Vector3) -> void:
+func _move(actor: SpazBody, to: Vector3) -> void:
 	actor.global_position = Vector3(to.x, maxf(to.y, 0.7), to.z)
 	actor.velocity = Vector3.ZERO
 	await _frames(2)
@@ -243,24 +243,25 @@ func _start(rule: GameModeRule, team_of: Array[int]) -> MatchDirector:
 	return director
 
 
-func _actor(director: MatchDirector, id: int) -> CharacterBody3D:
+func _actor(director: MatchDirector, id: int) -> SpazBody:
 	var member: TeamManager.Member = director.teams.member(id)
 	return member.actor() if member != null and member.alive else null
 
 
 func _unprotect(director: MatchDirector) -> void:
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 
 
 func _seconds(s: float) -> void:
-	await _frames(roundi(s * Engine.physics_ticks_per_second))
+	await _frames(roundi(s * 60.0))
 
 
+## Counts are in 60ths of a second.
 func _frames(n: int) -> void:
-	for i: int in n:
+	for i: int in roundi(n * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

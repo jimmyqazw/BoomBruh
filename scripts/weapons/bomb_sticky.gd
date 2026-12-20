@@ -54,7 +54,7 @@ func _on_sticky_contact(body: Node) -> void:
 		return
 	if not is_instance_valid(body) or not body.is_inside_tree() or not (body is Node3D):
 		return
-	if body == _holder and _since_release < SELF_STICK_DELAY:
+	if (body == _holder or (_holder != null and SpazBody.of(body) == _holder)) and _since_release < SELF_STICK_DELAY:
 		return
 	if body is StaticBody3D and not body is AnimatableBody3D:
 		_stuck_static = true

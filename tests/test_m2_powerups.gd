@@ -84,13 +84,13 @@ func _drop_and_expire() -> void:
 
 
 func _pickup() -> void:
-	var actor: CharacterBody3D = _actor(Vector3(4.0, 0.0, 0.0))
+	var actor: SpazBody = _actor(Vector3(4.0, 0.0, 0.0))
 	await _frames(2)
 	var box: PowerupBox = _spawner.spawn_box(Vector3(4.0, -2.4, 0.0), load("res://config/powerups/triple_bombs.tres") as PowerupResource)
 	await _frames(20)
 	var status: StatusComponent = actor.get_node("Status") as StatusComponent
 	_check(not is_instance_valid(box) and status.bomb_capacity() == 3, "touching a box applies its powerup")
-	var dead: CharacterBody3D = _actor(Vector3(8.0, 0.0, 0.0), 2)
+	var dead: SpazBody = _actor(Vector3(8.0, 0.0, 0.0), 2)
 	await _frames(2)
 	(dead.get_node("Health") as HealthComponent).kill()
 	var kept: PowerupBox = _spawner.spawn_box(Vector3(8.0, -2.4, 0.0), load("res://config/powerups/shield.tres") as PowerupResource)
@@ -118,7 +118,7 @@ func _timer() -> void:
 	timed.add_child(marker)
 	var spawned: Array[float] = []
 	var start: int = Engine.get_physics_frames()
-	timed.box_spawned.connect(func(_box: PowerupBox) -> void: spawned.append(float(Engine.get_physics_frames() - start) / 60.0))
+	timed.box_spawned.connect(func(_box: PowerupBox) -> void: spawned.append(float(Engine.get_physics_frames() - start) / Engine.physics_ticks_per_second))
 	await _seconds(16.5)
 	_check(spawned.size() == 3 and absf(spawned[1] - spawned[0] - 8.0) < 0.05, "a box drops at start and then every 8 s (%s)" % str(spawned))
 	timed.queue_free()
@@ -170,16 +170,17 @@ func _boundaries() -> void:
 	_check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == before, "50 box lifecycles leave no orphans")
 
 
-func _actor(at: Vector3, slot: int = 1) -> CharacterBody3D:
-	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+func _actor(at: Vector3, slot: int = 1) -> SpazBody:
+	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot
 	actor.position = at + Vector3(0.0, 0.61, 0.0)
 	_fixtures.add_child(actor)
 	return actor
 
 
+## Counts are in 60ths of a second.
 func _frames(count: int) -> void:
-	for i: int in range(count):
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

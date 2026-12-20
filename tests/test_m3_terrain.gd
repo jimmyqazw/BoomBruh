@@ -28,7 +28,7 @@ func run() -> void:
 			await ticks(1)
 		var path := NavigationServer3D.map_get_path(nav_map, west, east, true)
 		check(path.size() >= 2 and path[-1].distance_to(east) < 0.75, "connected navigation " + arena.name)
-		var actor := PLAYER.instantiate() as CharacterBody3D
+		var actor := PLAYER.instantiate() as SpazBody
 		actor.position = west
 		arena.add_child(actor)
 		var control := ScriptedControlSource.new()
@@ -74,7 +74,7 @@ func climb(arena: Node3D, side: float) -> void:
 		var at: Vector3 = foot + Vector3(0.9, 0.5, 0.0).rotated(Vector3.UP, TAU * angle / 12.0)
 		floor_all = floor_all and not space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN, 1)).is_empty()
 	check(floor_all, "the landing has floor 0.9 m around, side %d" % int(side))
-	var actor := PLAYER.instantiate() as CharacterBody3D
+	var actor := PLAYER.instantiate() as SpazBody
 	actor.position = Vector3(side * 1.25, 7.6, 4.2)
 	arena.add_child(actor)
 	var control := ScriptedControlSource.new()

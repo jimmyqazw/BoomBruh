@@ -21,7 +21,7 @@ func _ready() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var player := PLAYER.instantiate() as CharacterBody3D
+	var player := PLAYER.instantiate() as SpazBody
 	player.position = Vector3(4, 0.65, 0)
 	add_child(player)
 	EventBus.punch_thrown.connect(func(actor: Node3D):

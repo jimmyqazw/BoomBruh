@@ -6,6 +6,7 @@ extends Node3D
 
 const WEAPON = preload("res://scripts/resources/weapon_resource.gd")
 const BOMB = preload("res://scenes/weapons/bomb_basic.tscn")
+const PLAYER: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
 const THEME = preload("res://scripts/resources/theme_config.gd")
 const BENCHMARK = preload("res://tests/m0_benchmark.tscn")
 const BENCHMARK_SCRIPT = preload("res://tests/m0_benchmark.gd")
@@ -16,7 +17,7 @@ const CHARACTER_LAYER: int = 1 << 2
 const BOMB_COUNT: int = 100
 const STEP_COUNT: int = 3
 const ROUND_COUNT: int = 5
-const ROUND_STEPS: int = 60
+const ROUND_STEPS: int = 120
 const MEMORY_DRIFT_BYTES: int = 1_048_576
 const ORIGIN: Vector3 = Vector3(0.0, 2.0, 0.0)
 const ACTION: StringName = &"_stress_runner_action"
@@ -117,7 +118,7 @@ func _launch_and_fuse() -> void:
 	EventBus.explosion_occurred.connect(observe)
 	await _physics_steps(3)
 	valid = valid and is_instance_valid(timed) and timed.get_fuse_time_left() > 0.0 and explosions[0] == 0
-	await _physics_steps(10)
+	await _physics_steps(ceili(0.2 * Engine.physics_ticks_per_second))
 	valid = valid and not is_instance_valid(timed) and explosions[0] == 1
 	timed_weapon.fuse_seconds = 0.0
 	var immediate: BombBase = _bomb(ORIGIN, timed_weapon)
@@ -175,10 +176,10 @@ func _zero_distance(weapon: WEAPON) -> void:
 
 
 func _distance_falloff(weapon: WEAPON) -> void:
-	var near: CharacterBody3D = _mover(ORIGIN + Vector3.RIGHT * 0.5)
+	var near: RigidBody3D = _rigid(ORIGIN + Vector3.RIGHT * 0.5, CHARACTER_LAYER)
 	near.add_child(_sphere_collision(0.14))
-	var far: CharacterBody3D = _mover(ORIGIN + Vector3.LEFT * 1.5)
-	var outside: CharacterBody3D = _mover(ORIGIN + Vector3.RIGHT * (weapon.explosion_radius + 0.1))
+	var far: RigidBody3D = _rigid(ORIGIN + Vector3.LEFT * 1.5, CHARACTER_LAYER)
+	var outside: RigidBody3D = _rigid(ORIGIN + Vector3.RIGHT * (weapon.explosion_radius + 0.1), CHARACTER_LAYER)
 	var pickup: Area3D = Area3D.new()
 	pickup.collision_layer = 1 << 6
 	pickup.collision_mask = 0
@@ -200,8 +201,8 @@ func _distance_falloff(weapon: WEAPON) -> void:
 		affected == 3 and (hits.get(near.get_instance_id(), Vector2.INF) as Vector2).is_equal_approx(expect.call(0.5))
 		and (hits.get(far.get_instance_id(), Vector2.INF) as Vector2).is_equal_approx(expect.call(1.5))
 		and (hits.get(pickup.get_instance_id(), Vector2.INF) as Vector2).is_equal_approx(expect.call(1.0))
-		and near.velocity.y > far.velocity.y and far.velocity.y > 0.0
-		and near.velocity.length() > far.velocity.length() and outside.velocity == Vector3.ZERO
+		and near.linear_velocity.y > far.linear_velocity.y and far.linear_velocity.y > 0.0
+		and near.linear_velocity.length() > far.linear_velocity.length() and outside.linear_velocity == Vector3.ZERO
 	)
 	_record("Distance falloff", success, "Body/area overlap, per-body deduplication, lift, and linear push, damage and stun.")
 	await _clear_fixtures()
@@ -258,6 +259,21 @@ func _lag_spike() -> void:
 			and toward_floor.global_position.y >= 0.24 and toward_wall.global_position.x <= 4.66
 		)
 	_record("Lag spike / no tunneling", success, "Swept 50 m with delta=0.5 against the Jolt floor and wall.")
+	await _clear_fixtures()
+	# A real character thrown at the cap: no part may pass the floor or the wall.
+	success = true
+	for velocity: Vector3 in [Vector3.DOWN, Vector3.RIGHT, Vector3(1.0, -1.0, 0.0)]:
+		var actor: SpazBody = PLAYER.instantiate() as SpazBody
+		actor.position = Vector3(2.5, 2.0, 0.0)
+		_fixtures.add_child(actor)
+		await _physics_steps(1)
+		actor.velocity = velocity * 999999.0
+		actor._physics_process(0.5)
+		await _physics_steps(60)
+		for part: RigidBody3D in actor.parts:
+			success = success and _body_is_finite(part) and part.global_position.y > 0.0 and part.global_position.x < 5.0
+		await _clear_fixtures()
+	_record("Character at extreme speed", success, "999999 m/s down, sideways and diagonal: every part stays inside.")
 	await _clear_fixtures()
 
 

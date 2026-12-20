@@ -140,7 +140,7 @@ func _check_captures() -> void:
 			var enemy: GameFlag = flags.get(other)
 			if other == team or not _usable(enemy) or not _in_base(enemy, team):
 				continue
-			var carrier: CharacterBody3D = enemy.holder()
+			var carrier: SpazBody = enemy.holder()
 			if carrier != null and int(carrier.get_meta(TeamManager.TEAM_META, 0)) != team:
 				continue
 			captures += 1
@@ -165,7 +165,7 @@ func _in_base(flag: GameFlag, team: int) -> bool:
 
 func _teammate_near(team: int, at: Vector3) -> bool:
 	for member: TeamManager.Member in director.teams.members_of(team):
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if member.alive and actor != null and actor.global_position.distance_to(at) <= TOUCH_RADIUS:
 			return true
 	return false

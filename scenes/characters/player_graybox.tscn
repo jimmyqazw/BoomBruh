@@ -7,61 +7,23 @@
 [ext_resource type="Script" uid="uid://dndnaqm07wbyk" path="res://scripts/components/carry_comp.gd" id="5_pfin2"]
 [ext_resource type="Script" path="res://scripts/components/status_comp.gd" id="6_status"]
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_revgd"]
-radius = 0.36
-height = 1.18
+[ext_resource type="Script" path="res://scripts/characters/spaz_body.gd" id="7_body"]
+[ext_resource type="Script" path="res://scripts/characters/spaz_visual.gd" id="8_visual"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lfpjl"]
-albedo_color = Color(0.48, 0.61, 0.73, 1)
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_rp5of"]
-material = SubResource("StandardMaterial3D_lfpjl")
-radius = 0.36
-height = 1.18
-radial_segments = 12
-rings = 4
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pfin2"]
-albedo_color = Color(0.15, 0.23, 0.32, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_hiufr"]
-material = SubResource("StandardMaterial3D_pfin2")
-size = Vector3(0.22, 0.1, 0.1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hiufr"]
-albedo_color = Color(0.92, 0.58, 0.23, 1)
-
-[sub_resource type="SphereMesh" id="SphereMesh_qf5hl"]
-material = SubResource("StandardMaterial3D_hiufr")
-radius = 0.095
-height = 0.19
-radial_segments = 10
-rings = 3
-
-[node name="PlayerGraybox" type="CharacterBody3D" unique_id=190807166]
-collision_layer = 4
-collision_mask = 21
-
-[node name="Collision" type="CollisionShape3D" parent="." unique_id=1802631225]
-shape = SubResource("CapsuleShape3D_revgd")
+[node name="PlayerGraybox" type="Node3D" unique_id=190807166]
+script = ExtResource("7_body")
 
 [node name="Visuals" type="Node3D" parent="." unique_id=532134619]
 
 [node name="BodyMesh" type="MeshInstance3D" parent="Visuals" unique_id=754826513]
-mesh = SubResource("CapsuleMesh_rp5of")
+script = ExtResource("8_visual")
 
-[node name="FrontMarker" type="MeshInstance3D" parent="Visuals" unique_id=210751341]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.26, -0.32)
-mesh = SubResource("BoxMesh_hiufr")
-
-[node name="PunchFist" type="MeshInstance3D" parent="Visuals" unique_id=1065290818]
-visible = false
-mesh = SubResource("SphereMesh_qf5hl")
+[node name="PunchFist" type="Node3D" parent="Visuals" unique_id=1065290818]
 
 [node name="Movement" type="Node" parent="." unique_id=742114399]
 script = ExtResource("1_5hira")
 
-[node name="Ragdoll" type="Node3D" parent="." unique_id=65750149]
+[node name="Ragdoll" type="Node" parent="." unique_id=65750149]
 script = ExtResource("2_lfpjl")
 
 [node name="Health" type="Node" parent="." unique_id=347974995]
@@ -71,7 +33,7 @@ script = ExtResource("3_rp5of")
 script = ExtResource("4_rp5of")
 
 [node name="Carry" type="Node3D" parent="." unique_id=23814005]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.77, -0.05)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 0.05)
 script = ExtResource("5_pfin2")
 
 [node name="Status" type="Node" parent="." unique_id=1450277311]

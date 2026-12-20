@@ -131,7 +131,7 @@ func _runaround() -> void:
 	_check(mode.wave_number == 1 and mode.time_bonus == 150, "wave 1 at 2 s, time bonus 150")
 	await _seconds(2.0)
 	_check(mode.bots_spawned >= 2, "walkers leave the start (%d)" % mode.bots_spawned)
-	var walker: CharacterBody3D = _first_bot(mode)
+	var walker: SpazBody = _first_bot(mode)
 	var x0: float = walker.global_position.x if walker != null else 0.0
 	await _seconds(1.5)
 	_check(walker != null and is_instance_valid(walker) and walker.global_position.x > x0 + 0.5,
@@ -144,7 +144,7 @@ func _runaround() -> void:
 	_ends.clear()
 	mode.lives = 1
 	await _frames(1)
-	var next: CharacterBody3D = _first_bot(mode)
+	var next: SpazBody = _first_bot(mode)
 	if next == null:
 		await _seconds(1.5)
 		next = _first_bot(mode)
@@ -178,9 +178,9 @@ func _targeting() -> void:
 	director.add_bot(brawler, 2)
 	director.start()
 	await _frames(3)
-	var a: CharacterBody3D = director.teams.member(1).actor()
-	var mate: CharacterBody3D = director.teams.member(2).actor()
-	var enemy: CharacterBody3D = director.teams.member(3).actor()
+	var a: SpazBody = director.teams.member(1).actor()
+	var mate: SpazBody = director.teams.member(2).actor()
+	var enemy: SpazBody = director.teams.member(3).actor()
 	a.global_position = Vector3(0.0, 0.7, 0.0)
 	mate.global_position = Vector3(1.0, 0.7, 0.0)
 	enemy.global_position = Vector3(4.0, 0.7, 0.0)
@@ -192,8 +192,8 @@ func _targeting() -> void:
 	director = await _start(_rule("onslaught_rookie"), 1)
 	var mode: CoopWavesMode = director.mode as CoopWavesMode
 	await _seconds(8.7)
-	var bot: CharacterBody3D = _first_bot(mode)
-	var player: CharacterBody3D = director.teams.member(1).actor()
+	var bot: SpazBody = _first_bot(mode)
+	var player: SpazBody = director.teams.member(1).actor()
 	_check(bot != null and senses.target(bot) == player, "co-op: wave bots go for the player")
 	director.queue_free()
 	await _frames(3)
@@ -206,7 +206,7 @@ func _pro_ring() -> void:
 	var on_floor: bool = mode.bots_spawned == 4
 	var centre: Vector3 = director.arena_centre()
 	for child: Node in mode.get_children():
-		var bot: CharacterBody3D = child as CharacterBody3D
+		var bot: SpazBody = child as SpazBody
 		if bot != null:
 			on_floor = on_floor and bot.global_position.y > centre.y - 3.0 and not director.out_of_bounds(bot.global_position)
 	_check(on_floor, "Pro ring spawns 4 bots on the Doom Shroom floor (%d)" % mode.bots_spawned)
@@ -237,8 +237,8 @@ func _extremes() -> void:
 		await _frames(1)
 	var finite: bool = true
 	for child: Node in mode.get_children():
-		if child is CharacterBody3D:
-			finite = finite and (child as CharacterBody3D).global_position.is_finite()
+		if child is SpazBody:
+			finite = finite and (child as SpazBody).global_position.is_finite()
 	_check(finite, "Uber with 4 players: bots killed the frame they spawn, no NaN")
 	director.queue_free()
 	await _frames(3)
@@ -266,11 +266,11 @@ func _kill_bots(mode: CoopWavesMode, one_hit: bool) -> void:
 			health.kill()
 
 
-func _first_bot(mode: CoopWavesMode) -> CharacterBody3D:
+func _first_bot(mode: CoopWavesMode) -> SpazBody:
 	for child: Node in mode.get_children():
 		var health: HealthComponent = child.get_node_or_null("Health") as HealthComponent
-		if child is CharacterBody3D and health != null and not health.is_dead and not child.is_queued_for_deletion():
-			return child as CharacterBody3D
+		if child is SpazBody and health != null and not health.is_dead and not child.is_queued_for_deletion():
+			return child as SpazBody
 	return null
 
 
@@ -302,24 +302,25 @@ func _start(rule: GameModeRule, players: int) -> MatchDirector:
 
 func _protect(director: MatchDirector) -> void:
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(60.0)
 
 
 func _unprotect(director: MatchDirector) -> void:
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 
 
 func _seconds(s: float) -> void:
-	await _frames(roundi(s * Engine.physics_ticks_per_second))
+	await _frames(roundi(s * 60.0))
 
 
+## Counts are in 60ths of a second.
 func _frames(n: int) -> void:
-	for i: int in n:
+	for i: int in roundi(n * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

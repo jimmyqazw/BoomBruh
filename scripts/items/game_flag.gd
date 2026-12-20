@@ -22,7 +22,7 @@ func _ready() -> void:
 
 
 ## The character carrying the flag, or null.
-func holder() -> CharacterBody3D:
+func holder() -> SpazBody:
 	if not has_meta(CarryComponent.HOLDER_META):
 		return null
 	var ref: WeakRef = get_meta(CarryComponent.HOLDER_META) as WeakRef
@@ -30,7 +30,7 @@ func holder() -> CharacterBody3D:
 	if not is_instance_valid(carry) or carry.is_queued_for_deletion():
 		return null
 	var held: RigidBody3D = (carry as CarryComponent).held_body() if carry is CarryComponent else null
-	return carry.get_parent() as CharacterBody3D if held == self else null
+	return carry.get_parent() as SpazBody if held == self else null
 
 
 func at_home(radius: float = 0.75) -> bool:

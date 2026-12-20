@@ -35,7 +35,7 @@ func _ready() -> void:
 
 
 func _freeze_rules() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO)
+	var a: SpazBody = _actor(Vector3.ZERO)
 	var status: StatusComponent = _status(a)
 	await _frames(2)
 	_check(status.freeze() and status.is_frozen(), "ice freezes a standing character")
@@ -43,11 +43,22 @@ func _freeze_rules() -> void:
 	_check(not status.freeze(), "a second freeze is refused while frozen")
 	await _seconds(3.05)
 	_check(not status.is_frozen(), "freeze lasts 5 s and is not extended by repeats")
-	status.freeze()
-	_press(&"p1_move_right", true)
-	await _seconds(0.5)
-	_press(&"p1_move_right", false)
-	_check(absf(a.global_position.x) < 0.05, "frozen characters cannot steer")
+	await _clear()
+	# A frozen body falls over like a statue, so compare where it ends up with and without steering.
+	var ends: Array[Vector3] = []
+	for steered: bool in [false, true]:
+		a = _actor(Vector3.ZERO)
+		status = _status(a)
+		await _seconds(1.0)
+		status.freeze()
+		if steered:
+			_press(&"p1_move_right", true)
+		await _seconds(0.5)
+		_press(&"p1_move_right", false)
+		ends.append(a.global_position)
+		if not steered:
+			await _clear()
+	_check(ends[0].distance_to(ends[1]) < 0.05, "frozen characters cannot steer")
 	var health: HealthComponent = a.get_node("Health") as HealthComponent
 	health.apply_hit(15.0, 0.0)
 	_check(not health.is_dead and is_equal_approx(health.current_health, 85.0), "a 15% hit does not shatter")
@@ -56,7 +67,7 @@ func _freeze_rules() -> void:
 	health.apply_hit(21.0, 0.0)
 	_check(health.is_dead and broke[0], "a hit over 20% shatters a frozen character")
 	_check(not status.is_frozen(), "death clears every status")
-	var b: CharacterBody3D = _actor(Vector3(3.0, 0.0, 0.0), 2)
+	var b: SpazBody = _actor(Vector3(3.0, 0.0, 0.0), 2)
 	await _frames(2)
 	(b.get_node("Health") as HealthComponent).grant_spawn_protection()
 	_check(not _status(b).freeze(), "spawn protection refuses freeze")
@@ -64,7 +75,7 @@ func _freeze_rules() -> void:
 
 
 func _shield_rules() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO)
+	var a: SpazBody = _actor(Vector3.ZERO)
 	var status: StatusComponent = _status(a)
 	var health: HealthComponent = a.get_node("Health") as HealthComponent
 	await _frames(2)
@@ -85,7 +96,7 @@ func _shield_rules() -> void:
 
 
 func _gloves_and_timers() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO)
+	var a: SpazBody = _actor(Vector3.ZERO)
 	var status: StatusComponent = _status(a)
 	await _frames(2)
 	var warned: Array[StringName] = []
@@ -109,7 +120,7 @@ func _gloves_and_timers() -> void:
 
 
 func _bomb_capacity() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO)
+	var a: SpazBody = _actor(Vector3.ZERO)
 	var status: StatusComponent = _status(a)
 	var carry: CarryComponent = a.get_node("Carry") as CarryComponent
 	await _frames(2)
@@ -126,6 +137,8 @@ func _bomb_capacity() -> void:
 			# Wait for the bomb to leave the hand area; weaker tuned throws take longer.
 			await _frames(30)
 	_check(thrown == 3, "only 3 bombs can be in play at once (got %d)" % thrown)
+	# The bombs land at the thrower's feet; this checks bomb slots, so keep the thrower alive.
+	(a.get_node("Health") as HealthComponent).grant_spawn_protection(10.0)
 	await _seconds(3.2)
 	_tap(&"p1_bomb")
 	await _frames(3)
@@ -138,7 +151,7 @@ func _bomb_capacity() -> void:
 
 
 func _curse_and_health() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO)
+	var a: SpazBody = _actor(Vector3.ZERO)
 	var status: StatusComponent = _status(a)
 	var health: HealthComponent = a.get_node("Health") as HealthComponent
 	await _frames(2)
@@ -156,7 +169,7 @@ func _curse_and_health() -> void:
 	await _seconds(5.1)
 	var curse_radius: float = (load("res://config/powerups/curse_blast.tres") as WeaponResource).explosion_radius
 	_check(health.is_dead and _explosions.has(curse_radius), "curse explodes after 5 s with its configured radius and kills its carrier")
-	var b: CharacterBody3D = _actor(Vector3(4.0, 0.0, 0.0), 2)
+	var b: SpazBody = _actor(Vector3(4.0, 0.0, 0.0), 2)
 	await _frames(2)
 	_status(b).apply_powerup(_res("curse"))
 	EventBus.publish_powerup_pickup(b, &"health")
@@ -166,7 +179,7 @@ func _curse_and_health() -> void:
 
 
 func _boundaries() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO)
+	var a: SpazBody = _actor(Vector3.ZERO)
 	var status: StatusComponent = _status(a)
 	await _frames(2)
 	var broken: PowerupResource = (_res("shield") as PowerupResource).duplicate() as PowerupResource
@@ -192,7 +205,7 @@ func _lifecycle() -> void:
 	await _frames(2)
 	var before: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	for i: int in range(50):
-		var a: CharacterBody3D = _actor(Vector3(float(i % 5), 0.0, 0.0))
+		var a: SpazBody = _actor(Vector3(float(i % 5), 0.0, 0.0))
 		await _frames(1)
 		_status(a).apply_powerup(_res("shield"))
 		_status(a).apply_powerup(_res("triple_bombs"))
@@ -203,15 +216,15 @@ func _lifecycle() -> void:
 
 
 # ------------------------------------------------------------------ helpers
-func _actor(at: Vector3, slot: int = 1) -> CharacterBody3D:
-	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+func _actor(at: Vector3, slot: int = 1) -> SpazBody:
+	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot
 	actor.position = at + Vector3(0.0, 0.61, 0.0)
 	_fixtures.add_child(actor)
 	return actor
 
 
-func _status(actor: CharacterBody3D) -> StatusComponent:
+func _status(actor: SpazBody) -> StatusComponent:
 	return actor.get_node("Status") as StatusComponent
 
 
@@ -244,8 +257,9 @@ func _tap(action: StringName) -> void:
 	_press(action, false)
 
 
+## Counts are in 60ths of a second.
 func _frames(count: int) -> void:
-	for i: int in range(count):
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

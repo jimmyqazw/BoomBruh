@@ -17,7 +17,7 @@ func _ready() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var player := PLAYER.instantiate() as CharacterBody3D
+	var player := PLAYER.instantiate() as SpazBody
 	player.position = Vector3(2, 0.65, 0)
 	add_child(player)
 	for arg: String in OS.get_cmdline_user_args():

@@ -58,10 +58,10 @@ func _seat_sources() -> void:
 
 
 func _eight_seats() -> void:
-	var actors: Array[CharacterBody3D] = []
+	var actors: Array[SpazBody] = []
 	var controls: Array[ScriptedControlSource] = []
 	for seat: int in range(1, 9):
-		var actor: CharacterBody3D = _actor(Vector3(float(seat) * 3.0 - 13.5, 0.0, 0.0), seat)
+		var actor: SpazBody = _actor(Vector3(float(seat) * 3.0 - 13.5, 0.0, 0.0), seat)
 		var source: ScriptedControlSource = ScriptedControlSource.new()
 		source.set_move(Vector2(0.0, -1.0))
 		source.set_run(1.0)
@@ -69,13 +69,12 @@ func _eight_seats() -> void:
 		actors.append(actor)
 		controls.append(source)
 	var starts: Array[float] = []
-	for actor: CharacterBody3D in actors:
+	for actor: SpazBody in actors:
 		starts.append(actor.global_position.z)
 	await _seconds(0.6)
 	var all_moved: bool = true
-	# Half of what the tuned run acceleration reaches in 0.6 s, so PO feel changes never fail this.
-	var run: FeelConfig = MovementComponent.DEFAULT_FEEL
-	var expected: float = 0.5 * minf(0.5 * run.run_acceleration * 0.6 * 0.6, run.run_speed * 0.6)
+	# A quarter of what the run speed covers in 0.6 s, so PO feel changes never fail this.
+	var expected: float = 0.25 * MovementComponent.DEFAULT_FEEL.run_speed * 0.6
 	for i: int in actors.size():
 		all_moved = all_moved and actors[i].global_position.z < starts[i] - expected
 	_check(all_moved, "8 seats driven by scripted sources all run forward")
@@ -84,14 +83,13 @@ func _eight_seats() -> void:
 
 
 func _keyboard_unchanged() -> void:
-	var actor: CharacterBody3D = _actor(Vector3.ZERO, 1)
+	var actor: SpazBody = _actor(Vector3.ZERO, 1)
 	await _frames(3)
 	var x: float = actor.global_position.x
 	Input.action_press(&"p1_move_right")
 	await _seconds(0.4)
 	Input.action_release(&"p1_move_right")
-	var feel: FeelConfig = MovementComponent.DEFAULT_FEEL
-	var expected: float = 0.5 * minf(0.5 * feel.walk_acceleration * 0.4 * 0.4, feel.walk_speed * 0.4)
+	var expected: float = 0.25 * MovementComponent.DEFAULT_FEEL.walk_speed * 0.4
 	_check(actor.global_position.x > x + expected, "keyboard seat 1 still moves through the default source")
 	# Replacing and then clearing the control returns to the seat's InputMap source.
 	var movement: MovementComponent = _movement(actor)
@@ -109,8 +107,8 @@ func _keyboard_unchanged() -> void:
 
 
 func _actions_and_events() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO, 3)
-	var b: CharacterBody3D = _actor(Vector3(0.0, 0.0, -0.75), 4)
+	var a: SpazBody = _actor(Vector3.ZERO, 3)
+	var b: SpazBody = _actor(Vector3(0.0, 0.0, -0.75), 4)
 	var source: ScriptedControlSource = ScriptedControlSource.new()
 	_movement(a).control = source
 	_health(a).grant_spawn_protection(0.0)
@@ -158,7 +156,7 @@ func _actions_and_events() -> void:
 
 
 func _grabbable_prop() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO, 5)
+	var a: SpazBody = _actor(Vector3.ZERO, 5)
 	var source: ScriptedControlSource = ScriptedControlSource.new()
 	_movement(a).control = source
 	var prop: RigidBody3D = RigidBody3D.new()
@@ -199,8 +197,8 @@ func _grabbable_prop() -> void:
 
 
 func _kill_credit_and_ice() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO, 6)
-	var b: CharacterBody3D = _actor(Vector3(0.0, 0.0, -0.75), 7)
+	var a: SpazBody = _actor(Vector3.ZERO, 6)
+	var b: SpazBody = _actor(Vector3(0.0, 0.0, -0.75), 7)
 	var source: ScriptedControlSource = ScriptedControlSource.new()
 	_movement(a).control = source
 	_health(b).grant_spawn_protection(0.0)
@@ -213,7 +211,7 @@ func _kill_credit_and_ice() -> void:
 	_check(deaths.size() == 1 and deaths[0][1] == a, "character_died credits the last attacker")
 	await _clear()
 
-	var c: CharacterBody3D = _actor(Vector3(10.0, 0.0, 0.0), 1)
+	var c: SpazBody = _actor(Vector3(10.0, 0.0, 0.0), 1)
 	_health(c).grant_spawn_protection(0.0)
 	await _frames(3)
 	_reset_events()
@@ -240,7 +238,7 @@ func _round_events() -> void:
 	var last: float = float(_events[&"time_remaining_changed"].back()[0])
 	_check(first > 0.0 and last <= first - 1.0 and _events[&"time_remaining_changed"].size() <= 3,
 		"time remaining counts down once per second (%.0f → %.0f)" % [first, last])
-	var victim: CharacterBody3D = loop.get_actor(1)
+	var victim: SpazBody = loop.get_actor(1)
 	_health(victim).grant_spawn_protection(0.0)
 	EventBus.publish_entity_fell_out(victim)
 	await _frames(2)
@@ -268,7 +266,7 @@ func _extremes() -> void:
 	_check(refused, "publishers refuse null, negative and NaN arguments")
 	# A source that outlives its character, and a character destroyed mid-press.
 	var survivor: ScriptedControlSource = ScriptedControlSource.new()
-	var actor: CharacterBody3D = _actor(Vector3.ZERO, 8)
+	var actor: SpazBody = _actor(Vector3.ZERO, 8)
 	_movement(actor).control = survivor
 	await _frames(2)
 	survivor.set_held(ControlSource.BOMB, true)
@@ -280,7 +278,7 @@ func _extremes() -> void:
 	await _frames(2)
 	var before: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	for i: int in 50:
-		var cycle: CharacterBody3D = _actor(Vector3(float(i % 5), 0.0, 0.0), 1 + i % 8)
+		var cycle: SpazBody = _actor(Vector3(float(i % 5), 0.0, 0.0), 1 + i % 8)
 		var scripted: ScriptedControlSource = ScriptedControlSource.new()
 		_movement(cycle).control = scripted
 		scripted.press(ControlSource.BOMB)
@@ -293,23 +291,23 @@ func _extremes() -> void:
 	_check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == before, "50 control swap cycles leave no orphans")
 
 
-func _actor(at: Vector3, seat: int) -> CharacterBody3D:
-	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+func _actor(at: Vector3, seat: int) -> SpazBody:
+	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	(actor.get_node("Movement") as MovementComponent).player_slot = seat
 	actor.position = at + Vector3(0.0, 0.61, 0.0)
 	_fixtures.add_child(actor)
 	return actor
 
 
-func _movement(actor: CharacterBody3D) -> MovementComponent:
+func _movement(actor: SpazBody) -> MovementComponent:
 	return actor.get_node("Movement") as MovementComponent
 
 
-func _health(actor: CharacterBody3D) -> HealthComponent:
+func _health(actor: SpazBody) -> HealthComponent:
 	return actor.get_node("Health") as HealthComponent
 
 
-func _carry(actor: CharacterBody3D) -> CarryComponent:
+func _carry(actor: SpazBody) -> CarryComponent:
 	return actor.get_node("Carry") as CarryComponent
 
 
@@ -324,8 +322,9 @@ func _clear() -> void:
 	await _frames(3)
 
 
+## Counts are in 60ths of a second.
 func _frames(count: int) -> void:
-	for i: int in count:
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

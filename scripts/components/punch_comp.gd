@@ -1,6 +1,7 @@
 class_name PunchComponent
 extends Node
-## One swing per press. The hit window queries Jolt only during the active frames.
+## One swing per press. SpazBody throws the arm; from the end of the wind-up the fist itself is the
+## hit zone (N: 80 ms to the end of the punch), queried only during those steps.
 
 const DEFAULT_FEEL: FeelConfig = preload("res://config/feel_config.tres")
 const WORLD_LAYER: int = 1
@@ -11,16 +12,19 @@ const MAX_SPEED: float = WeaponResource.MAX_IMPULSE
 const MAX_DAMAGE_OR_STUN: float = 1000.0
 const MAX_STEP_SECONDS: float = 0.05
 const CHEST_OFFSET: Vector3 = Vector3(0.0, 0.12, 0.0)
+## The original hit sphere sits this far below the fist (DESIGN_ACTIVE §1.3).
+const FIST_DROP: Vector3 = Vector3(0.0, -0.1, 0.0)
 const PUNCH_WEAPON_ID: StringName = &"punch"
 
 @export var feel_config: FeelConfig
 
-@onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
+@onready var _actor: SpazBody = get_parent() as SpazBody
 @onready var _movement: MovementComponent = get_node_or_null("../Movement") as MovementComponent
 @onready var _health: HealthComponent = get_node_or_null("../Health") as HealthComponent
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
 @onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
-@onready var _fist: MeshInstance3D = get_node_or_null("../Visuals/PunchFist") as MeshInstance3D
+## Follows the fist for trails.
+@onready var _fist: Node3D = get_node_or_null("../Visuals/PunchFist") as Node3D
 
 var _shape: SphereShape3D = SphereShape3D.new()
 var _query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
@@ -30,7 +34,6 @@ var _swinging: bool = false
 var _elapsed: float = 0.0
 var _cooldown: float = 0.0
 var _forward: Vector3
-var _reach: float
 var _windup: float
 var _hit_end: float
 var _duration: float
@@ -48,7 +51,7 @@ func _ready() -> void:
 	_wall_ray.hit_from_inside = true
 	set_physics_process(false)
 	if _usable(_actor):
-		_query.exclude = [_actor.get_rid()]
+		_query.exclude = _actor.rids()
 	else:
 		set_process_unhandled_input(false)
 	if _usable(_movement):
@@ -113,7 +116,6 @@ func try_punch() -> bool:
 	_stun = lerpf(base_stun, maxf(base_stun, _limit(feel.punch_run_stun, MAX_DAMAGE_OR_STUN)), ratio)
 	var base_damage: float = _limit(feel.punch_damage, MAX_DAMAGE_OR_STUN)
 	_damage = lerpf(base_damage, maxf(base_damage, _limit(feel.punch_run_damage, MAX_DAMAGE_OR_STUN)), ratio)
-	_reach = _limit(feel.punch_reach, 2.0)
 	_shape.radius = maxf(0.01, _limit(feel.punch_radius, 1.0))
 	_windup = _limit(feel.punch_windup_seconds, 1.0)
 	_hit_end = _windup + _limit(feel.punch_hit_seconds, 1.0)
@@ -124,6 +126,8 @@ func try_punch() -> bool:
 		_damage = minf(_damage * boost, MAX_DAMAGE_OR_STUN)
 		_impulse = minf(_impulse * boost, MAX_SPEED)
 		_cooldown = _limit(_status.punch_cooldown(_cooldown), 5.0)
+	if not _actor.punch():
+		return false
 	_elapsed = 0.0
 	_swinging = true
 	_hit_entities.clear()
@@ -157,7 +161,7 @@ func _physics_process(delta: float) -> void:
 func _hit_window() -> void:
 	var chest: Vector3 = _actor.global_position + CHEST_OFFSET
 	var space: PhysicsDirectSpaceState3D = _actor.get_world_3d().direct_space_state
-	_query.transform = Transform3D(Basis.IDENTITY, chest + _forward * _reach)
+	_query.transform = Transform3D(Basis.IDENTITY, _actor.fist_position() + FIST_DROP)
 	var contacts: Array[Dictionary] = space.intersect_shape(_query, MAX_CONTACTS)
 	for contact: Dictionary in contacts:
 		if not _can_punch():
@@ -171,9 +175,9 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 	if not _usable(collider):
 		return
 	var entity: Node3D = collider
-	var ragdoll: RagdollComponent = collider.get_parent() as RagdollComponent
-	if _usable(ragdoll):
-		entity = ragdoll.get_parent() as CharacterBody3D
+	var victim: SpazBody = SpazBody.of(collider)
+	if victim != null:
+		entity = victim
 	if not _usable(entity) or entity == _actor:
 		return
 	var entity_id: int = entity.get_instance_id()
@@ -201,33 +205,29 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 
 func _apply_push(body: Node3D) -> void:
 	var push: Vector3 = (_forward + Vector3.UP * 0.12).limit_length() * _impulse
-	if body is CharacterBody3D:
-		var character: CharacterBody3D = body
-		character.velocity = _bounded_velocity(_bounded_velocity(character.velocity) + push)
+	if body is SpazBody:
+		# Head or torso, whichever the fist is nearer to (N:1793-1830).
+		var victim: SpazBody = body
+		var fist: Vector3 = _actor.fist_position()
+		var head: bool = victim.head().global_position.distance_squared_to(fist) \
+			< victim.torso().global_position.distance_squared_to(fist)
+		victim.push_part(SpazBody.Part.HEAD if head else SpazBody.Part.TORSO, push)
 	elif body is RigidBody3D:
 		var rigid: RigidBody3D = body
 		if not rigid.freeze and is_finite(rigid.mass) and rigid.mass > 0.0 and _impulse > 0.0:
 			rigid.sleeping = false
-			rigid.linear_velocity = _bounded_velocity(_bounded_velocity(rigid.linear_velocity) + push / maxf(rigid.mass, 0.001))
+			rigid.linear_velocity = _bounded_velocity(_bounded_velocity(rigid.linear_velocity) + push)
 
 
 func _update_fist() -> void:
 	if not _usable(_fist):
 		return
-	var extension: float = 1.0
-	if _elapsed < _windup and _windup > 0.0:
-		extension = lerpf(0.65, 1.0, _elapsed / _windup)
-	elif _elapsed > _hit_end and _duration > _hit_end:
-		extension = lerpf(1.0, 0.65, (_elapsed - _hit_end) / (_duration - _hit_end))
-	_fist.global_position = _actor.global_position + CHEST_OFFSET + _forward * (_reach * extension)
-	_fist.show()
+	_fist.global_position = _actor.fist_position()
 
 
 func _end_swing() -> void:
 	_swinging = false
 	_hit_entities.clear()
-	if _usable(_fist):
-		_fist.hide()
 
 
 func _tuning() -> FeelConfig:

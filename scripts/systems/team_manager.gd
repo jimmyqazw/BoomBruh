@@ -32,11 +32,11 @@ class Member extends RefCounted:
 	var score: int = 0
 	var _actor: WeakRef
 
-	func actor() -> CharacterBody3D:
-		var body: CharacterBody3D = _actor.get_ref() as CharacterBody3D if _actor != null else null
+	func actor() -> SpazBody:
+		var body: SpazBody = _actor.get_ref() as SpazBody if _actor != null else null
 		return body if is_instance_valid(body) and not body.is_queued_for_deletion() else null
 
-	func set_actor(body: CharacterBody3D) -> void:
+	func set_actor(body: SpazBody) -> void:
 		_actor = weakref(body) if is_instance_valid(body) else null
 
 	func is_bot() -> bool:
@@ -122,7 +122,7 @@ func member(id: int) -> Member:
 	return members[id - 1] if id >= 1 and id <= members.size() else null
 
 
-func bind_actor(who: Member, actor: CharacterBody3D) -> void:
+func bind_actor(who: Member, actor: SpazBody) -> void:
 	if who == null or not is_instance_valid(actor):
 		return
 	_forget(who)
@@ -134,11 +134,12 @@ func bind_actor(who: Member, actor: CharacterBody3D) -> void:
 func member_of(node: Node) -> Member:
 	if not is_instance_valid(node):
 		return null
-	return _by_actor.get(node.get_instance_id())
+	var character: SpazBody = SpazBody.of(node)
+	return _by_actor.get((character if character != null else node).get_instance_id())
 
 
 func _forget(who: Member) -> void:
-	var old: CharacterBody3D = who.actor()
+	var old: SpazBody = who.actor()
 	if old != null:
 		_by_actor.erase(old.get_instance_id())
 	for key: int in _by_actor.keys():

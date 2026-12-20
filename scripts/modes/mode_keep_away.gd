@@ -69,7 +69,7 @@ func tick(delta: float) -> void:
 	if director.out_of_bounds(flag.global_position):
 		reset_flag()
 		return
-	var carrier: CharacterBody3D = flag.holder()
+	var carrier: SpazBody = flag.holder()
 	var holder: TeamManager.Member = director.teams.member_of(carrier) if carrier != null else null
 	holding_team = holder.team if holder != null and holder.alive else 0
 	if holding_team == 0 and not flag.at_home():

@@ -1,6 +1,7 @@
 class_name CarryComponent
 extends Node3D
-## The position of this node is the character's overhead carry point.
+## The position of this node is the character's overhead carry point. Held bodies stay dynamic: a
+## spring joint on the torso pulls them there, so they swing and weigh on the carrier.
 
 signal held_changed(body: RigidBody3D)
 
@@ -19,11 +20,17 @@ const HOLDER_META: StringName = &"bombgame_carry_owner"
 const GRABBABLE_GROUP: StringName = &"grabbable"
 ## Grab queries see grabbable props on the bomb layer.
 const GRABBABLE_LAYER: int = 1 << 4
+## Grip point on held bombs and props (prop_node.cc:785-795); characters are held by the torso centre.
+const PROP_HANDLE: Vector3 = Vector3(0.0, -0.17, 0.0)
+## A held body dragged this far from the grip (a wall in between) is lost.
+const MAX_STRETCH: float = 2.5
+## Stretched this far, a wall between the body and the grip also breaks the hold.
+const SNAG_STRETCH: float = 0.5
 
 @export var bomb_scene: PackedScene = DEFAULT_BOMB
 @export var spin_inherit_ratio: float = 1.0
 
-@onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
+@onready var _actor: SpazBody = get_parent() as SpazBody
 @onready var _movement: MovementComponent = get_node_or_null("../Movement") as MovementComponent
 @onready var _health: HealthComponent = get_node_or_null("../Health") as HealthComponent
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
@@ -33,10 +40,7 @@ var _drop_pending: bool = false
 var _held: RigidBody3D
 var _held_ragdoll: RagdollComponent
 var _owned_bombs: Array[BombBase] = []
-var _was_frozen: bool
-var _freeze_mode: RigidBody3D.FreezeMode
-var _ignore_actor: bool
-var _ignore_held: bool
+var _could_sleep: bool
 var _last_yaw: float
 var _yaw_speed: float
 var _held_seconds: float = 0.0
@@ -45,7 +49,7 @@ var _query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 ## Escape from a holder: presses counted against the current holder.
 var _struggle_holder: WeakRef
 var _struggle_presses: int = 0
-var _sweep: PhysicsTestMotionParameters3D = PhysicsTestMotionParameters3D.new()
+var _wall_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 var _control: ControlSource
 var _fallback_control: ControlSource
 
@@ -60,7 +64,8 @@ func _ready() -> void:
 	sphere.radius = _grab_radius()
 	_query.shape = sphere
 	_query.collision_mask = GRAB_MASK
-	_query.exclude = [_actor.get_rid()]
+	_wall_ray.collision_mask = 1
+	_query.exclude = _actor.rids()
 	EventBus.entity_hit.connect(_on_entity_hit)
 	EventBus.entity_fell_out.connect(_on_entity_fell_out)
 	if _usable(_movement):
@@ -227,7 +232,7 @@ func _physics_process(delta: float) -> void:
 	if not _can_act() or drop:
 		_release(false)
 		return
-	if is_instance_valid(_held) and (not _usable(_held) or not _held_is_available() or not _move_to_grip(_held)):
+	if is_instance_valid(_held) and (not _usable(_held) or not _held_is_available() or not _in_reach(_held)):
 		_release(false)
 
 
@@ -236,7 +241,7 @@ func _commit(action: Action) -> void:
 	if not _usable(self) or not _can_act() or _drop_pending or not global_position.is_finite():
 		return
 	if _usable(_held):
-		_release(_held_is_available() and _move_to_grip(_held))
+		_release(_held_is_available() and _in_reach(_held))
 		return
 
 	if is_instance_valid(_held):
@@ -253,54 +258,33 @@ func _commit(action: Action) -> void:
 func _grab_nearest() -> void:
 	(_query.shape as SphereShape3D).radius = _grab_radius()
 	var forward: Vector3 = _forward()
-	var center: Vector3 = _actor.global_position + forward * 0.30 + Vector3.UP * 0.05
+	var center: Vector3 = _actor.global_position + forward * 0.30 + Vector3.UP * 0.11
 	_query.transform = Transform3D(Basis.IDENTITY, center)
 	var nearest: RigidBody3D
-	var awake: RagdollComponent
 	var best_distance: float = INF
-	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(_query, 32):
-		var standing: CharacterBody3D = hit.get("collider") as CharacterBody3D
-		if _usable(standing):
-			var rig: RagdollComponent = _grabbable_awake(standing)
-			var gap: float = center.distance_squared_to(standing.global_position)
-			if _usable(rig) and gap < best_distance:
-				best_distance = gap
-				awake = rig
-				nearest = null
+	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(_query, 64):
+		var target: RigidBody3D = hit.get("collider") as RigidBody3D
+		if not _usable(target):
 			continue
-		var collider: RigidBody3D = hit.get("collider") as RigidBody3D
-		if not _usable(collider):
+		var distance: float = center.distance_squared_to(target.global_position)
+		var character: SpazBody = SpazBody.of(target)
+		if character != null:
+			target = character.torso()
+			distance = center.distance_squared_to(target.global_position)
+		elif not (target is BombBase or target.is_in_group(GRABBABLE_GROUP)):
 			continue
-		var target_ragdoll: RagdollComponent = collider.get_parent() as RagdollComponent
-		var target: RigidBody3D = collider
-		if _usable(target_ragdoll):
-			target = target_ragdoll.get_physics_body()
-		elif not (collider is BombBase or collider.is_in_group(GRABBABLE_GROUP)):
-			continue
-		if not _usable(target) or not _available(target) or not _grip_clear(target):
-			continue
-		var distance: float = center.distance_squared_to(collider.global_position)
-		if distance < best_distance:
+		if distance < best_distance and _available(target) and _grip_clear(target):
 			best_distance = distance
 			nearest = target
-			awake = null
-	if _usable(awake):
+	if not _usable(nearest):
+		return
+	var victim: SpazBody = SpazBody.of(nearest)
+	if victim != null:
 		# The original lets players grab anyone who is not invincible. Standing targets go limp.
-		awake.knock_down(GRABBED_AWAKE_KNOCKOUT_SECONDS)
-		if awake.activate_now():
-			nearest = awake.get_physics_body()
-	if _usable(nearest):
-		_attach(nearest)
-
-
-func _grabbable_awake(standing: CharacterBody3D) -> RagdollComponent:
-	if standing == _actor:
-		return null
-	var rig: RagdollComponent = standing.get_node_or_null("Ragdoll") as RagdollComponent
-	var health: HealthComponent = standing.get_node_or_null("Health") as HealthComponent
-	if not _usable(rig) or rig.is_ragdolled() or not _usable(health) or health.is_dead or health.is_invincible():
-		return null
-	return rig
+		var rig: RagdollComponent = victim.get_node_or_null("Ragdoll") as RagdollComponent
+		if _usable(rig) and not rig.is_ragdolled():
+			rig.knock_down(GRABBED_AWAKE_KNOCKOUT_SECONDS)
+	_attach(nearest)
 
 
 func _spawn_bomb() -> void:
@@ -332,7 +316,7 @@ func _spawn_bomb() -> void:
 	space_query.shape = collision.shape
 	space_query.transform = Transform3D(Basis.IDENTITY, global_position)
 	space_query.collision_mask = bomb.collision_mask
-	space_query.exclude = [_actor.get_rid()]
+	space_query.exclude = _actor.rids()
 	if not get_world_3d().direct_space_state.intersect_shape(space_query, 1).is_empty():
 		bomb.free()
 		return
@@ -352,29 +336,50 @@ func _spawn_bomb() -> void:
 func _attach(body: RigidBody3D) -> void:
 	if not _usable(body):
 		return
-	var rag: RagdollComponent = body.get_parent() as RagdollComponent
-	if _usable(rag) and not rag.set_carried(true):
+	var character: SpazBody = SpazBody.of(body)
+	var rag: RagdollComponent = character.get_node_or_null("Ragdoll") as RagdollComponent if character != null else null
+	if character != null and (not _usable(rag) or not rag.set_carried(true)):
 		return
 	_held = body
 	_held_ragdoll = rag
-	_was_frozen = body.freeze
-	_freeze_mode = body.freeze_mode
-	_ignore_actor = not body.get_collision_exceptions().has(_actor)
-	_ignore_held = not _actor.get_collision_exceptions().has(body)
-	if _ignore_actor:
-		body.add_collision_exception_with(_actor)
-	if _ignore_held:
-		_actor.add_collision_exception_with(body)
-	body.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
-	body.freeze = true
-	body.linear_velocity = Vector3.ZERO
-	body.angular_velocity = Vector3.ZERO
-	body.global_position = global_position
+	_could_sleep = body.can_sleep
+	_ignore(body, true)
+	body.freeze = false
+	body.can_sleep = false
+	body.sleeping = false
+	var handle: Vector3 = Vector3.ZERO if character != null else PROP_HANDLE
+	if not _actor.hold(body, position.y - (0.05 if character != null else 0.0), handle):
+		_held = null
+		_held_ragdoll = null
+		return
 	body.set_meta(HOLDER_META, weakref(self))
 	_held_seconds = 0.0
 	_back_lob = false
 	body.tree_exiting.connect(_on_held_exiting, CONNECT_ONE_SHOT)
 	held_changed.emit(body)
+
+
+## Held bodies pass through their carrier. `on` false restores the contact.
+func _ignore(body: RigidBody3D, on: bool) -> void:
+	_set_ignored(weakref(body), weakref(_actor), on)
+
+
+static func _set_ignored(body_ref: WeakRef, actor_ref: WeakRef, on: bool) -> void:
+	var body: RigidBody3D = body_ref.get_ref() as RigidBody3D
+	var actor: SpazBody = actor_ref.get_ref() as SpazBody
+	if not is_instance_valid(body) or not is_instance_valid(actor):
+		return
+	var character: SpazBody = SpazBody.of(body)
+	var pieces: Array[RigidBody3D] = [body]
+	if character != null:
+		pieces = character.parts
+	for piece: RigidBody3D in pieces:
+		if not is_instance_valid(piece):
+			continue
+		if on:
+			actor.ignore(piece)
+		else:
+			actor.unignore(piece)
 
 
 ## Seconds a thrown body keeps ignoring its thrower, so it can clear the capsule.
@@ -393,30 +398,14 @@ func _detach(leaving_tree: bool = false, keep_exception: bool = false) -> RigidB
 		body.tree_exiting.disconnect(_on_held_exiting)
 	body.remove_meta(HOLDER_META)
 	if is_instance_valid(_actor):
+		_actor.release_held()
 		if keep_exception and not leaving_tree and is_inside_tree() and body.is_inside_tree():
-			var clear: Callable = _clear_exception.bind(weakref(body), weakref(_actor), _ignore_actor, _ignore_held)
-			var timer: SceneTreeTimer = get_tree().create_timer(THROW_CLEAR_SECONDS, false, true)
-			timer.timeout.connect(clear)
-			# A bomb that explodes first must not leave a stale exception on the thrower.
-			# A second throw inside THROW_CLEAR_SECONDS (re-grab and throw) reuses the pending clear.
-			if not body.tree_exiting.is_connected(clear):
-				body.tree_exiting.connect(clear, CONNECT_ONE_SHOT)
+			var clear: Callable = _set_ignored.bind(weakref(body), weakref(_actor), false)
+			get_tree().create_timer(THROW_CLEAR_SECONDS, false, true).timeout.connect(clear)
 		else:
-			_clear_exception(weakref(body), weakref(_actor), _ignore_actor, _ignore_held)
-	body.freeze_mode = _freeze_mode
-	body.freeze = _was_frozen
+			_ignore(body, false)
+	body.can_sleep = _could_sleep
 	return body if _usable(body) and not leaving_tree else null
-
-
-static func _clear_exception(body_ref: WeakRef, actor_ref: WeakRef, from_body: bool, from_actor: bool) -> void:
-	var body: PhysicsBody3D = body_ref.get_ref() as PhysicsBody3D
-	var actor: PhysicsBody3D = actor_ref.get_ref() as PhysicsBody3D
-	if not is_instance_valid(body) or not is_instance_valid(actor):
-		return
-	if from_body:
-		body.remove_collision_exception_with(actor)
-	if from_actor:
-		actor.remove_collision_exception_with(body)
 
 
 func _release(thrown: bool) -> void:
@@ -430,8 +419,7 @@ func _release(thrown: bool) -> void:
 			_throw(body, velocity)
 			if _usable(body) and _usable(_actor):
 				EventBus.publish_throw(_actor, body, body.linear_velocity)
-		elif not body.freeze:
-			body.linear_velocity = velocity
+		else:
 			body.sleeping = false
 	held_changed.emit(null)
 
@@ -477,23 +465,24 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 		if (speed <= 0.0 or not bomb.launch(aim, speed, inherited, degrees)) and not bomb.freeze:
 			bomb.linear_velocity = velocity
 		return
-	var rig: RagdollComponent = body.get_parent() as RagdollComponent
+	var character: SpazBody = SpazBody.of(body)
 	# Characters fly flatter; grabbable props keep the bomb arc.
-	if not lob and _usable(rig):
+	if not lob and character != null:
 		degrees = _angle(feel.character_throw_elevation)
 	var pitch: float = deg_to_rad(clampf(degrees, 0.0, 89.0))
 	body.freeze = false
 	body.sleeping = false
-	body.linear_velocity = _bound((aim * cos(pitch) + Vector3.UP * sin(pitch)) * speed + inherited)
-	if _usable(rig):
-		rig.set_rig_velocity(body.linear_velocity)
+	var launch: Vector3 = _bound((aim * cos(pitch) + Vector3.UP * sin(pitch)) * speed + inherited)
+	if character != null:
+		character.velocity = launch
+	else:
+		body.linear_velocity = launch
 
 
 func _held_is_available() -> bool:
 	if _usable(_held_ragdoll):
-		var actor: Node = _held_ragdoll.get_parent()
-		var health: HealthComponent = actor.get_node_or_null("Health") as HealthComponent if _usable(actor) else null
-		return _usable(health) and not health.is_dead and _held_ragdoll.get_physics_body() == _held
+		var health: HealthComponent = _held_ragdoll.get_node_or_null("../Health") as HealthComponent
+		return _usable(health) and not health.is_dead
 	var bomb: BombBase = _held as BombBase
 	if _usable(bomb):
 		return bomb.get_fuse_time_left() > 0.0
@@ -510,31 +499,29 @@ func _available(body: RigidBody3D) -> bool:
 		return bomb.get_fuse_time_left() > 0.0
 	if body.is_in_group(GRABBABLE_GROUP):
 		return true
-	var rag: RagdollComponent = body.get_parent() as RagdollComponent
-	if not _usable(rag) or rag == _ragdoll or rag.is_recovering():
+	var character: SpazBody = SpazBody.of(body)
+	if character == null or character == _actor or character.carried:
 		return false
-	var actor: Node = rag.get_parent()
-	var health: HealthComponent = actor.get_node_or_null("Health") as HealthComponent if _usable(actor) else null
+	var health: HealthComponent = character.get_node_or_null("Health") as HealthComponent
 	return _usable(health) and not health.is_dead and not health.is_invincible()
 
 
+## No wall between the body and the grip point.
 func _grip_clear(body: RigidBody3D) -> bool:
-	var motion: Vector3 = global_position - body.global_position
-	if not motion.is_finite():
+	if not body.global_position.is_finite():
 		return false
-	if motion.length_squared() < 0.000001:
+	_wall_ray.from = body.global_position + Vector3.UP * 0.05
+	_wall_ray.to = global_position
+	if _wall_ray.from.distance_squared_to(_wall_ray.to) < 0.0001:
 		return true
-	_sweep.from = body.global_transform
-	_sweep.motion = motion
-	_sweep.exclude_bodies = [_actor.get_rid()]
-	return not PhysicsServer3D.body_test_motion(body.get_rid(), _sweep)
+	return get_world_3d().direct_space_state.intersect_ray(_wall_ray).is_empty()
 
 
-func _move_to_grip(body: RigidBody3D) -> bool:
-	if not _grip_clear(body):
+func _in_reach(body: RigidBody3D) -> bool:
+	if not body.global_position.is_finite():
 		return false
-	body.global_position = global_position
-	return true
+	var stretch: float = body.global_position.distance_to(global_position)
+	return stretch < MAX_STRETCH and (stretch < SNAG_STRETCH or _grip_clear(body))
 
 
 func _aim() -> Vector3:

@@ -97,7 +97,7 @@ func _run() -> void:
 func _brawl_tick() -> void:
 	_prune_bombs()
 	for slot: int in [1, 2]:
-		var actor: CharacterBody3D = _main.get_actor(slot)
+		var actor: SpazBody = _main.get_actor(slot)
 		if actor == null:
 			continue
 		if not actor.global_position.is_finite() or not actor.velocity.is_finite():
@@ -120,7 +120,7 @@ func _brawl_tick() -> void:
 	await get_tree().physics_frame
 
 
-func _steer(slot: int, actor: CharacterBody3D) -> void:
+func _steer(slot: int, actor: SpazBody) -> void:
 	# Bias each player toward the centre so fights happen and edges stay risky.
 	if _rng.randf() > 0.05:
 		return
@@ -138,7 +138,7 @@ func _steer(slot: int, actor: CharacterBody3D) -> void:
 	_set_action(StringName(prefix + "run"), _rng.randf() < 0.5)
 
 
-func _drop_bomb(actor: CharacterBody3D) -> void:
+func _drop_bomb(actor: SpazBody) -> void:
 	var bomb: BombBase = BOMB.instantiate() as BombBase
 	bomb.weapon = _weapon
 	bomb.top_level = true
@@ -177,7 +177,7 @@ func _live_bomb_count() -> int:
 
 
 func _force_fall() -> void:
-	var actor: CharacterBody3D = _main.get_actor(_rng.randi_range(1, 2))
+	var actor: SpazBody = _main.get_actor(_rng.randi_range(1, 2))
 	if actor != null:
 		actor.global_position = Vector3(0.0, -10.0, 0.0)
 		_forced_falls += 1

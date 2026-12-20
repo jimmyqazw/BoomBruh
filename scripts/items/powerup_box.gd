@@ -55,7 +55,7 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node) -> void:
 	if _done or _age >= lifetime_seconds or not is_instance_valid(powerup):
 		return
-	var actor: CharacterBody3D = body as CharacterBody3D
+	var actor: SpazBody = SpazBody.of(body)
 	if not is_instance_valid(actor) or not actor.is_inside_tree():
 		return
 	var health: HealthComponent = actor.get_node_or_null("Health") as HealthComponent

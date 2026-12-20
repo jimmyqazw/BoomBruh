@@ -40,15 +40,10 @@ const BLAST_FRACTIONS: Array[float] = [0.10, 0.25, 0.50, 0.75, 0.95]
 ## and the stations where it is shown. "linked" properties of the same owner keep their ratio to it.
 const PARAMS: Array[Dictionary] = [
 	{"id": "walk_speed", "label": "走多快", "owner": "feel", "min": 1.0, "max": 6.0, "step": 0.1, "st": [0]},
-	{"id": "walk_acceleration", "label": "走路起步快慢", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
-	{"id": "run_acceleration", "label": "跑步起步快慢", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
 	{"id": "run_speed", "label": "跑多快", "owner": "feel", "min": 2.0, "max": 12.0, "step": 0.1, "st": [0]},
 	{"id": "brake_acceleration", "label": "放手停多快（越大滑越短）", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
-	{"id": "turn_rate", "label": "跑步急轉（越大越不滑）", "owner": "feel", "min": 0.5, "max": 20.0, "step": 0.1, "st": [0]},
-	{"id": "turn_damping", "label": "轉向靈活", "owner": "feel", "min": 1.0, "max": 30.0, "step": 0.5, "st": [0]},
 	{"id": "gravity", "label": "下墜快慢（重力）", "owner": "world", "min": 5.0, "max": 40.0, "step": 0.5, "st": [1, 2]},
 	{"id": "jump_height", "label": "跳多高", "owner": "feel", "min": 0.1, "max": 1.5, "step": 0.01, "st": [1]},
-	{"id": "air_control_ratio", "label": "空中改向", "owner": "feel", "min": 0.0, "max": 1.0, "step": 0.01, "st": [1]},
 	{"id": "throw_speed", "label": "丟多遠", "owner": "feel", "min": 1.0, "max": 20.0, "step": 0.1, "st": [2], "linked": ["idle_throw_speed"]},
 	{"id": "bomb_throw_elevation", "label": "丟多高（仰角）", "owner": "feel", "min": 1.0, "max": 85.0, "step": 0.1, "st": [2], "linked": ["idle_throw_elevation"]},
 	{"id": "grab_radius", "label": "抓取判定半徑", "owner": "feel", "min": 0.1, "max": 1.5, "step": 0.01, "st": [2]},
@@ -62,8 +57,6 @@ const PARAMS: Array[Dictionary] = [
 	{"id": "punch_run_impulse", "label": "跑步拳擊退力道", "owner": "feel", "min": 0.0, "max": 40.0, "step": 0.5, "st": [4]},
 	{"id": "punch_run_damage", "label": "跑步拳傷害", "owner": "feel", "min": 0.0, "max": 100.0, "step": 0.1, "st": [4]},
 	{"id": "punch_damage", "label": "站著拳傷害", "owner": "feel", "min": 0.0, "max": 100.0, "step": 0.1, "st": [4]},
-	{"id": "ice_traction", "label": "冰面煞車與轉向（越小越滑）", "owner": "feel", "min": 0.01, "max": 1.0, "step": 0.01, "st": [5]},
-	{"id": "ice_drive", "label": "冰面起步（越小越難加速）", "owner": "feel", "min": 0.01, "max": 1.0, "step": 0.01, "st": [5]},
 	# M6 (T-698). The original has no hitstop and an uncapped shake, so feel_presets.json lists
 	# neither: F1 shows the project value for these two (PLAN.md §10, class D).
 	{"id": "hitstop_duration", "label": "命中停頓秒數（0 關閉）", "owner": "feel", "min": 0.0, "max": 0.2, "step": 0.005, "st": [3, 4]},
@@ -79,7 +72,7 @@ var _feel: FeelConfig
 var _weapon: WeaponResource
 var _character: CharacterConfig
 var _world: Node3D
-var _player: CharacterBody3D
+var _player: SpazBody
 var _ui_rows: Dictionary = {}
 var _panel: VBoxContainer
 var _status: Label
@@ -284,7 +277,7 @@ func _restart_station() -> void:
 	match _station:
 		3:
 			for f: float in BLAST_FRACTIONS:
-				var dummy: CharacterBody3D = _spawn(origin + Vector3(f * _weapon.explosion_radius, 0.0, -3.0 + f * 6.0), 2, -1.0)
+				var dummy: SpazBody = _spawn(origin + Vector3(f * _weapon.explosion_radius, 0.0, -3.0 + f * 6.0), 2, -1.0)
 				dummy.set_meta(&"blast_fraction", f)
 		4:
 			_spawn(origin + Vector3(4.0, 0.0, 0.0), 2, -1.0)
@@ -292,8 +285,8 @@ func _restart_station() -> void:
 	_camera.look_at(origin + Vector3(3.0, 0.0, 0.0))
 
 
-func _spawn(at: Vector3, slot: int, facing_x: float) -> CharacterBody3D:
-	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+func _spawn(at: Vector3, slot: int, facing_x: float) -> SpazBody:
+	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	var movement: MovementComponent = actor.get_node("Movement") as MovementComponent
 	movement.player_slot = slot
 	movement.feel_config = _feel
@@ -600,7 +593,7 @@ func _selftest() -> void:
 	set_param("gravity", 30.0)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	_check(absf(_player.get_gravity().y + 30.0) < 0.01, "gravity slider changes world gravity")
+	_check(absf(_player.torso().get_gravity().y + 30.0) < 0.01, "gravity slider changes world gravity")
 	# Boundaries: NaN, out of range and unknown ids are ignored or clamped.
 	set_param("run_speed", NAN)
 	set_param("run_speed", -50.0)
@@ -702,7 +695,7 @@ func _live_value(param: Dictionary) -> float:
 		"character":
 			return float(health.character_config.get(param.id))
 		"world":
-			return -_player.get_gravity().y
+			return -_player.torso().get_gravity().y
 	return NAN
 
 

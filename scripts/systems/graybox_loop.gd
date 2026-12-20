@@ -4,7 +4,7 @@ extends Node3D
 ## A death awards one point to every other slot. Reaching the rule's target ends the round.
 
 signal scores_changed(scores: Dictionary)
-signal player_spawned(slot: int, actor: CharacterBody3D)
+signal player_spawned(slot: int, actor: SpazBody)
 
 const DEFAULT_PLAYER: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
 const DEFAULT_RULE: GameModeRule = preload("res://config/game_mode_rule.tres")
@@ -27,7 +27,7 @@ var spawn_registry: ArenaRegistry
 @export var score_label: Label
 @export var banner_label: Label
 
-var _actors: Dictionary[int, CharacterBody3D] = {}
+var _actors: Dictionary[int, SpazBody] = {}
 var _scores: Dictionary[int, int] = {}
 var _respawn_left: Dictionary[int, float] = {}
 var _reset_left: float = -1.0
@@ -74,8 +74,8 @@ func _report_time() -> void:
 		EventBus.publish_time_remaining(float(whole))
 
 
-func get_actor(slot: int) -> CharacterBody3D:
-	var actor: CharacterBody3D = _actors.get(slot) as CharacterBody3D
+func get_actor(slot: int) -> SpazBody:
+	var actor: SpazBody = _actors.get(slot) as SpazBody
 	return actor if _usable(actor) else null
 
 
@@ -88,7 +88,7 @@ func is_round_over() -> bool:
 
 
 ## Replaces the slot's character with a fresh instance at its spawn point.
-func spawn_player(slot: int) -> CharacterBody3D:
+func spawn_player(slot: int) -> SpazBody:
 	if not SLOTS.has(slot) or not is_inside_tree() or not _usable(players_root):
 		return null
 	var anchor: Marker3D
@@ -101,7 +101,7 @@ func spawn_player(slot: int) -> CharacterBody3D:
 	_remove_actor(slot)
 	var scene: PackedScene = player_scene if is_instance_valid(player_scene) else DEFAULT_PLAYER
 	var instance: Node = scene.instantiate()
-	var actor: CharacterBody3D = instance as CharacterBody3D
+	var actor: SpazBody = instance as SpazBody
 	var movement: MovementComponent = null
 	var health: HealthComponent = null
 	if is_instance_valid(actor):
@@ -143,7 +143,7 @@ func _physics_process(delta: float) -> void:
 			_reset_round()
 
 
-func _on_player_died(slot: int, actor: CharacterBody3D) -> void:
+func _on_player_died(slot: int, actor: SpazBody) -> void:
 	# A stale actor that was already replaced must not score again.
 	if _actors.get(slot) != actor or _respawn_left.has(slot):
 		return
@@ -167,7 +167,7 @@ func _on_player_died(slot: int, actor: CharacterBody3D) -> void:
 
 func _check_bounds() -> void:
 	for slot: int in SLOTS:
-		var actor: CharacterBody3D = get_actor(slot)
+		var actor: SpazBody = get_actor(slot)
 		if actor == null or _respawn_left.has(slot):
 			continue
 		var at: Vector3 = actor.global_position
@@ -213,7 +213,7 @@ func _reset_round() -> void:
 
 
 func _remove_actor(slot: int) -> void:
-	var old: CharacterBody3D = _actors.get(slot) as CharacterBody3D
+	var old: SpazBody = _actors.get(slot) as SpazBody
 	_actors.erase(slot)
 	if is_instance_valid(old) and not old.is_queued_for_deletion():
 		old.queue_free()
@@ -233,13 +233,8 @@ func _spawn_transform(slot: int, marker: Node3D = null) -> Transform3D:
 	return players_root.global_transform.affine_inverse() * Transform3D(basis, origin)
 
 
-func _tint(actor: CharacterBody3D, slot: int) -> void:
-	var body_mesh: MeshInstance3D = actor.get_node_or_null("Visuals/BodyMesh") as MeshInstance3D
-	if not is_instance_valid(body_mesh):
-		return
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_color = SLOT_COLORS[clampi(slot - 1, 0, SLOT_COLORS.size() - 1)]
-	body_mesh.material_override = material
+func _tint(actor: SpazBody, slot: int) -> void:
+	actor.body_color = SLOT_COLORS[clampi(slot - 1, 0, SLOT_COLORS.size() - 1)]
 
 
 func _update_hud() -> void:

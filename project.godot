@@ -234,7 +234,7 @@ joypads/ignore_joypad_on_unfocused_application=true
 3d_physics/layer_1="world_solid"
 3d_physics/layer_2="world_hazard"
 3d_physics/layer_3="character_body"
-3d_physics/layer_4="character_ragdoll"
+3d_physics/layer_4="character_limb"
 3d_physics/layer_5="bomb_body"
 3d_physics/layer_6="explosion_area"
 3d_physics/layer_7="pickup_item"
@@ -244,6 +244,7 @@ joypads/ignore_joypad_on_unfocused_application=true
 
 3d/default_gravity=20.0
 3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=120
 
 [rendering]
 

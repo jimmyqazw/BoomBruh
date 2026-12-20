@@ -41,7 +41,7 @@ func joins_at_start(_member: TeamManager.Member) -> bool:
 	return true
 
 
-func on_member_spawned(_member: TeamManager.Member, _actor: CharacterBody3D) -> void:
+func on_member_spawned(_member: TeamManager.Member, _actor: SpazBody) -> void:
 	pass
 
 

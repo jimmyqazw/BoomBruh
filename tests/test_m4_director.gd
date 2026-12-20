@@ -122,7 +122,7 @@ func _flow() -> void:
 	await _seconds(1.1)
 	_check(director.state == MatchDirector.State.PLAYING and _actor(director, 1) != null and _actor(director, 2) != null,
 		"after the countdown both players are in")
-	var first: CharacterBody3D = _actor(director, 2)
+	var first: SpazBody = _actor(director, 2)
 	_unprotect(director)
 	_hit(_actor(director, 2), _actor(director, 1), &"punch")
 	await _frames(2)
@@ -130,7 +130,7 @@ func _flow() -> void:
 	await _seconds(2.9)
 	_check(_actor(director, 2) == null, "no respawn before 3 s (team size 1)")
 	await _seconds(0.3)
-	var second: CharacterBody3D = _actor(director, 2)
+	var second: SpazBody = _actor(director, 2)
 	_check(second != null and second != first, "respawned after the standard 3 s")
 	await _frames(3)
 	_check(not is_instance_valid(first), "old body removed")
@@ -161,8 +161,8 @@ func _attribution_and_ties() -> void:
 	_unprotect(director)
 	_ends.clear()
 	# Same-step trade: both reach the target before the end delay, so both win.
-	var one: CharacterBody3D = _actor(director, 1)
-	var two: CharacterBody3D = _actor(director, 2)
+	var one: SpazBody = _actor(director, 1)
+	var two: SpazBody = _actor(director, 2)
 	_hit(two, one, &"punch")
 	_hit(one, two, &"punch")
 	await _seconds(0.7)
@@ -254,7 +254,7 @@ func _lives_and_abilities() -> void:
 	director.add_bot(null)
 	director.start()
 	await _frames(3)
-	var actor: CharacterBody3D = _actor(director, 1)
+	var actor: SpazBody = _actor(director, 1)
 	var movement: MovementComponent = actor.get_node("Movement") as MovementComponent
 	var punches: int = _punches
 	var children: int = director.actors_root().get_child_count()
@@ -293,10 +293,10 @@ func _fuzz() -> void:
 		director._physics_process(NAN)
 	_unprotect(director)
 	# Hit, then free the target in the same step; and free a living actor outright.
-	var target: CharacterBody3D = _actor(director, 1)
+	var target: SpazBody = _actor(director, 1)
 	_hit(target, _actor(director, 2), &"punch")
 	target.queue_free()
-	var other: CharacterBody3D = _actor(director, 2)
+	var other: SpazBody = _actor(director, 2)
 	other.queue_free()
 	await _frames(10)
 	_check(_actor(director, 2) != null, "a character freed without dying comes back")
@@ -348,19 +348,19 @@ func _cycles() -> void:
 		"node count returns (%d -> %d)" % [nodes, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
 
 
-func _actor(director: MatchDirector, id: int) -> CharacterBody3D:
+func _actor(director: MatchDirector, id: int) -> SpazBody:
 	var member: TeamManager.Member = director.teams.member(id)
 	return member.actor() if member != null and member.alive else null
 
 
 func _unprotect(director: MatchDirector) -> void:
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 
 
-func _hit(target: CharacterBody3D, source: CharacterBody3D, weapon: StringName) -> void:
+func _hit(target: SpazBody, source: SpazBody, weapon: StringName) -> void:
 	if target != null:
 		EventBus.publish_entity_hit(target, 10000.0, 0.0, source, weapon)
 
@@ -370,11 +370,12 @@ func _on_round_ended(ids: Array[int]) -> void:
 
 
 func _seconds(s: float) -> void:
-	await _frames(roundi(s * Engine.physics_ticks_per_second))
+	await _frames(roundi(s * 60.0))
 
 
+## Counts are in 60ths of a second.
 func _frames(n: int) -> void:
-	for i: int in n:
+	for i: int in roundi(n * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

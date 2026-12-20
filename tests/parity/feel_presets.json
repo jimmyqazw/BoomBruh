@@ -3,13 +3,8 @@
  "original": {
   "gravity": 20.0,
   "walk_speed": 2.3,
-  "walk_acceleration": 7.0,
-  "run_acceleration": 1.6,
-  "turn_rate": 2.2,
   "run_speed": 5.9,
   "brake_acceleration": 12.0,
-  "air_control_ratio": 0.2,
-  "turn_damping": 8.0,
   "jump_height": 0.45,
   "throw_speed": 7.39,
   "bomb_throw_elevation": 51.9,
@@ -21,8 +16,6 @@
   "upward_lift": 0.15,
   "damage": 100.0,
   "knockout_damage_percent": 26.4,
-  "max_knockout_seconds": 1.083,
-  "ice_traction": 0.23,
-  "ice_drive": 0.85
+  "max_knockout_seconds": 1.083
  }
 }

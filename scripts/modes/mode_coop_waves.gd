@@ -70,8 +70,8 @@ class BotRecord extends RefCounted:
 	var control: ScriptedControlSource
 	var done: bool = false
 
-	func actor() -> CharacterBody3D:
-		var node: CharacterBody3D = body.get_ref() as CharacterBody3D if body != null else null
+	func actor() -> SpazBody:
+		var node: SpazBody = body.get_ref() as SpazBody if body != null else null
 		return node if is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion() else null
 
 
@@ -352,7 +352,7 @@ func _spawn_bot(kind_name: String, at: Vector3, walker: bool, lane: float, warni
 		return
 	var kind: Dictionary = _kind(kind_name)
 	var profile: BotProfile = load(str(kind.get("profile", ""))) as BotProfile if ResourceLoader.exists(str(kind.get("profile", ""))) else null
-	var bot: CharacterBody3D = AIBrain.spawn(self, to_local(at), profile)
+	var bot: SpazBody = AIBrain.spawn(self, to_local(at), profile)
 	if bot == null:
 		return
 	bot.name = "%s_%d" % [kind_name, bots_spawned]
@@ -384,7 +384,7 @@ func _on_bot_died(record: BotRecord) -> void:
 		record.control.release_all()
 	bots_killed += 1
 	var pts: int = (10 if record.hits < 2 else 5) * record.points_mult
-	var body: CharacterBody3D = record.body.get_ref() as CharacterBody3D
+	var body: SpazBody = record.body.get_ref() as SpazBody
 	var health: HealthComponent = body.get_node_or_null("Health") as HealthComponent if is_instance_valid(body) else null
 	var killer: TeamManager.Member = director.teams.member_of(health.last_attacker()) if health != null else null
 	if killer != null:
@@ -413,7 +413,7 @@ func _steer_walkers() -> void:
 	for record: BotRecord in _bots:
 		if not record.walker or record.done:
 			continue
-		var bot: CharacterBody3D = record.actor()
+		var bot: SpazBody = record.actor()
 		if bot == null:
 			continue
 		var local: Vector3 = _local(bot.global_position)
@@ -424,7 +424,7 @@ func _steer_walkers() -> void:
 		record.control.set_move(heading * record.speed)
 
 
-func _leak(record: BotRecord, bot: CharacterBody3D) -> void:
+func _leak(record: BotRecord, bot: SpazBody) -> void:
 	record.done = true
 	record.control.release_all()
 	bot.queue_free()

@@ -56,7 +56,7 @@ func round_started() -> void:
 func teams_inside() -> Array[int]:
 	var inside: Array[int] = []
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if not member.alive or actor == null or inside.has(member.team):
 			continue
 		var health: HealthComponent = actor.get_node_or_null("Health") as HealthComponent

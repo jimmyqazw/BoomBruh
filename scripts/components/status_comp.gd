@@ -31,7 +31,7 @@ const MAX_CAPACITY: int = 16
 
 @export var catalog: Array[PowerupResource] = DEFAULT_CATALOG
 
-@onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
+@onready var _actor: SpazBody = get_parent() as SpazBody
 @onready var _health: HealthComponent = get_node_or_null("../Health") as HealthComponent
 
 ## effect -> seconds left (timed effects only)
@@ -175,6 +175,7 @@ func freeze(seconds: float = FREEZE_SECONDS) -> bool:
 	_frozen_left = clampf(seconds, 0.0, MAX_SECONDS) if is_finite(seconds) else 0.0
 	if _frozen_left <= 0.0:
 		return false
+	_actor.set_frozen(true)
 	status_changed.emit(&"freeze", true)
 	var owner_body: Node3D = get_parent() as Node3D
 	if is_instance_valid(owner_body):
@@ -195,6 +196,7 @@ func clear_all() -> void:
 	_warned.clear()
 	_sources.clear()
 	if is_frozen():
+		_actor.set_frozen(false)
 		status_changed.emit(&"freeze", false)
 	_frozen_left = 0.0
 	_shield = 0.0
@@ -234,6 +236,7 @@ func _physics_process(delta: float) -> void:
 	if _frozen_left > 0.0:
 		_frozen_left = maxf(0.0, _frozen_left - step)
 		if _frozen_left <= 0.0:
+			_actor.set_frozen(false)
 			status_changed.emit(&"freeze", false)
 	if _shield > 0.0 and _shield_decay > 0.0:
 		_shield = maxf(0.0, _shield - _shield_decay * step)
@@ -260,9 +263,8 @@ func _physics_process(delta: float) -> void:
 			_curse_explode()
 
 
-## The original curse also goes off when its carrier bumps into another character. Characters do
-## not collide with each other (their masks skip Layer 3), so look for overlaps with a slightly
-## larger sphere at chest height, only while cursed.
+## The original curse also goes off when its carrier bumps into another character. Bodies push each
+## other apart, so look for overlaps with a slightly larger sphere at chest height, only while cursed.
 const CURSE_TOUCH_RADIUS: float = 0.42
 const CHARACTER_LAYER_MASK: int = 4
 
@@ -279,9 +281,9 @@ func _touching_other_character() -> bool:
 	query.shape = sphere
 	query.transform = Transform3D(Basis.IDENTITY, origin)
 	query.collision_mask = CHARACTER_LAYER_MASK
-	query.exclude = [_actor.get_rid()]
+	query.exclude = _actor.rids()
 	for hit: Dictionary in _actor.get_world_3d().direct_space_state.intersect_shape(query, 16):
-		var other: Node = hit.get("collider") as Node
+		var other: SpazBody = SpazBody.of(hit.get("collider"))
 		if not _live(other) or other == _actor:
 			continue
 		if _actor.is_in_group(&"ai_bots") and other.is_in_group(&"ai_bots"):

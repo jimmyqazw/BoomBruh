@@ -48,8 +48,8 @@ func _run() -> void:
 
 
 func _spawned() -> void:
-	var p1: CharacterBody3D = _main.get_actor(1)
-	var p2: CharacterBody3D = _main.get_actor(2)
+	var p1: SpazBody = _main.get_actor(1)
+	var p2: SpazBody = _main.get_actor(2)
 	_check(p1 != null and p2 != null and p1 != p2, "two players spawned")
 	if p1 == null or p2 == null:
 		return
@@ -64,21 +64,20 @@ func _spawned() -> void:
 
 
 func _movement() -> void:
-	var p1: CharacterBody3D = _main.get_actor(1)
+	var p1: SpazBody = _main.get_actor(1)
 	var start: Vector3 = p1.global_position
 	_press(&"p1_move_up", true)
 	await _frames(20)
 	_press(&"p1_move_up", false)
 	await _frames(2)
 	p1 = _main.get_actor(1)
-	var feel: FeelConfig = MovementComponent.DEFAULT_FEEL
-	var expected: float = 0.5 * minf(0.5 * feel.walk_acceleration / 9.0, feel.walk_speed / 3.0)
+	var expected: float = 0.25 * MovementComponent.DEFAULT_FEEL.walk_speed / 3.0
 	_check(p1 != null and p1.global_position.z < start.z - expected, "player 1 moves from keyboard actions")
 
 
 func _punch() -> void:
-	var p1: CharacterBody3D = _main.get_actor(1)
-	var p2: CharacterBody3D = _main.get_actor(2)
+	var p1: SpazBody = _main.get_actor(1)
+	var p2: SpazBody = _main.get_actor(2)
 	p1.global_transform = Transform3D(Basis.looking_at(Vector3.RIGHT, Vector3.UP), Vector3(-0.5, 0.85, 0))
 	p2.global_position = Vector3(0.35, 0.85, 0)
 	p1.velocity = Vector3.ZERO
@@ -95,7 +94,7 @@ func _punch() -> void:
 
 func _bomb() -> void:
 	await _respawn_both()
-	var p1: CharacterBody3D = _main.get_actor(1)
+	var p1: SpazBody = _main.get_actor(1)
 	var carry: CarryComponent = p1.get_node("Carry") as CarryComponent
 	_press(&"p1_bomb", true)
 	await _frames(1)
@@ -110,7 +109,7 @@ func _bomb() -> void:
 	_check(carry.held_body() == null and is_instance_valid(held) and held.linear_velocity.length() > 3.0,
 		"player 1 throws the bomb")
 
-	var p2: CharacterBody3D = _main.get_actor(2)
+	var p2: SpazBody = _main.get_actor(2)
 	var health: HealthComponent = p2.get_node("Health") as HealthComponent
 	var before: float = health.current_health
 	var bomb: BombBase = BOMB.instantiate() as BombBase
@@ -131,14 +130,14 @@ func _bomb() -> void:
 
 func _fall_scoring() -> void:
 	await _respawn_both()
-	var p2: CharacterBody3D = _main.get_actor(2)
+	var p2: SpazBody = _main.get_actor(2)
 	var score: int = _main.get_score(1)
 	p2.global_position = Vector3(0, -10, 0)
 	await _frames(4)
 	_check(_main.get_score(1) == score + 1 and _main.get_score(2) == 0, "fall into hazard scores for the opponent")
 	_check((p2.get_node("Health") as HealthComponent).is_dead, "fallen player dies")
 	await _seconds(0.35)
-	var fresh: CharacterBody3D = _main.get_actor(2)
+	var fresh: SpazBody = _main.get_actor(2)
 	_check(fresh != null and fresh != p2 and not is_instance_valid(p2), "fallen player respawns as a fresh instance")
 	_check(fresh != null and fresh.global_position.distance_to(Vector3(3, 1, 0)) < 0.6
 		and is_equal_approx((fresh.get_node("Health") as HealthComponent).current_health, 100.0),
@@ -157,7 +156,7 @@ func _hp_scoring() -> void:
 
 func _rapid_fall_events() -> void:
 	await _respawn_both()
-	var p1: CharacterBody3D = _main.get_actor(1)
+	var p1: SpazBody = _main.get_actor(1)
 	var score: int = _main.get_score(2)
 	for i: int in 30:
 		if is_instance_valid(p1) and p1.is_inside_tree():
@@ -173,7 +172,7 @@ func _rapid_fall_events() -> void:
 func _out_of_bounds() -> void:
 	await _respawn_both()
 	var score: int = _main.get_score(2)
-	var p1: CharacterBody3D = _main.get_actor(1)
+	var p1: SpazBody = _main.get_actor(1)
 	p1.global_position = Vector3(400, 5, 0)
 	await _frames(4)
 	_check(_main.get_score(2) == score + 1, "body flung beyond the fall zone still scores")
@@ -186,7 +185,7 @@ func _round_end() -> void:
 	var guard: int = 0
 	while not _main.is_round_over() and guard < 10:
 		guard += 1
-		var p2: CharacterBody3D = _main.get_actor(2)
+		var p2: SpazBody = _main.get_actor(2)
 		_unprotect()
 		if p2 != null:
 			EventBus.publish_entity_hit(p2, 999.0, 0.0)
@@ -198,7 +197,7 @@ func _round_end() -> void:
 	_check(banner.visible, "winner banner visible")
 	var p1_score: int = _main.get_score(1)
 	var p2_score: int = _main.get_score(2)
-	var p1_actor: CharacterBody3D = _main.get_actor(1)
+	var p1_actor: SpazBody = _main.get_actor(1)
 	if p1_actor != null:
 		EventBus.publish_entity_hit(p1_actor, 999.0, 0.0)
 	await _frames(2)
@@ -238,12 +237,12 @@ func _spawn_cycles() -> void:
 		await _frames(1)
 	await _frames(5)
 	var players: Node = _main.get_node("Players")
-	var characters: int = players.get_children().filter(func(n: Node) -> bool: return n is CharacterBody3D).size()
+	var characters: int = players.get_children().filter(func(n: Node) -> bool: return n is SpazBody).size()
 	_check(characters == 2, "50 spawn cycles leave two characters")
 	_check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == orphans, "50 spawn cycles leave no orphans")
 	var finite: bool = true
 	for slot: int in [1, 2]:
-		var actor: CharacterBody3D = _main.get_actor(slot)
+		var actor: SpazBody = _main.get_actor(slot)
 		finite = finite and actor != null and actor.global_position.is_finite() and actor.velocity.is_finite()
 	_check(finite, "player transforms stay finite")
 
@@ -256,14 +255,14 @@ func _respawn_both() -> void:
 
 
 func _protected(slot: int) -> bool:
-	var actor: CharacterBody3D = _main.get_actor(slot)
+	var actor: SpazBody = _main.get_actor(slot)
 	return actor != null and (actor.get_node("Health") as HealthComponent).is_invincible()
 
 
 ## The checks below hit players right after spawning; clear the spawn protection first.
 func _unprotect() -> void:
 	for slot: int in [1, 2]:
-		var actor: CharacterBody3D = _main.get_actor(slot)
+		var actor: SpazBody = _main.get_actor(slot)
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 
@@ -276,13 +275,14 @@ func _press(action: StringName, pressed: bool) -> void:
 	Input.parse_input_event(event)
 
 
+## Counts are in 60ths of a second.
 func _frames(count: int) -> void:
-	for i: int in count:
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 
 func _seconds(seconds: float) -> void:
-	await _frames(maxi(1, ceili(seconds * Engine.physics_ticks_per_second)))
+	await _frames(maxi(1, ceili(seconds * 60.0)))
 
 
 func _check(ok: bool, label: String) -> void:

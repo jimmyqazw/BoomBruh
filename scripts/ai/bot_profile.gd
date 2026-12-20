@@ -8,10 +8,10 @@ extends Resource
 @export var run_min_distance: float = -1.0
 
 ## Called before the character enters the tree, so components can read spawn stats.
-func prepare(_actor: CharacterBody3D) -> void:
+func prepare(_actor: SpazBody) -> void:
 	pass
 
-func equip(_actor: CharacterBody3D) -> void:
+func equip(_actor: SpazBody) -> void:
 	pass
 
 func decide(brain: AIBrain, offset: Vector2) -> void:

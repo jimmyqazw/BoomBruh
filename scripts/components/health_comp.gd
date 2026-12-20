@@ -17,7 +17,7 @@ var _protection_left: float = 0.0
 ## Seconds since the last hit that added stun; draining waits for stun_decay_delay_seconds.
 var _since_stun: float = 0.0
 
-@onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
+@onready var _actor: SpazBody = get_parent() as SpazBody
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
 @onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
 
