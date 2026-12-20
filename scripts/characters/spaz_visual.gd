@@ -30,11 +30,13 @@ const SLICE: float = 0.05
 const TRUNK_LOW: float = -0.35
 const SLICES: int = 13
 const PELVIS_STILL: float = 0.6  ## Radians
-const ARM_THICKNESS: float = 0.06
-const ARM_SUNK: float = 0.045
+const ARM_THICKNESS: float = 0.015  ## Well under half the arm, so that no gap shows beside the body
+const ARM_SUNK: float = 0.02
+# The arm parts as cut by ragdoll_parts.py, along their own z axis.
 const ARM_TOP: float = 0.1  ## Height of the shoulder in the upper arm part
-const ARM_TOP_LOWER: float = 0.25  ## and in the lower arm part (ragdoll_parts.py: 0.08 + upper_arm)
-const ARM_REACH: float = 0.32  ## From the shoulder to HAND on a modelled arm
+const ELBOW_TOP: float = 0.08  ## Height of the elbow in the lower arm part
+const UPPER_LENGTH: float = 0.17
+const LOWER_LENGTH: float = 0.15  ## From the elbow to HAND
 const ARM_SHORTEST: float = 0.9
 const ARM_LONGEST: float = 1.6  ## A punching or lifting arm body pulls out to more than twice its length
 var _paint: ShaderMaterial
@@ -203,7 +205,6 @@ func _write_pose(blend: float = 1.0) -> void:
 		at += 12
 
 
-## Where a part is drawn, which is not always where its body is.
 ## A part's pose between the last two physics steps (see `_write_pose`), so the drawn limbs move as
 ## smoothly as the whole body. Before the first capture it reads the body directly.
 func _at(index: int) -> Transform3D:
@@ -212,6 +213,7 @@ func _at(index: int) -> Transform3D:
 	return _bodies[index].global_transform
 
 
+## Where a part is drawn, which is not always where its body is.
 func drawn(index: int) -> Transform3D:
 	var pose: Transform3D = _at(index)
 	if not trunk.is_empty() and index in ARMS:
@@ -245,8 +247,9 @@ func _breathing() -> Vector3:
 	return Vector3(1.0 + swell * 0.6, 1.0, 1.0 + swell)
 
 
-## An arm is drawn as one straight limb from the shoulder to the hand body, beside the trunk: the modelled
-## arms are one piece of cloth, and the arm bodies fold up inside the fat trunks.
+## Upper and lower arm point where their bodies point, so the elbow bends and swings as the physics does.
+## They hang from the modelled shoulder, at the side of the trunk, and are kept outside it: the bodies
+## themselves lie inside the fat trunks.
 func _draw_arm(index: int) -> Transform3D:
 	var left: bool = index == SpazBody.Part.UPPER_ARM_L or index == SpazBody.Part.LOWER_ARM_L
 	var upper: int = SpazBody.Part.UPPER_ARM_L if left else SpazBody.Part.UPPER_ARM_R
@@ -255,27 +258,45 @@ func _draw_arm(index: int) -> Transform3D:
 	var lower_at: Transform3D = _at(upper + 1)
 	if not chest.is_finite() or not lower_at.is_finite() or not spans.has(upper):
 		return pose
+	var span: Array = spans[upper]
 	var out: float = -1.0 if left else 1.0
 	var into: Transform3D = chest.affine_inverse()
+	var joint: Vector3 = span[1]
+	var bend: Vector3 = into * (lower_at * (span[3] as Vector3))
+	var fist: Vector3 = into * (lower_at * HAND)
 	# The round end of the arm sits inside the body.
-	var shoulder: Vector3 = _clear((spans[upper] as Array)[1] as Vector3, out, 0.0) - Vector3(ARM_SUNK * out, 0.0, 0.0)
-	var hand: Vector3 = _clear(into * (lower_at * HAND), out, ARM_THICKNESS)
-	var middle: Vector3 = shoulder.lerp(hand, 0.6)
-	hand.x += (_clear(middle, out, ARM_THICKNESS).x - middle.x) * 1.6  # the belly may bulge between them
-	var along: Vector3 = hand - shoulder
-	var reach: float = along.length()
-	if reach < 0.02:
+	var shoulder: Vector3 = _clear(joint, out, 0.0) - Vector3(ARM_SUNK * out, 0.0, 0.0)
+	var pull: float = (bend - joint).length() / maxf((span[5] as Vector3).distance_to(span[4] as Vector3), 0.01)
+	var elbow: Vector3 = _clear(shoulder + (bend - joint).normalized() * UPPER_LENGTH * _reach(pull), out, ARM_THICKNESS)
+	var along: Vector3 = elbow - shoulder
+	if along.length_squared() < 0.0004:
 		return pose
-	along /= reach
-	# The flat side of the arm keeps facing the body while it swings.
+	var stretch: float = _reach(along.length() / UPPER_LENGTH)
+	along = along.normalized()
+	if index == upper:
+		return chest * Transform3D(_arm_basis(along, stretch), shoulder + along * stretch * ARM_TOP)
+	elbow = shoulder + along * stretch * UPPER_LENGTH
+	pull = (fist - bend).length() / maxf((span[3] as Vector3).distance_to(HAND), 0.01)
+	var hand: Vector3 = _clear(elbow + (fist - bend).normalized() * LOWER_LENGTH * _reach(pull), out, ARM_THICKNESS)
+	along = hand - elbow
+	if along.length_squared() < 0.0004:
+		return pose
+	stretch = _reach(along.length() / LOWER_LENGTH)
+	along = along.normalized()
+	return chest * Transform3D(_arm_basis(along, stretch), elbow + along * stretch * ELBOW_TOP)
+
+
+func _reach(pull: float) -> float:
+	return clampf(pull, ARM_SHORTEST, ARM_LONGEST)
+
+
+## The flat side of the arm keeps facing the body while it swings.
+func _arm_basis(along: Vector3, stretch: float) -> Basis:
 	var across: Vector3 = Vector3.RIGHT - along * along.x
 	if across.length_squared() < 0.01:
 		across = Vector3.UP.cross(along)
 	across = across.normalized()
-	var stretch: float = clampf(reach / ARM_REACH, ARM_SHORTEST, ARM_LONGEST)
-	var turned: Basis = Basis(across, -along.cross(across), -along * stretch)
-	var top: float = ARM_TOP if index == upper else ARM_TOP_LOWER
-	return chest * Transform3D(turned, shoulder + along * stretch * top)
+	return Basis(across, -along.cross(across), -along * stretch)
 
 
 ## The thigh bodies swing up inside the fat bellies and would come out in front. A drawn thigh runs from

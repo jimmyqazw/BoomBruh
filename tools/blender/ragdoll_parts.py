@@ -33,8 +33,10 @@ DEFAULTS = {
     # Where the belly meets the inside of a foot (x, height). The belly between the feet comes off there,
     # along a slope; None when the feet hang on legs of their own.
     "crotch": None,
-    # Simple caps on the arms, whose ends are out of sight, to leave more faces for the body.
-    "plain_arms": False,
+    "elbow_girth": 0.07,  # most the elbow may stand out from the arm's axis; the forearm narrows with it
+    "arm_girth": 0.125,  # most an upper arm may stand out from its axis
+    "ball": (30, 60),  # rings of the elbow ball, in degrees
+    "plain_arms": False,  # a simple cap on the shoulder end, to leave more faces for the body
     # Feet above this height take one colour: the belly patch of the toys reaches down to the instep.
     "instep": 0.07, "seat": 0.3,
     "head_most": 1.25, "shoulder_smooth": 8, "arm_from": 0.03,  # where the arm starts below its joint; its round end lies in the shoulder
@@ -181,8 +183,9 @@ def hold(part, centre, axis, half, radius, loose=False):
             v.co += move * 0.7
 
 
-def cap(bm, uv, tallest, hip_most, fur, head=False, plain=False, body=False):
-    """Closes every hole with a dome that bulges away from the mesh."""
+def cap(bm, uv, tallest, hip_most, fur, head=False, plain=False, body=False, elbow=None, ball=()):
+    """Closes every hole with a dome that bulges away from the mesh. The hole at `elbow` gets a ball that
+    fills the bent joint on the lower arm, and a flat cap inside that ball on the upper arm."""
     for ring in loops_of(bm):
         most = tallest
         known = set(bm.verts)
@@ -230,7 +233,28 @@ def cap(bm, uv, tallest, hip_most, fur, head=False, plain=False, body=False):
             uvs = {w: uvs[v] for w, v in zip(wall, ring)}
             ring = wall
             centre = centre + normal * 0.02
-        flat = rise < 0.035 or plain
+        joint = elbow is not None and (centre - elbow).length < 0.06
+        if joint and ball:
+            radius = max(abs(v.co.y - centre.y) for v in ring)
+            last = ring
+            for turn in ball:
+                out, up = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+                above = [bm.verts.new(centre + (v.co - centre) * out + normal * radius * up) for v in ring]
+                for i in range(len(ring)):
+                    j = (i + 1) % len(ring)
+                    made[i].append(bm.faces.new((last[i], last[j], above[j], above[i])))
+                last = above
+            pole = bm.verts.new(centre + normal * radius)
+            for i in range(len(ring)):
+                made[i].append(bm.faces.new((last[i], last[(i + 1) % len(ring)], pole)))
+            for faces, colour in zip(made, beside):
+                for f in faces:
+                    f.smooth = True
+                fur.cover(bm, faces, colour)
+            continue
+        if joint:
+            rise = 0.004  # or its tip would come out of the ball
+        flat = rise < 0.035 or plain or joint
         inner = ring if flat else [bm.verts.new(centre + (v.co - centre) * 0.72 + normal * rise * 0.69) for v in ring]
         pole = bm.verts.new(centre + normal * rise)
         for i, v in enumerate(ring):
@@ -542,7 +566,8 @@ def build(source, target, cfg):
         for crumb in islands(part)[1:]:
             if len(crumb) < 6 and any(e.is_boundary for f in crumb for e in f.edges):
                 bmesh.ops.delete(part, geom=crumb, context="FACES")
-        cap(part, puv, cfg["cap_rise"], cfg["hip_rise"], fur, name == "Head", base_of(name) == "Foot" or (cfg["plain_arms"] and "Arm" in name), name in ("Torso", "Pelvis"))
+        cap(part, puv, cfg["cap_rise"], cfg["hip_rise"], fur, name == "Head", base_of(name) == "Foot" or (cfg["plain_arms"] and "Arm" in name), name in ("Torso", "Pelvis"),
+            planes[-1 if name.endswith("_L") else 1][2] if "Arm" in name else None, cfg["ball"] if base_of(name) == "LowerArm" else ())
         if name == "Torso":
             # The arm holes tear along the coarse faces; smooth the torn edge and its cap into a shoulder.
             for _ in range(cfg["shoulder_smooth"]):
@@ -576,12 +601,21 @@ def build(source, target, cfg):
                     l[puv].uv = uv_at + Vector((spot.x, spot.z)) * 0.08
             fur.cover(part, part.faces, coat)
             pieces[name + tail] = part
+    # How much narrower than modelled each arm is at the elbow: sideways, front to back.
+    slender = {}
+    for side, (start, elbow, tip) in arms.items():
+        down = (tip - start).normalized()
+        front = B((0, 0, -1))
+        front = (front - down * front.dot(down)).normalized()
+        across = front.cross(-down).normalized()
+        ring = [v.co - elbow for v in pieces["LowerArm" + ("_L" if side < 0 else "_R")].verts if abs((v.co - elbow).dot(down)) < 0.002]
+        girth = [cfg["arm_width"] * max(abs(r.dot(way)) for r in ring) for way in (across, front)]
+        slender[side] = [min(1.0, cfg["elbow_girth"] / g) for g in girth]
     for name, part in pieces.items():
         base, side = name.rsplit("_", 1)[0], (-1 if name.endswith("_L") else 1)
         place = frame(base, side if "_" in name else 0)
         if base in ("UpperArm", "LowerArm"):
-            # Both halves keep the modelled arm's own shape and lie on one straight line: SpazVisual draws
-            # them as one limb, so the elbow never shows.
+            # Both halves keep the modelled arm's own shape, cut at the elbow, where SpazVisual bends them.
             start, _, tip = arms[side]
             down = (tip - start).normalized()
             front = B((0, 0, -1))
@@ -592,9 +626,22 @@ def build(source, target, cfg):
             body_x, body_up, body_front = rot @ B((1, 0, 0)), rot @ B((0, 0, 1)), rot @ B((0, 1, 0))
             shoulder = place.translation + body_up * (0.1 if base == "UpperArm" else 0.08 + cfg["upper_arm"])
             w = cfg["arm_width"]
+            bend = (arms[side][1] - start).dot(down)
+            thin = slender[side]
             for v in part.verts:
                 rel = v.co - start
-                v.co = shoulder + body_x * rel.dot(across) * w - body_up * rel.dot(down) * stretch + body_front * rel.dot(front) * w
+                # The modelled arms widen into a paddle: from the shoulder down they narrow to a round elbow.
+                low = rel.dot(down)
+                part_way = min(1.0, max(0.0, low / bend))
+                part_way = part_way * part_way * (3.0 - 2.0 * part_way)
+                wide = rel.dot(across) * w * (1.0 + (thin[0] - 1.0) * part_way)
+                deep = rel.dot(front) * w * (1.0 + (thin[1] - 1.0) * part_way)
+                if base == "LowerArm" and low < bend:  # the elbow ball stays round
+                    low = bend + (low - bend) * thin[1] * w / stretch
+                    wide, deep = rel.dot(across) * w * thin[0], rel.dot(front) * w * thin[1]
+                # Coarse faces reach from the arm into the back; they are drawn in to the arm's own girth.
+                slim = min(1.0, cfg["arm_girth"] / max(math.hypot(wide, deep), 1e-6)) if base == "UpperArm" else 1.0
+                v.co = shoulder + body_x * wide * slim - body_up * low * stretch + body_front * deep * slim
         elif base == "Foot":
             if cfg["instep"]:
                 one_colour(part, fur, cfg["instep"])

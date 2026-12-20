@@ -20,13 +20,16 @@
 		"limit": 1995,
 		"source_tris": 1500,
 		"round": 6,
-		"loose_share": 0.3,
+		"loose_share": 0.35,
 		"shoulder_smooth": 24,
 		"crotch": [
 			0.03,
 			0.045
 		],
-		"plain_arms": true
+		"plain_arms": true,
+		"ball": [
+			45
+		]
 	},
 	"plush_raccoon": {
 		"head_size": 0.92,
@@ -35,13 +38,16 @@
 		"limit": 1995,
 		"source_tris": 1500,
 		"round": 6,
-		"loose_share": 0.3,
+		"loose_share": 0.35,
 		"shoulder_smooth": 24,
 		"crotch": [
 			0.03,
 			0.045
 		],
-		"plain_arms": true
+		"plain_arms": true,
+		"ball": [
+			45
+		]
 	},
 	"plush_dog": {
 		"hip": 0.085,
