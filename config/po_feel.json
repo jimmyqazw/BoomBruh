@@ -19,21 +19,21 @@
 			"label": "爆炸範圍",
 			"file": "config/weapon_resource.tres",
 			"key": "explosion_radius",
-			"value": 2.4,
+			"value": 2.5,
 			"original": 2.0
 		},
 		"explosion_impulse": {
 			"label": "炸飛力道",
 			"file": "config/weapon_resource.tres",
 			"key": "explosion_impulse",
-			"value": 30.0,
+			"value": 35.0,
 			"original": 25.0
 		},
 		"upward_lift": {
 			"label": "炸飛多高",
 			"file": "config/weapon_resource.tres",
 			"key": "upward_lift",
-			"value": 0.18,
+			"value": 0.2,
 			"original": 0.15
 		},
 		"punch_damage": {
@@ -54,15 +54,23 @@
 			"label": "毛絨熊：身體左右搖擺",
 			"file": "config/motion_teddy_bear.tres",
 			"key": "body_sway",
-			"value": 0.35,
+			"value": 0.15,
 			"original": 1.0
+		},
+		"damage": {
+			"label": "炸彈傷害",
+			"file": "config/weapon_resource.tres",
+			"key": "damage",
+			"value": 90.0,
+			"original": 100.0
 		}
 	},
-	"saved_at": "2026-12-19 20:54:23",
+	"saved_at": "2026-12-19 22:55:55",
 	"last_change": [
-		"抓取判定半徑 0.45 → 0.4",
-		"站著拳傷害 4.6 → 7.5",
-		"頭手下垂感 45.0 → 30.0",
-		"身體左右搖擺 1.0 → 0.35"
+		"炸飛力道 30.0 → 35.0",
+		"炸飛多高 0.18 → 0.2",
+		"炸彈傷害 100.0 → 90.0",
+		"爆炸範圍 2.4 → 2.5",
+		"身體左右搖擺 0.35 → 0.15"
 	]
 }

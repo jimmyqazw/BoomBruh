@@ -3,34 +3,35 @@ extends Node
 ## M5 models shown in place of the graybox shapes. Only visuals change: every collision shape,
 ## physics value and rule stays the graybox one, so mechanics and feel are the game's real ones.
 ## Characters move with ModelAnimator (walk/run gaits, punches, jumps, carrying, soft head and arms).
-## Models still missing (other bombs, other arenas) keep their graybox look.
-##   godot --path . res://tests/play_models.tscn -- [--arena=bridgit|football|...] [--bots=0..6]
-##     [--character=teddy_bear|plush_penguin|plush_dog|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
-## Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
-## F4 shows or hides the sliders, F5 switches the close camera (tests/play_tuner.gd).
+## All six arenas show their model, light and background. Models still missing (other bombs) keep their graybox look.
+##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag] [--bots=0..6]
+##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|penguin|shiba|bear] [--mode=res://config/modes/<mode>.tres]
+## Without --character the four plush characters take turns. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
+## --player=teddy_bear keeps player 1 on that character through every respawn, round and map.
+## T (or F4) shows or hides the sliders, C (or F5) switches the close camera (tests/play_tuner.gd); --tuner starts with both on.
 ## F2 toggles models / graybox (to compare a model against its collision shape).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "penguin", "shiba", "bear"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "penguin", "shiba", "bear"]
 const CHARACTER_DIR: String = "res://assets/models/characters/%s.glb"
 ## Motion sliders per character; a character without a file uses the ModelMotion defaults.
 const MOTION: String = "res://config/motion_%s.tres"
 const TUNER: GDScript = preload("res://tests/play_tuner.gd")
 const BOMB_SCENE: String = "res://scenes/weapons/bomb_basic.tscn"
 const BOMB_MODEL: String = "res://assets/models/weapons/bomb_basic.glb"
-## Arena root name -> model. The models share the graybox origin and floor height (y = 0).
-const ARENAS: Dictionary = {
-	&"Bridgit": "res://assets/models/arenas/arena_bridgit.glb",
-	&"Football": "res://assets/models/arenas/arena_football.glb",
-}
+## Light, background and floor height per arena are shared with the arena gallery.
+const GALLERY: GDScript = preload("res://tests/view_arenas.gd")
+const ARENA_DIR: String = "res://assets/models/arenas/%s.glb"
+const PLUSH: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow"]
 ## The graybox capsule is centred on the body; the models stand on their origin.
 const FEET_Y: float = -0.59
 const MODEL_GROUP: StringName = &"play_models_model"
 const GRAYBOX_GROUP: StringName = &"play_models_graybox"
 const FIST_GROUP: StringName = &"play_models_fist"
 
-var _roster: Array[String] = CHARACTERS.duplicate()
+var _roster: Array[String] = PLUSH.duplicate()
 var _next_character: int = 0
+var _player_character: String = ""
 var _show_models: bool = true
 var _models: Dictionary = {}
 var _hint: Label
@@ -41,6 +42,12 @@ func _ready() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--arena="):
 			has_arena = true
+		elif arg.begins_with("--player="):
+			var wanted: String = arg.trim_prefix("--player=")
+			if CHARACTERS.has(wanted):
+				_player_character = wanted
+			else:
+				push_warning("play_models: unknown --player=%s" % wanted)
 		elif arg.begins_with("--character="):
 			_roster.clear()
 			for id: String in arg.trim_prefix("--character=").split(",", false):
@@ -60,6 +67,11 @@ func _ready() -> void:
 	var tuner: Node3D = TUNER.new() as Node3D
 	tuner.name = "Tuner"
 	add_child(tuner)
+	var panel: Control = tuner.get(&"_box") as Control
+	if panel != null and not OS.get_cmdline_user_args().has("--tuner-selftest"):
+		panel.visible = OS.get_cmdline_user_args().has("--tuner")  # T opens it
+		if panel.visible:
+			tuner.call(&"toggle_camera")
 
 
 func _exit_tree() -> void:
@@ -89,8 +101,11 @@ func _skin_character(body: CharacterBody3D) -> void:
 	var visuals: Node = body.get_node_or_null("Visuals")
 	if visuals == null or visuals.get_node_or_null("BodyMesh") == null:
 		return
-	var id: String = _roster[_next_character % _roster.size()]
-	_next_character += 1
+	var id: String = _player_character
+	# MatchDirector names the actors P<seat>_<id> and Bot<n>_<id>.
+	if id.is_empty() or not String(body.name).begins_with("P1_"):
+		id = _roster[_next_character % _roster.size()]
+		_next_character += 1
 	for child_name: String in ["BodyMesh", "FrontMarker"]:
 		var mesh := visuals.get_node_or_null(child_name) as MeshInstance3D
 		if mesh != null:
@@ -120,13 +135,58 @@ func _skin_character(body: CharacterBody3D) -> void:
 
 
 func _skin_arena(arena: Node3D) -> void:
-	var path: String = String(ARENAS.get(StringName(arena.name), ""))
-	if path.is_empty():
+	var file: String = arena.scene_file_path.get_file().get_basename()
+	var id: String = file.trim_prefix("arena_")
+	if not ResourceLoader.exists(ARENA_DIR % file):
 		return
 	# Only the map's own shapes: actors spawned later are skinned on their own.
 	for mesh: Node in arena.find_children("*", "MeshInstance3D", true, false):
-		_mark_graybox(mesh as MeshInstance3D)
-	_add_model(arena, path, Vector3.ZERO)
+		if not _inside_actor(mesh, arena):
+			_mark_graybox(mesh as MeshInstance3D)
+	var model: Node3D = _add_model(arena, ARENA_DIR % file, Vector3(0.0, float(GALLERY.GROUND.get(id, 0.0)), 0.0))
+	if model == null:
+		return
+	for scenery: Node in model.find_children("Backdrop_*", "MeshInstance3D", true, false):
+		(scenery as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_light(id)
+
+
+## True for meshes of characters, bombs and other bodies the match already put under the map.
+func _inside_actor(node: Node, arena: Node) -> bool:
+	var parent: Node = node.get_parent()
+	while parent != null and parent != arena:
+		if parent is CharacterBody3D or parent is RigidBody3D or parent is MatchDirector:
+			return true
+		parent = parent.get_parent()
+	return false
+
+
+func _light(id: String) -> void:
+	var mood: Array = GALLERY.MOODS.get(id, [])
+	var worlds: Array[Node] = find_children("*", "WorldEnvironment", true, false)
+	var suns: Array[Node] = find_children("*", "DirectionalLight3D", true, false)
+	if mood.size() < 8 or worlds.is_empty() or suns.is_empty():
+		return
+	var env: Environment = (worlds[0] as WorldEnvironment).environment
+	env.background_color = mood[0]
+	env.ambient_light_color = mood[3]
+	env.ambient_light_energy = mood[5]
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_density = 1.0
+	env.fog_sky_affect = 0.0
+	env.fog_light_color = mood[1]
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
+	env.fog_depth_begin = mood[6]
+	env.fog_depth_end = mood[7]
+	var sun: DirectionalLight3D = suns[0] as DirectionalLight3D
+	sun.light_color = mood[2]
+	sun.light_energy = mood[4]
+	sun.rotation_degrees = Vector3(-52.0, 32.0, 0.0)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 60.0
 
 
 func _swap(parent: Node, graybox: Array, path: String, offset: Vector3) -> Node3D:
@@ -192,5 +252,5 @@ func _build_hint() -> void:
 
 
 func _hint_text() -> String:
-	return "模型試玩：%s（F2 切換模型／灰盒）　Page Up/Down 換場地\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
+	return "模型試玩：%s（F2 切換模型／灰盒）　Page Up/Down 換場地\nT 調校面板　C 近／遠鏡頭\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
 		% ("顯示模型" if _show_models else "顯示灰盒")

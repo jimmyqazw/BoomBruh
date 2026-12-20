@@ -49,7 +49,7 @@ func run() -> void:
 			await ticks(8)
 		check(goals == [1,2], "one entry per goal during overlap")
 		if scene == ICE:
-			puck.position = Vector3(0, 0.25, 4)
+			puck.position = Vector3(0, 0.25, 6.5)
 			puck.freeze = false
 			puck.linear_velocity = Vector3(0,0,6)
 			await ticks(25)

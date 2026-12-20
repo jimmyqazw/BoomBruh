@@ -1,7 +1,7 @@
 extends "res://tests/parity/feel_lab.gd"
 ## Sliders for tests/play_models.tscn: the teddy bear's motion plus the feel lab's game values, changed
 ## while playing. Reuses the feel lab's value list and saving; only the screen and the live objects differ.
-## F4 shows or hides the panel, F5 switches the close camera that follows player 1.
+## T (or F4) shows or hides the panel, C (or F5) switches the close camera that follows player 1.
 ## Self-test: godot --headless --path . res://tests/play_models.tscn -- --bots=0 --tuner-selftest
 
 const MOTION_FILE: String = "config/motion_teddy_bear.tres"
@@ -232,7 +232,7 @@ func _build_ui() -> void:
 	var column: VBoxContainer = VBoxContainer.new()
 	_box.add_child(column)
 	_status = Label.new()
-	_status.text = "F4 收起面板　F5 近／遠鏡頭"
+	_status.text = "T 收起面板　C 近／遠鏡頭"
 	column.add_child(_status)
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -311,9 +311,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	if key.keycode == KEY_F4:
+	if key.keycode == KEY_F4 or key.keycode == KEY_T:  # macOS keeps F4 and F5 for itself unless fn is held
 		_box.visible = not _box.visible
-	elif key.keycode == KEY_F5:
+	elif key.keycode == KEY_F5 or key.keycode == KEY_C:
 		toggle_camera()
 	else:
 		return

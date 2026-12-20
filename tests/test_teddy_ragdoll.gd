@@ -63,7 +63,7 @@ func _model() -> void:
 		var triangles: int = 0
 		for surface: int in mesh.mesh.get_surface_count():
 			triangles += (mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		_check(triangles <= 2000 and mesh.mesh.get_surface_count() == 2, "%d triangles in 2 surfaces" % triangles)
+		_check(triangles <= 3000 and mesh.mesh.get_surface_count() == 1, "%d triangles in 1 surface" % triangles)
 		var dome: BaseMaterial3D = null
 		for surface: int in mesh.mesh.get_surface_count():
 			var material: BaseMaterial3D = mesh.mesh.surface_get_material(surface) as BaseMaterial3D
@@ -71,7 +71,7 @@ func _model() -> void:
 				dome = material
 			elif material != null:
 				_check(material.albedo_texture != null and material.normal_texture != null, "colour and normal maps arrived")
-		_check(dome != null and dome.albedo_color.a < 0.3, "the eye dome is transparent")
+		_check(dome == null, "one opaque material, no separate eye dome")
 		for surface: int in mesh.mesh.get_surface_count():
 			if mesh.mesh.surface_get_material(surface) == dome:
 				var middle: Vector3 = Vector3.ZERO

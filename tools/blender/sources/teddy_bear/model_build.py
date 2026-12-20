@@ -64,8 +64,8 @@ def blur(a, r):
 def noise(r):
     a = blur(rng.standard_normal((N, N)).astype(np.float32), r); return a / a.std()
 px = px_per_m
-LEN, WID = .0120 * px, max(.00115 * px, 1.25)
-cnt = int(N * N / (LEN * WID * 2) * 7)
+LEN, WID = .0150 * px, max(.0019 * px, 1.7)      # coarse, clearly visible loops
+cnt = int(N * N / (LEN * WID * 2) * 5)
 steps = int(LEN / .8) + 1
 ang = rng.uniform(0, 2 * math.pi, cnt); bend = rng.choice([-1, 1], cnt) * rng.uniform(1.2, 3.6, cnt)
 L = LEN * rng.uniform(.7, 1.25, cnt); layer = rng.uniform(0, 1, cnt); tone = rng.integers(0, 256, cnt)
@@ -89,38 +89,38 @@ FIB = blur(FIB, .55); lo = blur(FIB, LEN * .35); CREV = np.clip((FIB - lo) / (FI
 # ---------- masks ----------
 def smooth(a, b, v): t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def srgb(r, g, b): return np.array([r, g, b], np.float32) / 255
-BR, TN, DK, TH = srgb(164, 102, 65), srgb(228, 165, 111), srgb(84, 53, 41), srgb(84, 58, 47)
+BR, TN, DK, TH, TD = srgb(148, 94, 66), srgb(218, 160, 100), srgb(74, 48, 40), srgb(172, 138, 112), srgb(74, 44, 32)      # TH: pale seam thread, TD: the dark stitches round the belly
+IV = srgb(250, 218, 168)                          # claws
 rgb = np.ones((N, N, 3), np.float32) * BR
-H = FIB * .0028                                # metres
+H = FIB * .0052                                # metres
 fabric = np.isin(PT, (0, 1, 2)) | (PT < 0)
 rgb[PT == 1] = TN; rgb[PT == 2] = DK
 # belly patch: an egg drawn in front view, then wrapped by the 3D position
-topz, botz, midz, halfw = Z(572), Z(1067), Z(835), .221
+topz, botz, midz, halfw = Z(385), Z(662), Z(545), .205
 dz = POS[..., 2] - midz; zr = np.where(dz > 0, topz - midz, midz - botz)
 ex, ez = POS[..., 0] / halfw, dz / zr
 k = np.sqrt(ex ** 2 + ez ** 2) + 1e-6
 belly_zone = np.isin(IS, (0,)) & (POS[..., 1] < 0)
 dist = (k - 1) * np.sqrt((ex * halfw) ** 2 + dz ** 2) / k          # signed metres from the edge, inside < 0
-dist = np.where(belly_zone, dist, 1.0) + blur(noise(4), 1) * .0008
+dist = np.where(belly_zone, dist, 1.0) + noise(6) * .0011 + np.clip(CREV, -1, 1) * .0012      # ragged, fuzzy edge
 inside = 1 - smooth(-.0012, .0012, dist)
 rgb = rgb * (1 - inside[..., None]) + TN * inside[..., None]
-H += inside * .0030 * smooth(0, .010, -dist) + .0012 * inside      # the patch is a second, padded layer
+H += inside * .0065 * smooth(0, .020, -dist) + .0015 * inside      # the patch is a second, padded layer
 groove = np.exp(-(np.maximum(dist, 0) / .0035) ** 2) * (dist > -.001) * (dist < .02)
 dark = groove * .30
 H -= groove * .0030
-def thread(mask, depth=0.0):
+def thread(mask, depth=0.0, TH=TH):
     global rgb, H, dark
     rgb = rgb * (1 - mask[..., None]) + TH * mask[..., None]; H = H * (1 - .75 * mask) + (.0022 - depth) * .75 * mask
     dark = dark * (1 - mask)
 # running stitch inside the patch edge
 th = np.arctan2(dz / zr, ex); wob = .0011 * np.sin(th * 23) + .0007 * np.sin(th * 41 + 1)
-ring_len = np.abs(th + math.pi / 2) * .232
-ph = np.mod(ring_len / .0265 + .12 * np.sin(th * 9), 1)
-line = np.abs(dist + .0115 + wob)
-sunk = np.exp(-(line / .0050) ** 2) * (dist < .5)
-H -= sunk * .0030; dark = np.maximum(dark, sunk * .14)
-dash = (1 - smooth(.0019, .0029, line)) * (1 - smooth(.24, .29, np.abs(ph - .5)))
-thread(dash, .0012)
+ring_len = np.abs(th + math.pi / 2) * .222
+ph = np.mod(ring_len / .0300 + .10 * np.sin(th * 9), 1)      # short stitches over the edge, each pulls the cloth in
+tick = np.exp(-((ph - .5) * .0300 / .0042) ** 2) * np.exp(-((dist + .0050) / .0095) ** 4) * (dist < .5)
+H -= tick * .0050; dark = np.maximum(dark, tick * .30)
+dash = (1 - smooth(.0016, .0028, np.abs(ph - .5) * .0300)) * (1 - smooth(.0065, .0085, np.abs(dist + .0050)))
+thread(dash * .85, .0016, TD)
 
 # sewn seams: polylines on the surface
 def tree(parts): return BVHTree.FromPolygons([v.co[:] for v in me.vertices], [p.vertices[:] for p in me.polygons if part[p.index] in parts])
@@ -155,39 +155,78 @@ def seam(pts, parts, period=.030, ticks=True, width=.0030, strength=1.0, sewn=Tr
     run = (1 - smooth(.0012, .0021, D)) * (1 - smooth(.36, .42, np.abs(ph - .5)))
     tick = (1 - smooth(.0010, .0018, np.abs(np.abs(ph - .5) - .40) * period)) * (1 - smooth(.0050, .0065, D)) if ticks else 0 * run
     thread(np.maximum(run, tick) * .92, .0006)
-seam(snap([(0, -.165, 1.012), (0, -.10, 1.07), (0, -.03, 1.11), (0, .06, 1.12), (0, .15, 1.07), (0, .22, .99), (0, .26, .88), (0, .23, .75), (0, .215, .66)]), (0,))
-seam(snap([(0, .215, .66), (0, .25, .53), (0, .28, .38), (0, .27, .27), (0, .2, .16)]), (0,), strength=.8)
-seam(snap([(.19, -.03, 1.035), (.245, .004, .975), (.265, .026, .90), (.268, .042, .82), (.25, .052, .745)]), (0,))
-seam(front([(812, 500), (836, 560), (872, 628), (907, 705), (938, 790), (958, 865), (962, 915)]), (0,))
-seam(front([(768, 1052), (770, 1090), (769, 1130), (768, 1146)]), (0,), ticks=False)
-seam(snap([(LX + .14 * math.cos(a), LY + .16 * math.sin(a), .038) for a in np.linspace(0, 2 * math.pi, 25)]), (0,), period=.022, width=.0026)
+
+def side(pts): return [bvh.ray_cast(Vector((1, y, Z(b))), Vector((-1, 0, 0)))[0] for y, b in pts]
+def back(pts): return [bvh.ray_cast(Vector((X(a), 1, Z(b))), Vector((0, -1, 0)))[0] for a, b in pts]
+def fold(pts, depth=.0062, width=.0100, shadow=.11):
+    """A crease in the cloth that fades out at both ends, with a soft roll on each side."""
+    global H, dark
+    if any(p is None for p in pts): print("fold misses the body", pts); return
+    curve = [Vector(p) for p in pts]
+    for _ in range(2):                              # round the corners
+        curve = [curve[0]] + [q for a, b in zip(curve, curve[1:]) for q in (a.lerp(b, .25), a.lerp(b, .75))] + [curve[-1]]
+    P = np.array([p[:] for p in dense(curve, .010)], np.float32); box = np.isin(PT, (0,)) & np.all((POS > P.min(0) - .04) & (POS < P.max(0) + .04), -1)
+    q = POS[box]
+    if not len(q): return
+    best = np.full(len(q), 9.0, np.float32); arc = np.zeros(len(q), np.float32); s0 = 0.0
+    for a, b in zip(P, P[1:]):
+        d = b - a; l = float(np.linalg.norm(d))
+        if l < 1e-6: continue
+        t = np.clip(((q - a) @ d) / l ** 2, 0, 1); r = np.linalg.norm(q - a - t[:, None] * d, axis=1)
+        m = r < best; best[m] = r[m]; arc[m] = s0 + t[m] * l; s0 += l
+    u = arc / s0; closed = [abs(p.x) < 1e-3 for p in (curve[0], curve[-1])]      # on the mirror line the fold runs on into the other half
+    fade = (1 if closed[0] else smooth(0, .25, u)) * (1 if closed[1] else smooth(0, .30, 1 - u)); wd = width * (.65 + .35 * fade)
+    g = np.exp(-(best / wd) ** 2) * fade; roll = np.exp(-((best - 2.3 * wd) / (1.3 * wd)) ** 2) * fade
+    h = H[box]; H[box] = h - g * depth + roll * depth * .45
+    k = dark[box]; dark[box] = np.maximum(k, g * shadow)
+# folds first, so the stitches lie on top of them. Pixels are the front view of the reference, right half
+for pts in ([(271, 432), (310, 440), (350, 430)], [(285, 486), (335, 474), (384, 446)], [(271, 528), (322, 534), (372, 516)], [(296, 590), (340, 582), (382, 556)]): fold(front(pts), .0070, .0125, .08)
+for pts in ([(271, 360), (330, 366), (384, 352)], [(350, 376), (376, 388), (400, 408)], [(404, 470), (424, 500), (440, 520)], [(402, 596), (424, 588), (446, 566)],
+            [(330, 676), (376, 664), (430, 634)], [(346, 704), (388, 708), (436, 690)], [(334, 162), (352, 180), (368, 196)], [(352, 306), (376, 308), (400, 296)]): fold(front(pts))
+for pts in ([(271, 366), (320, 372), (376, 384)], [(330, 412), (362, 424), (394, 446)], [(271, 470), (318, 476), (366, 496)], [(340, 520), (374, 530), (412, 534)],
+            [(271, 560), (330, 572), (392, 604)], [(330, 640), (376, 642), (428, 622)], [(284, 312), (330, 316), (384, 300)], [(340, 700), (385, 704), (436, 688)]): fold(back(pts))
+for y0, y1, a, b in ((-.06, .12, 588, 604), (-.08, .12, 652, 636), (-.02, .16, 312, 296)): fold(side([(y0, a), ((y0 + y1) / 2, (a + b) / 2 + 6), (y1, b)]))
+for pts in ([(424, 420), (440, 428), (462, 420)], [(446, 500), (466, 504), (492, 492)]): fold(front(pts), .0055); fold(back(pts), .0055)
+# deep joins: neck, ankle, arm root, crotch
+ring = lambda z, rx, rf, rb, n=13: [(rx * math.sin(a), -rf * math.cos(a) if math.cos(a) > 0 else -rb * math.cos(a), z) for a in np.linspace(0, math.pi, n)]
+fold(snap(ring(.727, .207, .148, .174)), .0085, .0125, .34)
+fold(snap([(LX + .11 * math.cos(a), LY + .14 * math.sin(a), .112) for a in np.linspace(0, 2 * math.pi, 25)]), .0060, .0110, .18)
+seam(snap([(0, -.10, 1.00), (0, -.06, 1.035), (0, -.02, 1.08), (0, .05, 1.12), (0, .13, 1.08), (0, .20, .99), (0, .23, .88), (0, .21, .77), (0, .175, .727)]), (0,))
+seam(snap([(0, .175, .727), (0, .21, .66), (0, .24, .53), (0, .255, .40), (0, .235, .28), (0, .17, .18)]), (0,))
+seam(side([(.020, 205), (.026, 240), (.028, 280), (.026, 320)]), (0,))
+seam(side([(.028, 590), (.024, 625), (.020, 660), (.016, 695), (.010, 735)]), (0,))
+seam(front([(414, 384), (434, 418), (456, 456), (474, 496), (486, 536), (489, 558)]), (0,))
+seam(back([(414, 384), (438, 420), (462, 460), (480, 500), (490, 540)]), (0,))
+seam(front([(378, 655), (381, 685), (384, 720), (386, 742)]), (0,), ticks=False)
+seam(snap([(LX + .14 * math.cos(a), LY + .17 * math.sin(a), .022) for a in np.linspace(0, 2 * math.pi, 25)]), (0,), period=.022, width=.0030)
 # mouth: a soft fold, no thread
 bvh = tree((1,))
 zm = Z(400)
-seam([bvh.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0] for x, z in ((0, .812), (0, .795), (0, .780))], (1,), width=.0040, strength=.40, sewn=False)
-seam([bvh.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0] for x, z in ((-.050, .777), (-.028, .779), (0, .780), (.028, .779), (.050, .777))], (1,), width=.0060, strength=.42, sewn=False)
+seam([bvh.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0] for x, z in ((0, .838), (0, .818), (0, .800))], (1,), width=.0045, strength=.9, sewn=False)
+seam([bvh.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0] for x, z in ((-.050, .803), (-.028, .797), (0, .800), (.028, .797), (.050, .803))], (1,), width=.0050, strength=1.1, sewn=False)
 
 # the ear front: a padded rim around a sunk middle
 er = np.linalg.norm(POS - np.array(C[:], np.float32), axis=-1)
-ear = (IS == 6) & (POS[..., 2] > 1.02)
-H -= ear * .0085 * (1 - smooth(.052, .088, er))
-H -= ear * .0030 * np.exp(-((er - .084) / .004) ** 2); dark = np.maximum(dark, ear * .16 * np.exp(-((er - .084) / .005) ** 2))
+ear = (IS == 6) & (POS[..., 2] > .99)
+H -= ear * .0060 * (1 - smooth(.030, .075, er)); dark = np.maximum(dark, ear * .30 * (1 - smooth(.010, .070, er)))      # shadow in the cupped middle, no drawn rim
 
 # ---------- colour ----------
 var = 1 + .016 * noise(.05 * px) + .022 * noise(.014 * px)
-shade = 1 + .075 * CREV + .20 * TONE
+shade = 1 + .125 * CREV + .26 * TONE
 shade = np.where((PT == 1) | (inside > .5), 1 + (shade - 1) * .62, shade)
 shade = np.where(PT == 2, 1 + (shade - 1) * 1.1, shade)
 f = np.clip(var * shade, .45, 1.6) * (1 - dark)
 col = rgb * f[..., None]
-warm = (CREV > .9)[..., None] * np.array([.030, .022, .014], np.float32); col = col + warm * fabric[..., None]
+warm = (CREV > .9)[..., None] * np.array([.060, .034, .018], np.float32); col = col + warm * fabric[..., None]
 H += .0009 * noise(.035 * px)                   # soft lumps of the stuffing
 ROUGH = np.full((N, N), .92, np.float32)
-for p, c, r in ((3, srgb(222, 208, 202), .35), (4, srgb(14, 13, 14), .12)):
+for p, c, r in ((3, srgb(222, 210, 206), .35), (4, srgb(14, 13, 14), .12), (6, IV, .38)):
     m = PT == p; col[m] = c; ROUGH[m] = r; H[m] = 0
+m = PT == 6; low = smooth(.0, .050, np.where(POS[..., 2] > .2, POS[..., 2] - Z(590), POS[..., 2]))      # claws: paler tip, warm root
+col[m] = (IV * (1.06 - .20 * low[..., None]))[m]
 col = np.clip(col, 0, 1)
 gy, gx = np.gradient(H * px)
-nrm = np.stack([-gx, -gy, np.ones_like(gx)], -1) ; nrm[np.isin(PT, (3, 4))] = (0, 0, 1)
+nrm = np.stack([-gx, -gy, np.ones_like(gx)], -1) ; nrm[np.isin(PT, (3, 4, 6))] = (0, 0, 1)
 nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
 
 def halve(a): return (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
@@ -222,10 +261,10 @@ def mat(name, sheen=0.0, atlas=True):
             b.inputs["Sheen Tint"].default_value = (1, .86, .74, 1); b.inputs["Specular IOR Level"].default_value = .15
     return m, b
 MATS = [mat("MAT_Fabric_Brown", .22)[0], mat("MAT_Fabric_LightBrown", .15)[0], mat("MAT_Fabric_DarkBrown", .08)[0], mat("MAT_Eye_Base")[0], mat("MAT_Eye_Pupil")[0]]
-clear, b = mat("MAT_Eye_ClearPlastic", atlas=False); MATS.append(clear)
+clear, b = mat("MAT_Eye_ClearPlastic", atlas=False); MATS += [clear, mat("MAT_Claw")[0]]
 b.inputs["Base Color"].default_value = (.6, .56, .56, 1); b.inputs["Roughness"].default_value = .04; b.inputs["Alpha"].default_value = .08
 clear.surface_render_method = 'BLENDED'; clear.diffuse_color = (1, 1, 1, .1)
-for m, c in zip(MATS, (BR, TN, DK, srgb(222, 208, 202), srgb(14, 13, 14))): m.diffuse_color = (*c, 1)
+for m, c in zip(MATS[:5] + MATS[6:], (BR, TN, DK, srgb(222, 208, 202), srgb(14, 13, 14), IV)): m.diffuse_color = (*c, 1)
 
 # ---------- final objects ----------
 def finish(name, parts, mirrored, col_name):
@@ -244,7 +283,7 @@ def finish(name, parts, mirrored, col_name):
     for p, a in zip(m.polygons, m.attributes["part"].data): p.material_index = order.index(a.value)
     for n in ("part", "isle"): m.attributes.remove(m.attributes[n])
     o = bpy.data.objects.new(name, m); o[TAG] = 1; bpy.data.collections[col_name].objects.link(o); return o
-OBJ = [finish("Body_Mesh", {0}, True, "Body_Mesh"), finish("Muzzle", {1}, False, "Muzzle"), finish("Nose", {2}, False, "Nose"),
+OBJ = [finish("Body_Mesh", {0}, True, "Body_Mesh"), finish("Muzzle", {1}, False, "Muzzle"), finish("Nose", {2}, False, "Nose"), finish("Claws", {6}, True, "Body_Mesh"),
        finish("Eye_Base", {3}, True, "Eyes"), finish("Eye_ClearPlastic", {5}, True, "Eyes")]
 src_uv = half.data.uv_layers.active
 first = min(p.index for p in half.data.polygons if part[p.index] == 4)

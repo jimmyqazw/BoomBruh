@@ -266,6 +266,7 @@ def check_character(r, js, binc, wm, parent, mesh_pts, size):
         low = [v for v in vs if v[1] <= cut]
         front = min(v[2] for v in low); back = max(v[2] for v in low)
         mid = sum(v[2] for v in vs) / len(vs)
+        if 'Leg_' + side in side_pos: mid = side_pos['Leg_' + side][2]     # option C: the leg bone, because dense claws pull the average forward
         votes.append((mid - front) - (back - mid))     # > 0: the sole reaches further to -Z
     if votes:
         s = sum(votes) / len(votes)

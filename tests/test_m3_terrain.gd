@@ -48,9 +48,52 @@ func run() -> void:
 			if actor.position.x >= east.x:
 				break
 		check(actor.position.x >= east.x and absf(actor.position.y - east.y) < 0.2 and airborne and actor.is_on_floor(), "walk and jump across " + arena.name)
+		actor.queue_free()
+		await ticks(2)
+		if scene == CASTLE:
+			for side: float in [-1.0, 1.0]:
+				await climb(arena, side)
 		arena.queue_free()
 		await ticks(3)
 	get_tree().quit(1 if failed else 0)
+
+## PO 2026-12-20: every level of the castle is reachable on foot, with room to stand before each ramp.
+func climb(arena: Node3D, side: float) -> void:
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var foot := Vector3(side * 6.9, 8.43, 0.65)
+	var query := PhysicsShapeQueryParameters3D.new()
+	var room := CylinderShape3D.new()
+	room.radius = 0.95
+	room.height = 1.6
+	query.shape = room
+	query.collision_mask = 1
+	query.transform.origin = foot + Vector3(0.0, 1.0, 0.0)
+	check(space.intersect_shape(query).is_empty(), "clear landing in front of the tower ramp, side %d" % int(side))
+	var floor_all: bool = true
+	for angle: int in 12:
+		var at: Vector3 = foot + Vector3(0.9, 0.5, 0.0).rotated(Vector3.UP, TAU * angle / 12.0)
+		floor_all = floor_all and not space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN, 1)).is_empty()
+	check(floor_all, "the landing has floor 0.9 m around, side %d" % int(side))
+	var actor := PLAYER.instantiate() as CharacterBody3D
+	actor.position = Vector3(side * 1.25, 7.6, 4.2)
+	arena.add_child(actor)
+	var control := ScriptedControlSource.new()
+	actor.get_node("Movement").control = control
+	for goal: Vector3 in [Vector3(1.25, 8.43, -0.6), Vector3(3.5, 8.43, 0.2), Vector3(6.9, 8.43, 0.6), Vector3(6.9, 10.43, -4.5), Vector3(3.6, 10.43, -4.5)]:
+		var target := Vector3(goal.x * side, goal.y, goal.z)
+		var arrived: bool = false
+		for i: int in 600:
+			var to: Vector3 = target - actor.position
+			if Vector2(to.x, to.z).length() < 0.3:
+				arrived = absf(actor.position.y - 0.6 - goal.y) < 0.35
+				break
+			control.set_move(Vector2(to.x, to.z).normalized())
+			await ticks(1)
+		check(arrived, "walks (no jump) to %s, at %s" % [target, actor.position])
+		if not arrived:
+			break
+	actor.queue_free()
+	await ticks(2)
 
 func ticks(n: int) -> void:
 	for i: int in n:

@@ -12,24 +12,24 @@ bounce = 0.05
 albedo_color = Color(0.694118, 0.862745, 0.913725, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_3"]
-size = Vector3(24.5, 1, 11)
+size = Vector3(34, 1, 16)
 material = SubResource("StandardMaterial3D_2")
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_4"]
-size = Vector3(24.5, 1, 11)
+size = Vector3(34, 1, 16)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5"]
 albedo_color = Color(0.411765, 0.541176, 0.627451, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_6"]
-size = Vector3(0.08, 0.006, 11)
+size = Vector3(0.08, 0.006, 16)
 material = SubResource("StandardMaterial3D_5")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7"]
 albedo_color = Color(0.960784, 0.945098, 0.862745, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_8"]
-size = Vector3(0.08, 0.006, 11)
+size = Vector3(0.08, 0.006, 16)
 material = SubResource("StandardMaterial3D_7")
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_9"]
@@ -50,18 +50,18 @@ size = Vector3(0.43, 1.6, 3)
 albedo_color = Color(0.780392, 0.831373, 0.854902, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_14"]
-size = Vector3(0.2, 0.7, 11.4)
+size = Vector3(0.2, 0.7, 16.4)
 material = SubResource("StandardMaterial3D_13")
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_15"]
-size = Vector3(0.2, 0.7, 11.4)
+size = Vector3(0.2, 0.7, 16.4)
 
 [sub_resource type="BoxMesh" id="BoxMesh_16"]
-size = Vector3(24.7, 0.7, 0.2)
+size = Vector3(34.4, 0.7, 0.2)
 material = SubResource("StandardMaterial3D_13")
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_17"]
-size = Vector3(24.7, 0.7, 0.2)
+size = Vector3(34.4, 0.7, 0.2)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_18"]
 albedo_color = Color(0.349020, 0.435294, 0.603922, 1)
@@ -98,8 +98,8 @@ material = SubResource("StandardMaterial3D_net")
 size = Vector3(1.5, 0.1, 3.75)
 
 [node name="Hockey" type="Node3D"]
-metadata/focus_size = Vector2(30.8, 13.88)
-metadata/bounds_size = Vector2(35.16, 21.53)
+metadata/focus_size = Vector2(43, 20)
+metadata/bounds_size = Vector2(46, 27)
 
 [node name="Pitch" type="StaticBody3D" parent="." groups=["ice_surfaces"]]
 position = Vector3(0, -0.5, 0)
@@ -113,7 +113,7 @@ shape = SubResource("BoxShape3D_4")
 mesh = SubResource("BoxMesh_3")
 
 [node name="Line0" type="MeshInstance3D" parent="."]
-position = Vector3(-6.5, 0.003, 0)
+position = Vector3(-5.6, 0.003, 0)
 mesh = SubResource("BoxMesh_6")
 
 [node name="Line1" type="MeshInstance3D" parent="."]
@@ -121,15 +121,15 @@ position = Vector3(0, 0.003, 0)
 mesh = SubResource("BoxMesh_8")
 
 [node name="Line2" type="MeshInstance3D" parent="."]
-position = Vector3(6.5, 0.003, 0)
+position = Vector3(5.6, 0.003, 0)
 mesh = SubResource("BoxMesh_6")
 
 [node name="WestPaint" type="MeshInstance3D" parent="."]
-position = Vector3(-8.45, 0.005, 0)
+position = Vector3(-12.75, 0.005, 0)
 mesh = SubResource("BoxMesh_11")
 
 [node name="WestGoal" type="Area3D" parent="."]
-position = Vector3(-8.45, 0.8, 0)
+position = Vector3(-12.75, 0.8, 0)
 collision_layer = 0
 collision_mask = 16
 monitorable = false
@@ -140,7 +140,7 @@ defending_team = 1
 shape = SubResource("BoxShape3D_12")
 
 [node name="WestNet" type="StaticBody3D" parent="."]
-position = Vector3(-8.87, 0, 0)
+position = Vector3(-13.17, 0, 0)
 collision_mask = 0
 physics_material_override = SubResource("PhysicsMaterial_9")
 
@@ -177,7 +177,7 @@ position = Vector3(0, 1.25, 0)
 mesh = SubResource("BoxMesh_netroof")
 
 [node name="WestEndBoard" type="StaticBody3D" parent="."]
-position = Vector3(-12.35, 0.35, 0)
+position = Vector3(-17.1, 0.35, 0)
 collision_mask = 0
 physics_material_override = SubResource("PhysicsMaterial_9")
 
@@ -188,7 +188,7 @@ shape = SubResource("BoxShape3D_15")
 mesh = SubResource("BoxMesh_14")
 
 [node name="WestSideBoard" type="StaticBody3D" parent="."]
-position = Vector3(0, 0.35, -5.6)
+position = Vector3(0, 0.35, -8.1)
 collision_mask = 0
 physics_material_override = SubResource("PhysicsMaterial_9")
 
@@ -199,11 +199,11 @@ shape = SubResource("BoxShape3D_17")
 mesh = SubResource("BoxMesh_16")
 
 [node name="EastPaint" type="MeshInstance3D" parent="."]
-position = Vector3(8.45, 0.005, 0)
+position = Vector3(12.75, 0.005, 0)
 mesh = SubResource("BoxMesh_19")
 
 [node name="EastGoal" type="Area3D" parent="."]
-position = Vector3(8.45, 0.8, 0)
+position = Vector3(12.75, 0.8, 0)
 collision_layer = 0
 collision_mask = 16
 monitorable = false
@@ -214,7 +214,7 @@ defending_team = 2
 shape = SubResource("BoxShape3D_12")
 
 [node name="EastNet" type="StaticBody3D" parent="."]
-position = Vector3(8.87, 0, 0)
+position = Vector3(13.17, 0, 0)
 collision_mask = 0
 physics_material_override = SubResource("PhysicsMaterial_9")
 
@@ -251,7 +251,7 @@ position = Vector3(0, 1.25, 0)
 mesh = SubResource("BoxMesh_netroof")
 
 [node name="EastEndBoard" type="StaticBody3D" parent="."]
-position = Vector3(12.35, 0.35, 0)
+position = Vector3(17.1, 0.35, 0)
 collision_mask = 0
 physics_material_override = SubResource("PhysicsMaterial_9")
 
@@ -262,7 +262,7 @@ shape = SubResource("BoxShape3D_15")
 mesh = SubResource("BoxMesh_14")
 
 [node name="EastSideBoard" type="StaticBody3D" parent="."]
-position = Vector3(0, 0.35, 5.6)
+position = Vector3(0, 0.35, 8.1)
 collision_mask = 0
 physics_material_override = SubResource("PhysicsMaterial_9")
 
@@ -279,60 +279,60 @@ mesh = SubResource("BoxMesh_16")
 [node name="WavePoints" type="Node3D" parent="."]
 
 [node name="Player1" type="Marker3D" parent="SpawnPoints"]
-position = Vector3(-7.35, 0.64, 0)
+position = Vector3(-10.6, 0.64, 0)
 metadata/team = 1
 
 [node name="Player2" type="Marker3D" parent="SpawnPoints"]
-position = Vector3(7.35, 0.64, 0)
+position = Vector3(10.6, 0.64, 0)
 metadata/team = 2
 
 [node name="Player3" type="Marker3D" parent="SpawnPoints"]
-position = Vector3(-7.35, 0.64, 2.6)
+position = Vector3(-10.6, 0.64, 3.9)
 metadata/team = 1
 
 [node name="Player4" type="Marker3D" parent="SpawnPoints"]
-position = Vector3(7.35, 0.64, 2.6)
+position = Vector3(10.6, 0.64, 3.9)
 metadata/team = 2
 
 [node name="Player5" type="Marker3D" parent="SpawnPoints"]
-position = Vector3(-6.35, 0.64, -2.6)
+position = Vector3(-8.8, 0.64, -3.9)
 metadata/team = 1
 
 [node name="Player6" type="Marker3D" parent="SpawnPoints"]
-position = Vector3(6.35, 0.64, -2.6)
+position = Vector3(8.8, 0.64, -3.9)
 metadata/team = 2
 
 [node name="Player7" type="Marker3D" parent="SpawnPoints"]
-position = Vector3(-6.35, 0.64, 1.3)
+position = Vector3(-8.8, 0.64, 1.9)
 metadata/team = 1
 
 [node name="Player8" type="Marker3D" parent="SpawnPoints"]
-position = Vector3(6.35, 0.64, 1.3)
+position = Vector3(8.8, 0.64, 1.9)
 metadata/team = 2
 
 [node name="Drop1" type="Marker3D" parent="ItemPoints"]
-position = Vector3(-3.3, 0.64, -4.7)
+position = Vector3(-4.6, 0.64, -6.9)
 
 [node name="Drop2" type="Marker3D" parent="ItemPoints"]
-position = Vector3(3.3, 0.64, -4.7)
+position = Vector3(4.6, 0.64, -6.9)
 
 [node name="Drop3" type="Marker3D" parent="ItemPoints"]
-position = Vector3(-3.3, 0.64, 4.7)
+position = Vector3(-4.6, 0.64, 6.9)
 
 [node name="Drop4" type="Marker3D" parent="ItemPoints"]
-position = Vector3(3.3, 0.64, 4.7)
+position = Vector3(4.6, 0.64, 6.9)
 
 [node name="Wave1" type="Marker3D" parent="WavePoints"]
-position = Vector3(-7.35, 0.64, -2.6)
+position = Vector3(-10.6, 0.64, -3.9)
 
 [node name="Wave2" type="Marker3D" parent="WavePoints"]
-position = Vector3(7.35, 0.64, -2.6)
+position = Vector3(10.6, 0.64, -3.9)
 
 [node name="Wave3" type="Marker3D" parent="WavePoints"]
-position = Vector3(-7.35, 0.64, 2.6)
+position = Vector3(-10.6, 0.64, 3.9)
 
 [node name="Wave4" type="Marker3D" parent="WavePoints"]
-position = Vector3(7.35, 0.64, 2.6)
+position = Vector3(10.6, 0.64, 3.9)
 
 [node name="FallZone" type="Area3D" parent="."]
 position = Vector3(0, -12, 0)
