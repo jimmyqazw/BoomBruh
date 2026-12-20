@@ -15,6 +15,13 @@ var _anchor: Node3D
 var _floats: PackedFloat32Array = []
 var _image: Image
 var _pose: ImageTexture
+## The last two physics states of the parts and the anchor: the screen refreshes at its own rate
+## (often 144-165 Hz) while physics runs at 120 Hz, so each frame draws the pose in between instead
+## of repeating or skipping a physics step, which looked like a fast shake when moving or falling.
+var _prev: Array[Transform3D] = []
+var _curr: Array[Transform3D] = []
+## A part moving further than this in one step was teleported (respawn): no blending across it.
+const SNAP_DISTANCE: float = 1.0
 
 
 ## Joins the parts into one mesh. Takes 10-20 ms, so callers keep the result for the next character.
@@ -60,6 +67,8 @@ func setup(bodies: Array[RigidBody3D], anchor: Node3D, joined: ArrayMesh, color:
 	_bodies = bodies
 	_anchor = anchor
 	_floats.resize(bodies.size() * 12)
+	_capture()
+	_prev = _curr.duplicate()
 	mesh = joined
 	top_level = true
 	custom_aabb = BOUNDS
@@ -87,20 +96,42 @@ func set_flash(amount: float) -> void:
 		_paint.set_shader_parameter(&"flash", clampf(amount, 0.0, 1.0))
 
 
+func _physics_process(_delta: float) -> void:
+	_capture()
+
+
+## Keeps the newest physics state and the one before it. A part that jumped (respawn) snaps.
+func _capture() -> void:
+	if not is_instance_valid(_anchor):
+		return
+	var latest: Array[Transform3D] = [_anchor.global_transform]
+	for body: RigidBody3D in _bodies:
+		latest.append(body.global_transform if is_instance_valid(body) else Transform3D.IDENTITY)
+	_prev = _curr if _curr.size() == latest.size() else latest.duplicate()
+	_curr = latest
+	for index: int in _curr.size():
+		if _prev[index].origin.distance_to(_curr[index].origin) > SNAP_DISTANCE:
+			_prev[index] = _curr[index]
+
+
 func _process(_delta: float) -> void:
 	if hold or _pose == null or not is_instance_valid(_anchor):
 		return
-	_write_pose()
+	_write_pose(Engine.get_physics_interpolation_fraction())
 	_image.set_data(3, _bodies.size(), false, Image.FORMAT_RGBAF, _floats.to_byte_array())
 	_pose.update(_image)
 
 
-func _write_pose() -> void:
-	var origin: Vector3 = _anchor.global_position
+## `blend` 0 draws the previous physics state, 1 the newest (setup draws the newest).
+func _write_pose(blend: float = 1.0) -> void:
+	if _curr.size() != _bodies.size() + 1:
+		_capture()
+		_prev = _curr.duplicate()
+	var origin: Vector3 = _prev[0].origin.lerp(_curr[0].origin, blend)
 	global_transform = Transform3D(Basis.IDENTITY, origin)
 	var at: int = 0
-	for body: RigidBody3D in _bodies:
-		var pose: Transform3D = body.global_transform
+	for index: int in _bodies.size():
+		var pose: Transform3D = _prev[index + 1].interpolate_with(_curr[index + 1], blend)
 		var x: Vector3 = pose.basis.x
 		var y: Vector3 = pose.basis.y
 		var z: Vector3 = pose.basis.z
