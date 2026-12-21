@@ -39,6 +39,7 @@ func _run() -> void:
 	await _throws()
 	await _grapple()
 	await _cleanup_and_collision()
+	await _ledge_hold()
 	await _latency()
 	print("T-106 CARRY %d/%d checks passed" % [_checks - _failures, _checks])
 	get_tree().quit(0 if _failures == 0 else 1)
@@ -326,6 +327,32 @@ func _camera() -> void:
 	camera.environment = environment
 	add_child(camera)
 	camera.look_at(Vector3(0.0, 0.8, -0.3))
+
+
+## Original: holding someone never breaks by itself, so a ledge lip between the holder and someone
+## hanging over it keeps the hold.
+func _ledge_hold() -> void:
+	var actor: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+	var victim: SpazBody = _actor(Vector3(0.0, 0.52, -0.8), 2)
+	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
+	await _steps(60)
+	_tap(&"p1_grab")
+	await _catch()
+	var held: RigidBody3D = carry.held_body()
+	_check(held != null and SpazBody.of(held) == victim, "a character is grabbed for the ledge check")
+	if held == null:
+		await _reset()
+		return
+	_box(_fixtures, (held.global_position + carry.global_position) * 0.5, Vector3(3.0, 0.1, 0.1))
+	var kept: bool = true
+	for frame: int in range(120):
+		if carry.held_body() == null:
+			kept = false
+			break
+		held.apply_central_force(Vector3(0.0, -400.0, -150.0))
+		await get_tree().physics_frame
+	_check(kept, "a held character dragged over a ledge lip is not let go")
+	await _reset()
 
 
 func _actor(at: Vector3, slot: int = 1) -> SpazBody:
