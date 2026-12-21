@@ -38,7 +38,7 @@
 - **合法目錄**：`scenes/`、`scripts/`、`config/`、`assets/`、`tests/`、`tools/`、`docs/`（含 `docs/archive/`）。
 - **硬體與延遲品質紅線**：所有實作必須符合 **iPhone XR/XS（A12）平均 50fps 預算**（真機量測窗口平均幀耗時 <= 20ms；M1 開發機平均幀耗時 <= 4.5ms；Draw Calls <= 120、三角面 <= 45,000、活躍剛體 <= 160、RAM <= 350MB）與 **低操控延遲標準**（輸入到動作 <= 16.67ms、端到端 <= 33.33ms）。
 - **先對標 BombSquad（M0–M8）、後自由演化（M9）**：所有武器、道具、角色、模式與視覺主題必須透過 **Resource 資料驅動**（`FeelConfig`、`WeaponResource`、`PowerupResource`、`CharacterConfig`、`GameModeRule`、`ThemeConfig`）與 **元件化組合**實作，跨系統一律透過 `EventBus` 解耦。M9 任務預設 `BLOCKED`，未獲 PO 明確指令前禁止解鎖。
-- **手感不等 PO**：手感與數值預設採最接近 BombSquad 的值。PO 隨時可在手感調整室儲存微調，記錄於 `config/po_feel.json`，Agent 開工前必讀並照用，不得改回，也不得為此停工詢問。與原版修不到的差異由 Agent 自行記錄後繼續。細則見 `docs/parity/PLAN.md` §4 與 §12。
+- **數值可隨意修改（2026-12-20 雙方同意）**：手感與數值預設採最接近 BombSquad 的值，但 PO、兩位開發者，或 Agent 依開發者指示，都可隨時修改任何數值，包括 `config/po_feel.json` 已記錄的值，也可改回原版，不必另行確認，也不必為此停工詢問。只改數值不必先列入 `Lock Scope`。改動 `config/` 時同步更新 `po_feel.json`（與原版不同就記錄，改回原版就移除），再跑 `spec_lint.py`。手感調整室照常可用。與原版修不到的差異由 Agent 自行記錄後繼續。細則見 `docs/parity/PLAN.md` §4 與 §12。
 
 ## 4. 兩台電腦遠端協作與任務認領（`gaps.md`）
 - **四種狀態**：`TODO`（可領取）｜`IN_PROGRESS`（已鎖定）｜`DONE`（審查通過）｜`BLOCKED`（真正卡關，或 M9 等待 PO 指令）。等待提交、推送、合併，或等 PO 看手感，都不算卡關，禁止因此標記 `BLOCKED`。
