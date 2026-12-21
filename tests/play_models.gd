@@ -9,6 +9,7 @@ extends Node
 ## --player=teddy_bear keeps player 1 on that character through every respawn, round and map.
 ## T (or F4) shows or hides the sliders, C (or F5) switches the close camera (tests/play_tuner.gd); --tuner starts with both on.
 ## F2 toggles models / graybox (to compare a model against its collision shape).
+## --grabber makes every bot one that grabs its target, holds it a while and lets go (tests/play_grabber_bot.gd).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
 const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon"]
@@ -22,6 +23,7 @@ const ARENA_DIR: String = "res://assets/models/arenas/%s.glb"
 const MODEL_GROUP: StringName = &"play_models_model"
 const BODY_GROUP: StringName = &"play_models_body"
 const GRAYBOX_GROUP: StringName = &"play_models_graybox"
+const GRABBER: GDScript = preload("res://tests/play_grabber_bot.gd")
 
 var _roster: Array[String] = CHARACTERS.duplicate()
 var _next_character: int = 0
@@ -31,6 +33,7 @@ var _cast: Dictionary[String, String] = {}
 var _show_models: bool = true
 var _models: Dictionary = {}
 var _hint: Label
+var _grabber: bool = false
 
 
 func _ready() -> void:
@@ -38,6 +41,8 @@ func _ready() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--arena="):
 			has_arena = true
+		elif arg == "--grabber":
+			_grabber = true
 		elif arg.begins_with("--player="):
 			var wanted: String = arg.trim_prefix("--player=")
 			if CHARACTERS.has(wanted):
@@ -117,6 +122,9 @@ func _skin_character(body: SpazBody) -> void:
 			_cast[who] = _roster[_next_character % _roster.size()]
 			_next_character += 1
 	body.set_meta(&"play_models_character", _model(CHARACTER_DIR % _cast[who]))
+	var brain: AIBrain = body.get_node_or_null(^"Brain") as AIBrain
+	if _grabber and brain != null:
+		brain.profile = GRABBER.new() as BotProfile
 	body.add_to_group(BODY_GROUP)
 	_dress(body)
 
