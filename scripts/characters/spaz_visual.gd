@@ -26,6 +26,16 @@ var pelvis_rest: Transform3D = Transform3D.IDENTITY
 ## How far outside its body a modelled foot stands.
 var foot_out: float = 0.0
 var pelvis_sway: float = 1.0
+## A held character part. The drawn hands reach for its two sides and the arms stretch like springs
+## when they are too short (the plush arms are much shorter than the original's).
+var grip_body: RigidBody3D
+## Half the width the hands grip grip_body at.
+var grip_width: float = 0.0
+## A gripping arm is drawn straight to the grip once it needs this share of its length or more;
+## closer than that it bends as the physics does.
+const GRIP_STRAIGHT: float = 0.9
+## How far into the held part's side the drawn hand closes, as a share of grip_width.
+const GRIP_CLOSE: float = 0.85
 const SLICE: float = 0.05
 const TRUNK_LOW: float = -0.35
 const SLICES: int = 13
@@ -272,6 +282,14 @@ func _draw_arm(index: int) -> Transform3D:
 	var fist: Vector3 = into * (lower_at * HAND)
 	# The round end of the arm sits inside the body.
 	var shoulder: Vector3 = _clear(joint, out, 0.0) - Vector3(ARM_SUNK * out, 0.0, 0.0)
+	var reach: Vector3 = _grip(into, out) - shoulder
+	if is_instance_valid(grip_body) and reach.length() >= (UPPER_LENGTH + LOWER_LENGTH) * GRIP_STRAIGHT:
+		# A straight arm from the shoulder to the grip, stretched as far as it takes.
+		var spring: float = reach.length() / (UPPER_LENGTH + LOWER_LENGTH)
+		var line: Vector3 = reach.normalized()
+		if index == upper:
+			return chest * Transform3D(_arm_basis(line, spring), shoulder + line * spring * ARM_TOP)
+		return chest * Transform3D(_arm_basis(line, spring), shoulder + line * spring * (UPPER_LENGTH + ELBOW_TOP))
 	var pull: float = (bend - joint).length() / maxf((span[5] as Vector3).distance_to(span[4] as Vector3), 0.01)
 	var elbow: Vector3 = _clear(shoulder + (bend - joint).normalized() * UPPER_LENGTH * _reach(pull), out, ARM_THICKNESS)
 	var along: Vector3 = elbow - shoulder
@@ -290,6 +308,13 @@ func _draw_arm(index: int) -> Transform3D:
 	stretch = _reach(along.length() / LOWER_LENGTH)
 	along = along.normalized()
 	return chest * Transform3D(_arm_basis(along, stretch), elbow + along * stretch * ELBOW_TOP)
+
+
+## Where this side's hand holds grip_body, in chest space: on the held part's side toward this arm.
+func _grip(into: Transform3D, out: float) -> Vector3:
+	if not is_instance_valid(grip_body):
+		return Vector3.ZERO
+	return into * grip_body.global_position + Vector3(grip_width * GRIP_CLOSE * out, 0.0, 0.0)
 
 
 func _reach(pull: float) -> float:

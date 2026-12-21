@@ -77,6 +77,9 @@ extends Resource
 @export var hold_linear: Vector2 = Vector2(180.0, 10.0)  ## N:7975
 @export var hold_angular: Vector2 = Vector2(4.0, 0.3)  ## N:7978
 @export var hold_hands: Vector2 = Vector2(40.0, 1.0)  ## P:623
+## Hands on a held character pull this much harder than hold_hands, so the short plush arms stretch
+## to touch the part they hold (the original's drawn arms are long enough without it).
+@export var hold_reach_scale: float = 3.0
 
 @export_group("Limb springs")
 @export var upper_leg_linear: Vector2 = Vector2(300.0, 5.0)  ## P:24

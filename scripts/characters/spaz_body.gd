@@ -278,6 +278,10 @@ func hold(body: RigidBody3D, height: float, handle: Vector3, offset: Vector3 = V
 	release_held()
 	_held = body
 	_hold_handle = handle
+	if visual != null:
+		var grip: float = _grip_width(body)
+		visual.grip_body = body if grip > 0.0 else null
+		visual.grip_width = grip
 	_hold_joint = _raw_joint(parts[Part.TORSO].get_rid(), Transform3D(Basis.IDENTITY, Vector3(0.0, height, 0.0) + handle + offset),
 		body.get_rid(), Transform3D(Basis.IDENTITY, handle))
 	_set_linear(_hold_joint, config.hold_linear)
@@ -288,6 +292,8 @@ func hold(body: RigidBody3D, height: float, handle: Vector3, offset: Vector3 = V
 
 func release_held() -> void:
 	_held = null
+	if visual != null:
+		visual.grip_body = null
 	if _hold_joint.is_valid():
 		PhysicsServer3D.free_rid(_hold_joint)
 		_hold_joint = RID()
@@ -295,6 +301,14 @@ func release_held() -> void:
 
 func is_holding() -> bool:
 	return _hold_joint.is_valid() and is_instance_valid(_held)
+
+
+## Half the width the hands grip a held character part at, or 0 for anything else.
+func _grip_width(body: RigidBody3D) -> float:
+	var owner: SpazBody = SpazBody.of(body)
+	if owner == null:
+		return 0.0
+	return owner.config.head_radius if body == owner.head() else owner.config.torso_radius
 
 
 ## Frozen limbs lock in their present pose and turn stiff (N:1373-1400, spaz_pose.cc ApplyRestPose).
@@ -925,10 +939,19 @@ func _update_arms(torso_at: Transform3D, out: bool, moving: bool) -> void:
 	if holding:
 		# Hands follow two points on the held body (P:620-655).
 		gain = config.hold_hands
-		other = gain
 		var held_at: Transform3D = torso_at.affine_inverse() * _held.global_transform
 		left = held_at * (_hold_handle + Vector3(-0.15, 0.0, 0.0))
 		right = held_at * (_hold_handle + Vector3(0.15, 0.0, 0.0))
+		var grip: float = _grip_width(_held)
+		if grip > 0.0:
+			# A held character part: the hands take its two sides as the holder sees them (a head turns
+			# freely, so its own axes would send the hands anywhere), and reach harder. The original's
+			# long drawn arms touch what they hold; the plush characters' short ones need the stretch.
+			var centre: Vector3 = held_at.origin
+			left = centre + _v(grip, 0.0, 0.0)  # the left side is -x (see _v)
+			right = centre + _v(-grip, 0.0, 0.0)
+			gain = config.hold_hands * Vector2(config.hold_reach_scale, 1.0)
+		other = gain
 	elif _punch_age < 0.3 and not out:
 		gain = Vector2(100.0, 1.0)
 		other = Vector2(30.0, 0.1)
