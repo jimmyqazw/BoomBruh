@@ -140,6 +140,8 @@ var _clock: float = 0.0
 var _glowing: bool = false
 ## Original punch_momentum_angular_ and its rate (spaz_node.cc:2206): builds up while spinning fast.
 var _spin_momentum: float = 0.0
+## Trunk turn rate, smoothed as the original's a_vel_y_smoothed_ (N:2190): picks the punching hand.
+var _turn_smoothed: float = 0.0
 var _spin_momentum_rate: float = 0.0
 var _jolt_head_velocity: Vector3 = Vector3.ZERO
 var _impact_accum: float = 0.0
@@ -363,7 +365,8 @@ func punch() -> bool:
 	if is_limp() or _punch_age < PUNCH_SECONDS:
 		return false
 	_punch_age = 0.0
-	_punch_right = not _punch_right
+	# The hand that leads the turn swings; standing still, either one (N:1178-1184).
+	_punch_right = randf() > 0.5 if absf(_turn_smoothed) < 0.3 else _turn_smoothed > 0.0
 	return true
 
 
@@ -375,6 +378,14 @@ func is_punch_live() -> bool:
 func fist_position() -> Vector3:
 	var arm: int = Part.LOWER_ARM_R if _punch_right else Part.LOWER_ARM_L
 	return _states[arm].transform * _v(0.0, 0.0, 0.07) if not _states.is_empty() else global_position
+
+
+## How fast the swinging fist moves (original punch_velocity: the hit is pushed the way the fist goes).
+func fist_velocity() -> Vector3:
+	if _states.is_empty():
+		return Vector3.ZERO
+	var state: PhysicsDirectBodyState3D = _states[Part.LOWER_ARM_R if _punch_right else Part.LOWER_ARM_L]
+	return state.linear_velocity + state.angular_velocity.cross(fist_position() - state.transform.origin)
 
 
 ## The grab button was pressed: the arms reach out (the catch itself is CarryComponent's).
@@ -531,6 +542,8 @@ func _physics_process(delta: float) -> void:
 	var torso_at: Transform3D = torso_state.transform
 	var velocity: Vector3 = torso_state.linear_velocity
 	var spin: float = torso_state.angular_velocity.y
+	if is_finite(spin):
+		_turn_smoothed = 0.7 * _turn_smoothed + 0.3 * spin
 	var was_footing: bool = footing
 	# The original does not know it is held: a held body has footing when its ball touches something.
 	footing = _has_footing()

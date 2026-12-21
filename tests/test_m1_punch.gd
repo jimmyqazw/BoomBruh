@@ -89,15 +89,19 @@ func _scaling_and_bounds() -> void:
 		stuns[index] = lerpf(feel_values.punch_base_stun, feel_values.punch_run_stun, ratio)
 		damages[index] = lerpf(feel_values.punch_damage, feel_values.punch_run_damage, ratio)
 		var accepted: bool = punch.try_punch()
-		attacker.velocity = Vector3.ZERO  # The swing keeps the speed it was thrown with.
+		# The swing keeps the speed it was thrown with; the hit also weighs speed and spin when it lands
+		# (original), and the swing itself moves the body a little, so it may land slightly harder.
+		attacker.velocity = Vector3.ZERO
 		await _steps(6)
 		_check(accepted and _hits.is_empty(), "windup precedes contact")
 		await _steps(30)
-		_check(_hits.size() == 1 and is_equal_approx(_hits[0].x, damages[index]) and is_equal_approx(_hits[0].y, stuns[index])
+		var slack: float = 0.05
+		_check(_hits.size() == 1 and _near_above(_hits[0].x, damages[index], slack * (feel_values.punch_run_damage - feel_values.punch_damage))
+			and _near_above(_hits[0].y, stuns[index], slack * (feel_values.punch_run_stun - feel_values.punch_base_stun))
 			and absf(_launch.length() - pushes[index]) < 0.15 + 0.02 * pushes[index] and _launch.z < 0.0,
 			"one hit at speed %.2f gives %.1f damage, %.1f push and %.1f stun" % [
 				speeds[index], damages[index], pushes[index], stuns[index]])
-		_check(is_equal_approx((victim.get_node("Health") as HealthComponent).current_health, 100.0 - damages[index]),
+		_check(not _hits.is_empty() and is_equal_approx((victim.get_node("Health") as HealthComponent).current_health, 100.0 - _hits[0].x),
 			"EventBus reaches the live health component")
 		await _reset()
 
@@ -116,6 +120,21 @@ func _scaling_and_bounds() -> void:
 		"a spinning punch hurts far more than a standing one (%.1f vs %.1f)" % [spun_damage, feel_values.punch_damage])
 	_check(PunchComponent.spin_share(-1.0, 5.0) == 0.0 and PunchComponent.spin_share(NAN, 5.0) == 0.0
 		and PunchComponent.spin_share(1.0, 0.0) == 0.0, "spin share rejects bad input")
+	await _reset()
+
+	# Thrown standing, then spun before it lands: the original weighs the hit when it lands.
+	var turner: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+	var target: SpazBody = _actor(Vector3(0.0, 0.52, -0.8), 2, true)
+	_focus = target
+	await _steps(60)
+	var turned: PunchComponent = turner.get_node("Punch") as PunchComponent
+	turned.try_punch()
+	var thrown: float = float(turned.get("_damage"))
+	for step: int in 36:
+		turner.set("_spin_momentum", 1.8)
+		await _steps(1)
+	_check(_hits.size() == 1 and _hits[0].x > thrown + 0.2 * (feel_values.punch_run_damage - feel_values.punch_damage),
+		"spinning after the throw makes the punch land harder (%s vs %.1f thrown)" % [_hits, thrown])
 	await _reset()
 
 	for extreme: float in [0.0, -500.0, 999999.0]:
@@ -366,3 +385,8 @@ func _check(ok: bool, label: String) -> void:
 	if not ok:
 		_failures += 1
 		printerr("FAIL ", label)
+
+
+## `value` is `wanted` or up to `slack` above it.
+func _near_above(value: float, wanted: float, slack: float) -> bool:
+	return value >= wanted - 0.0001 and value <= wanted + slack + 0.0001

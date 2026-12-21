@@ -1,7 +1,8 @@
 class_name PunchComponent
 extends Node
 ## One swing per press. SpazBody throws the arm; from the end of the wind-up the fist itself is the
-## hit zone (N: 80 ms to the end of the punch), queried only during those steps.
+## hit zone (N: 80 ms to the end of the punch), queried only during those steps. Each hit is weighed
+## when it lands as well, by the body's speed and spin then, and pushed the way the fist is moving.
 
 const DEFAULT_FEEL: FeelConfig = preload("res://config/feel_config.tres")
 const WORLD_LAYER: int = 1
@@ -15,6 +16,8 @@ const CHEST_OFFSET: Vector3 = Vector3(0.0, 0.12, 0.0)
 ## The original hit sphere sits this far below the fist (DESIGN_ACTIVE §1.3).
 const FIST_DROP: Vector3 = Vector3(0.0, -0.1, 0.0)
 const PUNCH_WEAPON_ID: StringName = &"punch"
+## Below this fist speed (m/s) a hit goes the way the punch was thrown.
+const SWEEP_SPEED: float = 1.0
 
 @export var feel_config: FeelConfig
 
@@ -40,6 +43,8 @@ var _duration: float
 var _damage: float
 var _stun: float
 var _impulse: float
+## What the punch was thrown with: [damage, stun, push]. A hit never lands softer than this.
+var _thrown: Vector3
 var _control: ControlSource
 var _fallback_control: ControlSource
 
@@ -103,33 +108,14 @@ func try_punch() -> bool:
 	if not heading.is_finite() or heading.length_squared() < WeaponResource.MIN_DIRECTION_DISTANCE_SQUARED:
 		return false
 	_forward = heading.normalized()
-	var planar: Vector3 = _actor.velocity
-	planar.y = 0.0
-	var full_speed: float = _limit(feel.punch_full_speed, MAX_SPEED)
-	var linear: float = minf(_bounded_velocity(planar).length() / full_speed, 1.0) if full_speed > 0.0 else 0.0
-	# Original punches grow steeply with speed: walking is ~13% of a full-speed punch, not 40%.
-	var ratio: float = pow(linear, clampf(feel.punch_speed_exponent, 0.1, 8.0)) \
-		if is_finite(feel.punch_speed_exponent) else linear
-	# The original adds spin (spaz.py:1257, magnitude 110 x angular momentum next to 40 x the linear
-	# one): a spinning punch hurts like a fast run. The linear momentum of a full-speed run settles at
-	# 1.824 x its speed, so spin counts as this share of a full-speed punch (about 0.5 when spinning
-	# hard). Capped at a full-speed punch.
-	ratio = minf(1.0, ratio + spin_share(_actor.spin_momentum(), full_speed))
-	var base_impulse: float = _limit(feel.punch_base_impulse, MAX_SPEED)
-	var base_stun: float = _limit(feel.punch_base_stun, MAX_DAMAGE_OR_STUN)
-	_impulse = lerpf(base_impulse, maxf(base_impulse, _limit(feel.punch_run_impulse, MAX_SPEED)), ratio)
-	_stun = lerpf(base_stun, maxf(base_stun, _limit(feel.punch_run_stun, MAX_DAMAGE_OR_STUN)), ratio)
-	var base_damage: float = _limit(feel.punch_damage, MAX_DAMAGE_OR_STUN)
-	_damage = lerpf(base_damage, maxf(base_damage, _limit(feel.punch_run_damage, MAX_DAMAGE_OR_STUN)), ratio)
+	_strength(feel)
+	_thrown = Vector3(_damage, _stun, _impulse)
 	_shape.radius = maxf(0.01, _limit(feel.punch_radius, 1.0))
 	_windup = _limit(feel.punch_windup_seconds, 1.0)
 	_hit_end = _windup + _limit(feel.punch_hit_seconds, 1.0)
 	_duration = maxf(_hit_end, _limit(feel.punch_duration_seconds, 2.0))
 	_cooldown = _limit(feel.punch_cooldown_seconds, 5.0)
 	if _usable(_status):
-		var boost: float = _status.punch_multiplier()
-		_damage = minf(_damage * boost, MAX_DAMAGE_OR_STUN)
-		_impulse = minf(_impulse * boost, MAX_SPEED)
 		_cooldown = _limit(_status.punch_cooldown(_cooldown), 5.0)
 	if not _actor.punch():
 		return false
@@ -161,6 +147,34 @@ func _physics_process(delta: float) -> void:
 			_end_swing()
 	if not _swinging and _cooldown <= 0.00001:
 		set_physics_process(false)
+
+
+## Damage, stun and push from how fast the body moves and spins right now. The original weighs each
+## hit when the fist lands (spaz.py:1228-1258), so a punch thrown and then spun round lands hard; a
+## hit here also keeps what the punch was thrown with, so a runner who stops mid-swing still hits hard.
+func _strength(feel: FeelConfig) -> void:
+	var planar: Vector3 = _actor.velocity
+	planar.y = 0.0
+	var full_speed: float = _limit(feel.punch_full_speed, MAX_SPEED)
+	var linear: float = minf(_bounded_velocity(planar).length() / full_speed, 1.0) if full_speed > 0.0 else 0.0
+	# Original punches grow steeply with speed: walking is ~13% of a full-speed punch, not 40%.
+	var ratio: float = pow(linear, clampf(feel.punch_speed_exponent, 0.1, 8.0)) \
+		if is_finite(feel.punch_speed_exponent) else linear
+	# The original adds spin (spaz.py:1257, magnitude 110 x angular momentum next to 40 x the linear
+	# one): a spinning punch hurts like a fast run. The linear momentum of a full-speed run settles at
+	# 1.824 x its speed, so spin counts as this share of a full-speed punch (about 0.5 when spinning
+	# hard). Capped at a full-speed punch.
+	ratio = minf(1.0, ratio + spin_share(_actor.spin_momentum(), full_speed))
+	var base_impulse: float = _limit(feel.punch_base_impulse, MAX_SPEED)
+	var base_stun: float = _limit(feel.punch_base_stun, MAX_DAMAGE_OR_STUN)
+	_impulse = lerpf(base_impulse, maxf(base_impulse, _limit(feel.punch_run_impulse, MAX_SPEED)), ratio)
+	_stun = lerpf(base_stun, maxf(base_stun, _limit(feel.punch_run_stun, MAX_DAMAGE_OR_STUN)), ratio)
+	var base_damage: float = _limit(feel.punch_damage, MAX_DAMAGE_OR_STUN)
+	_damage = lerpf(base_damage, maxf(base_damage, _limit(feel.punch_run_damage, MAX_DAMAGE_OR_STUN)), ratio)
+	if _usable(_status):
+		var boost: float = _status.punch_multiplier()
+		_damage = minf(_damage * boost, MAX_DAMAGE_OR_STUN)
+		_impulse = minf(_impulse * boost, MAX_SPEED)
 
 
 func _hit_window() -> void:
@@ -199,6 +213,10 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 			and not space.intersect_ray(_wall_ray).is_empty():
 		return
 	_hit_entities[entity_id] = true
+	_strength(_tuning())
+	_damage = maxf(_damage, _thrown.x)
+	_stun = maxf(_stun, _thrown.y)
+	_impulse = maxf(_impulse, _thrown.z)
 	_apply_push(entity)
 	# Punches bat bombs away. Their fuse continues to own detonation, except bombs that react to
 	# punches themselves (impact bombs and land mines, as in the original).
@@ -209,7 +227,11 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 
 
 func _apply_push(body: Node3D) -> void:
-	var push: Vector3 = (_forward + Vector3.UP * 0.12).limit_length() * _impulse
+	# The way the fist moves (original force_direction = punch_velocity): a spun fist bats sideways.
+	var sweep: Vector3 = _actor.fist_velocity()
+	sweep.y = 0.0
+	var way: Vector3 = sweep.normalized() if sweep.is_finite() and sweep.length() > SWEEP_SPEED else _forward
+	var push: Vector3 = (way + Vector3.UP * 0.12).limit_length() * _impulse
 	if body is SpazBody:
 		# Head or torso, whichever the fist is nearer to (N:1793-1830).
 		var victim: SpazBody = body
