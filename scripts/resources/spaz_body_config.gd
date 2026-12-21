@@ -60,6 +60,11 @@ extends Resource
 @export var brake_idle_scale: float = 0.4  ## T:238
 @export var body_friction: float = 0.36  ## T:247 x dynamics.cc:1117 (0.3 x 1.2)
 @export var roller_friction: float = 1.2  ## scene_v1/dynamics/dynamics.cc:1117
+## Arms. The original gives limb contacts stiffness 10 and damping 1 (spaz_node.cc:5733), so soft that
+## a limb barely presses on the floor and drags little: a downed body rolls on its head and torso.
+## Jolt contacts are hard, so the arms' friction is lowered instead. The legs keep body_friction: with
+## slippery feet a knocked-out character stood balanced for half a second instead of crumpling.
+@export var arm_friction: float = 0.1
 @export var wall_kick: float = 100.0  ## T:246
 @export var max_speed: float = 17.32  ## N:2371, sqrt(300)
 @export var max_spin: float = 20.0  ## N:2370, sqrt(400)

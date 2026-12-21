@@ -28,7 +28,10 @@ func _run() -> void:
 	floor_body.add_child(shape)
 	floor_body.position = Vector3(0.0, -0.5, 0.0)
 	add_child(floor_body)
-	_check(is_equal_approx(FEEL.grab_radius, 0.4), "grab radius matches config/po_feel.json (0.4)")
+	# Values may be changed freely (2026-12-20); the radius in use must be the recorded one, or the original.
+	var tuned: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://config/po_feel.json")).get("tuned", {})
+	var expected: float = float(tuned["grab_radius"]["value"]) if tuned.has("grab_radius") else 0.7
+	_check(is_equal_approx(FEEL.grab_radius, expected), "grab radius matches config/po_feel.json or the original (%.2f)" % expected)
 	_check(is_equal_approx(BASIC_BLAST.explosion_radius, 2.5), "basic blast radius matches config/po_feel.json (2.5)")
 	_check(FEEL.is_valid() and FEEL.held_escape_presses >= 1, "feel config valid with held escape settings")
 	await _struggle_free()

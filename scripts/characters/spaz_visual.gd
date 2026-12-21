@@ -149,6 +149,12 @@ func set_flash(amount: float) -> void:
 		_paint.set_shader_parameter(&"flash", clampf(amount, 0.0, 1.0))
 
 
+## Colour added on top of the paint (black for none).
+func set_glow(color: Color) -> void:
+	if _paint != null:
+		_paint.set_shader_parameter(&"glow", Vector3(color.r, color.g, color.b))
+
+
 func _physics_process(_delta: float) -> void:
 	_capture()
 

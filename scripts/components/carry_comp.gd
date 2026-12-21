@@ -33,7 +33,9 @@ const PICKUP_CATCH_DELAY: float = 9.0 * 0.008
 const PICKUP_COOLDOWN: float = 44.0 * 0.008
 ## A held character's torso sits above the holder's torso (original: hold point 1.08 up and 0.05
 ## back, the character gripped 0.15 below its torso centre and 0.05 behind it: 1.23 up, 0.1 back).
-const CHARACTER_HOLD_HEIGHT: float = 1.23
+## Lowered to 0.95 at the developer's request (2026-12-21): at 1.23 the held character floated well
+## clear of the head; at 0.95 it settles about 0.76 up, pressed onto the holder's head.
+const CHARACTER_HOLD_HEIGHT: float = 0.95
 const CHARACTER_HOLD_BACK: float = 0.1
 
 @export var bomb_scene: PackedScene = DEFAULT_BOMB
@@ -421,6 +423,16 @@ static func _set_ignored(body_ref: WeakRef, actor_ref: WeakRef, on: bool) -> voi
 
 ## Seconds a thrown body keeps ignoring its thrower, so it can clear the capsule.
 const THROW_CLEAR_SECONDS: float = 0.25
+## The original throw is a 50 ms push on the held body (spaz_node.cc:3432), so a held character, whose
+## torso drags its limbs, leaves slower than a bomb. Measured with that push in this project's physics:
+## 78% of the bomb's speed with a direction held, 67% without.
+const CHARACTER_THROW_RATIO := Vector2(0.67, 0.78)
+## The push adds to what the held body is already doing (sway on the grip, the carrier's swing), so
+## no two throws are the same. Capped so a glitchy grip cannot fling things.
+const THROW_SWAY_LIMIT: float = 3.0
+## Without a direction the original pushes along the thrower's torso, 45 degrees up from its front
+## (spaz_node.cc:3447), so leaning back while holding lobs higher and running throws flatter.
+const IDLE_THROW_TILT_LIMIT: float = 25.0
 
 
 func _detach(leaving_tree: bool = false, keep_exception: bool = false) -> RigidBody3D:
@@ -477,6 +489,8 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 	var stick: float = _aim_strength()
 	var speed: float = lerpf(_limit(feel.idle_throw_speed, MAX_SPEED), _limit(feel.throw_speed, MAX_SPEED), stick)
 	var degrees: float = lerpf(_angle(feel.idle_throw_elevation), _angle(feel.bomb_throw_elevation), stick)
+	var tilt: float = _torso_tilt() * (1.0 - clampf(stick / 0.1, 0.0, 1.0))
+	var sway: Vector3 = _sway(body)
 	var lob: bool = _back_lob
 	_back_lob = false
 	if lob:
@@ -484,6 +498,7 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 		speed = _limit(feel.back_throw_speed, MAX_SPEED)
 		degrees = _angle(feel.back_throw_elevation)
 		inherited = Vector3.ZERO
+		tilt = 0.0
 	# A throw right after the pick-up keeps only part of its horizontal speed (original: 40-100% in 0.5 s).
 	var quick_seconds: float = _limit(feel.quick_throw_seconds, 5.0)
 	if quick_seconds > 0.0:
@@ -497,21 +512,28 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 			vertical += _limit(feel.quick_throw_lift_speed, MAX_SPEED) * (1.0 - progress)
 		speed = sqrt(horizontal * horizontal + vertical * vertical)
 		degrees = rad_to_deg(atan2(vertical, horizontal)) if speed > 0.0 else degrees
+	inherited = _bound(inherited + sway)
 	var bomb: BombBase = body as BombBase
 	if _usable(bomb):
+		degrees = _angle(degrees + tilt)
 		if (speed <= 0.0 or not bomb.launch(aim, speed, inherited, degrees)) and not bomb.freeze:
 			bomb.linear_velocity = velocity
 		return
 	var character: SpazBody = SpazBody.of(body)
-	# Characters fly flatter; grabbable props keep the bomb arc.
+	# Characters fly flatter and slower; grabbable props keep the bomb arc.
 	if not lob and character != null:
 		degrees = _angle(feel.character_throw_elevation)
+		speed *= lerpf(CHARACTER_THROW_RATIO.x, CHARACTER_THROW_RATIO.y, stick)
+	degrees = _angle(degrees + tilt)
 	var pitch: float = deg_to_rad(clampf(degrees, 0.0, 89.0))
 	body.freeze = false
 	body.sleeping = false
 	var launch: Vector3 = _bound((aim * cos(pitch) + Vector3.UP * sin(pitch)) * speed + inherited)
 	if character != null:
-		character.velocity = launch
+		# The original pushes only the held part (its torso, spaz_node.cc:3480), and the limbs and head
+		# trail behind it, so a thrown character tumbles instead of flying stiffly. Same momentum as a
+		# whole-body launch.
+		character.push_part(SpazBody.Part.TORSO, launch - character.velocity)
 	else:
 		body.linear_velocity = launch
 
@@ -580,6 +602,28 @@ func _angle(degrees: float) -> float:
 
 func _limit(value: float, limit: float) -> float:
 	return clampf(value, 0.0, limit) if is_finite(value) else 0.0
+
+
+## Degrees the thrower's torso diagonal (45 degrees up from its front) sits above 45: positive when
+## leaning back. 0 without a torso.
+func _torso_tilt() -> float:
+	var torso: RigidBody3D = _actor.torso() if _usable(_actor) else null
+	if not _usable(torso):
+		return 0.0
+	var along: Vector3 = (torso.global_basis.y - torso.global_basis.z).normalized()
+	if not along.is_finite():
+		return 0.0
+	var tilt: float = rad_to_deg(asin(clampf(along.y, -1.0, 1.0))) - 45.0
+	return clampf(tilt, -IDLE_THROW_TILT_LIMIT, IDLE_THROW_TILT_LIMIT)
+
+
+## The held body's own motion relative to the thrower's torso.
+func _sway(body: RigidBody3D) -> Vector3:
+	var torso: RigidBody3D = _actor.torso() if _usable(_actor) else null
+	if not _usable(torso) or not _usable(body):
+		return Vector3.ZERO
+	var sway: Vector3 = body.linear_velocity - torso.linear_velocity
+	return sway.limit_length(THROW_SWAY_LIMIT) if sway.is_finite() else Vector3.ZERO
 
 
 func _forward() -> Vector3:

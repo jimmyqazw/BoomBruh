@@ -106,7 +106,9 @@ func _bomb() -> void:
 	await _frames(1)
 	_press(&"p1_bomb", false)
 	await _frames(3)
-	_check(carry.held_body() == null and is_instance_valid(held) and held.linear_velocity.length() > 3.0,
+	# Threshold from the config (PLAN section 12.3): half the no-direction throw speed.
+	var idle_speed: float = (p1.get_node("Movement") as MovementComponent).feel_config.idle_throw_speed
+	_check(carry.held_body() == null and is_instance_valid(held) and held.linear_velocity.length() > idle_speed * 0.5,
 		"player 1 throws the bomb")
 
 	var p2: SpazBody = _main.get_actor(2)

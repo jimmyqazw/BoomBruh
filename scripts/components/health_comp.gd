@@ -100,6 +100,11 @@ func apply_hit(damage: float, stun_amount: float) -> bool:
 	return true
 
 
+## Full health from the character config.
+func max_health() -> float:
+	return _config.max_health if is_instance_valid(_config) else 0.0
+
+
 func heal(amount: float) -> void:
 	if is_dead or not is_finite(amount) or amount <= 0.0:
 		return

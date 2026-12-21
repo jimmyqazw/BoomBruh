@@ -8,13 +8,6 @@
 			"value": 6.2,
 			"original": 5.9
 		},
-		"grab_radius": {
-			"label": "抓取判定半徑",
-			"file": "config/feel_config.tres",
-			"key": "grab_radius",
-			"value": 0.4,
-			"original": 0.7
-		},
 		"explosion_radius": {
 			"label": "爆炸範圍",
 			"file": "config/weapon_resource.tres",
@@ -49,6 +42,41 @@
 			"key": "damage",
 			"value": 90.0,
 			"original": 100.0
+		},
+		"throw_speed": {
+			"label": "丟多遠",
+			"file": "config/feel_config.tres",
+			"key": "throw_speed",
+			"value": 4.43,
+			"original": 7.39
+		},
+		"idle_throw_speed": {
+			"label": "不按方向時丟多遠",
+			"file": "config/feel_config.tres",
+			"key": "idle_throw_speed",
+			"value": 2.24,
+			"original": 3.73
+		},
+		"throw_velocity_inherit_ratio": {
+			"label": "邊走邊丟帶多少移動速度",
+			"file": "config/feel_config.tres",
+			"key": "throw_velocity_inherit_ratio",
+			"value": 1.0,
+			"original": 0.6
+		},
+		"quick_throw_min_ratio": {
+			"label": "拿起馬上丟保留多少水平速度",
+			"file": "config/feel_config.tres",
+			"key": "quick_throw_min_ratio",
+			"value": 0.42,
+			"original": 0.72
+		},
+		"quick_throw_lift_speed": {
+			"label": "拿起馬上丟額外往上衝多快",
+			"file": "config/feel_config.tres",
+			"key": "quick_throw_lift_speed",
+			"value": 2.4,
+			"original": 4.8
 		}
 	},
 	"saved_at": "2026-12-19 22:55:55",

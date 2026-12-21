@@ -82,6 +82,12 @@ func _scaling_and_bounds() -> void:
 		await _steps(60)
 		attacker.velocity = Vector3(speeds[index], 37.0, 0.0)
 		var punch: PunchComponent = attacker.get_node("Punch") as PunchComponent
+		# Spin adds to the speed share (original angular punch momentum); a body still settling has a little.
+		var ratio: float = pow(minf(speeds[index] / feel_values.punch_full_speed, 1.0), feel_values.punch_speed_exponent)
+		ratio = minf(1.0, ratio + PunchComponent.spin_share(attacker.spin_momentum(), feel_values.punch_full_speed))
+		pushes[index] = lerpf(feel_values.punch_base_impulse, feel_values.punch_run_impulse, ratio)
+		stuns[index] = lerpf(feel_values.punch_base_stun, feel_values.punch_run_stun, ratio)
+		damages[index] = lerpf(feel_values.punch_damage, feel_values.punch_run_damage, ratio)
 		var accepted: bool = punch.try_punch()
 		attacker.velocity = Vector3.ZERO  # The swing keeps the speed it was thrown with.
 		await _steps(6)
@@ -94,6 +100,23 @@ func _scaling_and_bounds() -> void:
 		_check(is_equal_approx((victim.get_node("Health") as HealthComponent).current_health, 100.0 - damages[index]),
 			"EventBus reaches the live health component")
 		await _reset()
+
+	# Spinning: original angular momentum while spinning hard is about 1.8; standing still it is 0.
+	var spinner: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+	await _steps(60)
+	var still_share: float = PunchComponent.spin_share(0.0, feel_values.punch_full_speed)
+	var hard_share: float = PunchComponent.spin_share(1.8, feel_values.punch_full_speed)
+	_check(still_share == 0.0 and hard_share > 0.35 and hard_share < 0.8,
+		"a hard spin adds about half a full-speed punch (%.2f)" % hard_share)
+	spinner.set("_spin_momentum", 1.8)
+	var spun: PunchComponent = spinner.get_node("Punch") as PunchComponent
+	spun.try_punch()
+	var spun_damage: float = float(spun.get("_damage"))
+	_check(spun_damage > feel_values.punch_damage + 0.35 * (feel_values.punch_run_damage - feel_values.punch_damage),
+		"a spinning punch hurts far more than a standing one (%.1f vs %.1f)" % [spun_damage, feel_values.punch_damage])
+	_check(PunchComponent.spin_share(-1.0, 5.0) == 0.0 and PunchComponent.spin_share(NAN, 5.0) == 0.0
+		and PunchComponent.spin_share(1.0, 0.0) == 0.0, "spin share rejects bad input")
+	await _reset()
 
 	for extreme: float in [0.0, -500.0, 999999.0]:
 		var attacker: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))

@@ -209,6 +209,14 @@ func _grab(actor: SpazBody, flag: GameFlag) -> bool:
 	actor.velocity = Vector3.ZERO
 	actor.global_basis = Basis.looking_at(Vector3.RIGHT, Vector3.UP)
 	await _frames(2)
+	# The test teleports bodies around; a teleported drop can jolt the head into a brief impact
+	# knockout, and a knocked-out character cannot grab. Wait it out like a player would.
+	for i: int in 60:
+		if actor.knockout_left <= 0.0 and not actor.is_limp():
+			break
+		await _frames(1)
+	if actor.knockout_left > 0.0 or actor.is_limp():
+		return false
 	(actor.get_node("Movement") as MovementComponent).control.press(ControlSource.GRAB)
 	await _frames(4 + ceili(CarryComponent.PICKUP_CATCH_DELAY * 60.0) + 1)
 	return is_instance_valid(flag) and flag.holder() == actor

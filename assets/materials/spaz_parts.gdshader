@@ -6,6 +6,8 @@ uniform sampler2D albedo_map : source_color, hint_default_white;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.9;
 uniform float flash : hint_range(0.0, 1.0) = 0.0;
+// Colour added on top (the original's add_color): the red blink of a hurt character.
+uniform vec3 glow = vec3(0.0);
 
 void vertex() {
 	int part = int(CUSTOM0.x + 0.5);
@@ -20,6 +22,6 @@ void vertex() {
 void fragment() {
 	ALBEDO = texture(albedo_map, UV).rgb * tint.rgb;
 	ALBEDO = mix(ALBEDO, vec3(1.0), flash);
-	EMISSION = vec3(flash * 0.8);
+	EMISSION = vec3(flash * 0.8) + glow;
 	ROUGHNESS = roughness_value;
 }

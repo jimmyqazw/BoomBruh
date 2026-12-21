@@ -110,6 +110,11 @@ func try_punch() -> bool:
 	# Original punches grow steeply with speed: walking is ~13% of a full-speed punch, not 40%.
 	var ratio: float = pow(linear, clampf(feel.punch_speed_exponent, 0.1, 8.0)) \
 		if is_finite(feel.punch_speed_exponent) else linear
+	# The original adds spin (spaz.py:1257, magnitude 110 x angular momentum next to 40 x the linear
+	# one): a spinning punch hurts like a fast run. The linear momentum of a full-speed run settles at
+	# 1.824 x its speed, so spin counts as this share of a full-speed punch (about 0.5 when spinning
+	# hard). Capped at a full-speed punch.
+	ratio = minf(1.0, ratio + spin_share(_actor.spin_momentum(), full_speed))
 	var base_impulse: float = _limit(feel.punch_base_impulse, MAX_SPEED)
 	var base_stun: float = _limit(feel.punch_base_stun, MAX_DAMAGE_OR_STUN)
 	_impulse = lerpf(base_impulse, maxf(base_impulse, _limit(feel.punch_run_impulse, MAX_SPEED)), ratio)
@@ -251,6 +256,13 @@ static func _usable(node: Node) -> bool:
 
 static func _limit(value: float, maximum: float) -> float:
 	return clampf(value, 0.0, maximum) if is_finite(value) else 0.0
+
+
+## Share of a full-speed punch that `spin_momentum` adds (original 110 x angular / 40 x linear at full speed).
+static func spin_share(spin_momentum: float, full_speed: float) -> float:
+	if not is_finite(spin_momentum) or spin_momentum <= 0.0 or not is_finite(full_speed) or full_speed <= 0.0:
+		return 0.0
+	return (110.0 * spin_momentum) / (40.0 * 1.824 * full_speed)
 
 
 static func _bounded_velocity(velocity: Vector3) -> Vector3:

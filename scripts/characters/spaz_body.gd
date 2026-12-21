@@ -132,6 +132,10 @@ var _punch_age: float = 10.0
 var _pickup_age: float = 10.0
 var _punch_right: bool = true
 var _clock: float = 0.0
+var _glowing: bool = false
+## Original punch_momentum_angular_ and its rate (spaz_node.cc:2206): builds up while spinning fast.
+var _spin_momentum: float = 0.0
+var _spin_momentum_rate: float = 0.0
 var _jolt_head_velocity: Vector3 = Vector3.ZERO
 var _impact_accum: float = 0.0
 var _head_touched_at: float = -10.0
@@ -517,6 +521,8 @@ func _physics_process(delta: float) -> void:
 		_flight_before_touch = _fly_steps
 	_fly_steps = 0.0 if footing else _fly_steps + steps
 	_update_impact()
+	_update_hurt_glow()
+	_update_spin_momentum()
 	_update_dizzy(spin, steps)
 	var out: bool = is_limp()
 	if knockout_left > 0.0:
@@ -540,6 +546,50 @@ func _physics_process(delta: float) -> void:
 
 ## Original impact damage: while the head touches something hard, every step its velocity jumps
 ## by more than 3 m/s adds the excess; when the jolt ends the sum goes out as one impact.
+## Original hurt blink (spaz_node.cc:4796): a hurt, living character flashes red for 5 steps out of
+## every 100 - 90 * hurt, hurt being the share of health lost, so it blinks faster the closer it is to death.
+const HURT_BLINK_STEPS: int = 5
+const HURT_GLOW := Color(0.33, 0.0, 0.0)
+const HURT_GLOW_FROZEN := Color(0.33, 0.1, 0.4)
+
+
+## Original angular punch momentum (spaz_node.cc:2196-2217), stepped once per physics step: the
+## torso's spin speed (capped at 25 rad/s) feeds a rate that feeds the momentum; under 5 rad/s it
+## drains fast. Steady at 25 rad/s it settles near SPIN_MOMENTUM_MAX.
+const SPIN_MOMENTUM_MAX: float = 3.17
+
+
+func _update_spin_momentum() -> void:
+	var torso_body: RigidBody3D = torso()
+	var spin: float = absf(torso_body.angular_velocity.y) if torso_body != null else 0.0
+	spin = minf(25.0, spin) if is_finite(spin) else 0.0
+	_spin_momentum_rate = (_spin_momentum_rate + spin * 0.0004) * 0.965
+	_spin_momentum = (_spin_momentum + _spin_momentum_rate) * 0.92
+	if spin < 5.0:
+		_spin_momentum *= 0.8 + 0.2 * (spin / 5.0)
+
+
+## Original angular punch momentum right now (0 still, about 1.8 spinning hard, at most ~3.2).
+func spin_momentum() -> float:
+	return _spin_momentum
+
+
+func _update_hurt_glow() -> void:
+	if visual == null:
+		return
+	var health: HealthComponent = get_node_or_null(^"Health") as HealthComponent
+	var hurt: float = 0.0
+	if health != null and not health.is_dead and health.max_health() > 0.0:
+		hurt = clampf(1.0 - health.current_health / health.max_health(), 0.0, 1.0)
+	var on: bool = false
+	if hurt > 0.0:
+		var period: int = maxi(int(100.0 - 90.0 * hurt), HURT_BLINK_STEPS + 1)
+		on = int(_clock / SOURCE_STEP) % period < HURT_BLINK_STEPS
+	if on != _glowing:
+		_glowing = on
+		visual.set_glow((HURT_GLOW_FROZEN if frozen else HURT_GLOW) if on else Color.BLACK)
+
+
 func _update_impact() -> void:
 	var jolt: float = (head_velocity - _jolt_head_velocity).length()
 	_jolt_head_velocity = head_velocity
@@ -1110,6 +1160,8 @@ func _build_bodies() -> void:
 		arm_mass, arm_mass, arm_mass, arm_mass, thigh_mass, shin_mass, thigh_mass, shin_mass, foot_mass, foot_mass]
 	var slick: PhysicsMaterial = PhysicsMaterial.new()
 	slick.friction = c.body_friction
+	var limb: PhysicsMaterial = PhysicsMaterial.new()
+	limb.friction = c.arm_friction
 	_grip = PhysicsMaterial.new()
 	_grip.friction = c.roller_friction
 	_grip.rough = true  # The ball decides, whatever the floor's own friction is.
@@ -1132,7 +1184,8 @@ func _build_bodies() -> void:
 		body.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 		body.linear_damp = 0.0
 		body.angular_damp = 0.0
-		body.physics_material_override = _grip if index == Part.ROLLER else slick
+		var arm: bool = index >= Part.UPPER_ARM_L and index <= Part.LOWER_ARM_R
+		body.physics_material_override = _grip if index == Part.ROLLER else (limb if arm else slick)
 		var collision: CollisionShape3D = CollisionShape3D.new()
 		collision.shape = shapes[index]
 		if shapes[index] is CapsuleShape3D:

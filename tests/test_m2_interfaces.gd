@@ -180,13 +180,15 @@ func _grabbable_prop() -> void:
 	await _frames(20)
 	_check(_carry(a).held_body() == prop, "the prop stays held")
 	_reset_events()
+	# Throw strength is a feel value (config/po_feel.json), so check direction, not distance.
+	var held_z: float = prop.global_position.z
 	source.set_move(Vector2(0.0, -1.0))
 	source.press(ControlSource.GRAB)
 	await _frames(2)
 	source.set_move(Vector2.ZERO)
 	await _seconds(0.5)
-	_check(_carry(a).held_body() == null and _events[&"body_thrown"].size() == 1 and prop.global_position.z < -1.0,
-		"the prop is thrown forward")
+	_check(_carry(a).held_body() == null and _events[&"body_thrown"].size() == 1 and prop.global_position.z < held_z - 0.3,
+		"the prop is thrown forward (%.2f m)" % (held_z - prop.global_position.z))
 	# A prop that is not registered is ignored.
 	CarryComponent.unregister_grabbable(prop)
 	prop.global_position = a.global_position + Vector3(0.0, 0.0, -0.35)
