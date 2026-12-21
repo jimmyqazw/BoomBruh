@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bkii4m0dppc05"
-path="res://.godot/imported/teddy_bear_teddy_bear_normal.jpg-0a44e7bde8eab57e6d4018eebb1c306f.ctex"
+path.s3tc="res://.godot/imported/teddy_bear_teddy_bear_normal.jpg-0a44e7bde8eab57e6d4018eebb1c306f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "57b0b74a9eda32aa60f66c853b0d8b7b"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/teddy_bear/teddy_bear_teddy_bear_normal.jpg"
-dest_files=["res://.godot/imported/teddy_bear_teddy_bear_normal.jpg-0a44e7bde8eab57e6d4018eebb1c306f.ctex"]
+dest_files=["res://.godot/imported/teddy_bear_teddy_bear_normal.jpg-0a44e7bde8eab57e6d4018eebb1c306f.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -42,5 +43,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=64
 detect_3d/compress_to=1

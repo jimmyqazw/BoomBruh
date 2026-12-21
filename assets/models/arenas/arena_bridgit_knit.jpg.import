@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bqidv4vmhblxt"
-path="res://.godot/imported/arena_bridgit_knit.jpg-ab90b4abce9a382269c742c5525868be.ctex"
+path.s3tc="res://.godot/imported/arena_bridgit_knit.jpg-ab90b4abce9a382269c742c5525868be.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "dbe7f5b7aeb226e3ea1c377c63f7da94"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_bridgit_knit.jpg"
-dest_files=["res://.godot/imported/arena_bridgit_knit.jpg-ab90b4abce9a382269c742c5525868be.ctex"]
+dest_files=["res://.godot/imported/arena_bridgit_knit.jpg-ab90b4abce9a382269c742c5525868be.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

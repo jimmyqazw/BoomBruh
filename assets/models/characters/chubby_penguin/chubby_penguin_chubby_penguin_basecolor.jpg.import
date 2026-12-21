@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdmt656du5i32"
-path="res://.godot/imported/chubby_penguin_chubby_penguin_basecolor.jpg-8b5567815b78a2872fcf8df93108acb5.ctex"
+path.s3tc="res://.godot/imported/chubby_penguin_chubby_penguin_basecolor.jpg-8b5567815b78a2872fcf8df93108acb5.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "33b5f81e274da5a88b9dfb95ba9abb3e"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/chubby_penguin/chubby_penguin_chubby_penguin_basecolor.jpg"
-dest_files=["res://.godot/imported/chubby_penguin_chubby_penguin_basecolor.jpg-8b5567815b78a2872fcf8df93108acb5.ctex"]
+dest_files=["res://.godot/imported/chubby_penguin_chubby_penguin_basecolor.jpg-8b5567815b78a2872fcf8df93108acb5.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://hq507xa2x5we"
-path="res://.godot/imported/tabby_cat_tabby_cat_basecolor.jpg-06470769f97dff3ad240c2f08610f7bd.ctex"
+path.s3tc="res://.godot/imported/tabby_cat_tabby_cat_basecolor.jpg-06470769f97dff3ad240c2f08610f7bd.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c06018bbd333393d7a5f75f06a7b1ce0"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/tabby_cat/tabby_cat_tabby_cat_basecolor.jpg"
-dest_files=["res://.godot/imported/tabby_cat_tabby_cat_basecolor.jpg-06470769f97dff3ad240c2f08610f7bd.ctex"]
+dest_files=["res://.godot/imported/tabby_cat_tabby_cat_basecolor.jpg-06470769f97dff3ad240c2f08610f7bd.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

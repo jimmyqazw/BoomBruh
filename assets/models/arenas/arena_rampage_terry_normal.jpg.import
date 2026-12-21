@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://diigf0wcjamuh"
-path="res://.godot/imported/arena_rampage_terry_normal.jpg-e4797fa0d3f6d084b9bfdc72562a463e.ctex"
+path.s3tc="res://.godot/imported/arena_rampage_terry_normal.jpg-e4797fa0d3f6d084b9bfdc72562a463e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c720a51e96a2155575a927aaa4b9cf32"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_rampage_terry_normal.jpg"
-dest_files=["res://.godot/imported/arena_rampage_terry_normal.jpg-e4797fa0d3f6d084b9bfdc72562a463e.ctex"]
+dest_files=["res://.godot/imported/arena_rampage_terry_normal.jpg-e4797fa0d3f6d084b9bfdc72562a463e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

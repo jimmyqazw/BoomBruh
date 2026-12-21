@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ccr7l6i0183qd"
-path="res://.godot/imported/plush_cow_plush_cow_roughness.jpg-b3528db07832b77561c93bd94f307cce.ctex"
+path.s3tc="res://.godot/imported/plush_cow_plush_cow_roughness.jpg-b3528db07832b77561c93bd94f307cce.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "48bccfee80f98886125b6711e612d3d6"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/plush_cow/plush_cow_plush_cow_roughness.jpg"
-dest_files=["res://.godot/imported/plush_cow_plush_cow_roughness.jpg-b3528db07832b77561c93bd94f307cce.ctex"]
+dest_files=["res://.godot/imported/plush_cow_plush_cow_roughness.jpg-b3528db07832b77561c93bd94f307cce.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -42,5 +43,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=64
 detect_3d/compress_to=1

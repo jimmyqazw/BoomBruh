@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cx0dg80apf4ev"
-path="res://.godot/imported/arena_hockey_medium_yarn.jpg-8aa3f21f24635a0802ab4487090b5e86.ctex"
+path.s3tc="res://.godot/imported/arena_hockey_medium_yarn.jpg-8aa3f21f24635a0802ab4487090b5e86.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5ee4f559517e21b66ae77c817cc74514"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_hockey_medium_yarn.jpg"
-dest_files=["res://.godot/imported/arena_hockey_medium_yarn.jpg-8aa3f21f24635a0802ab4487090b5e86.ctex"]
+dest_files=["res://.godot/imported/arena_hockey_medium_yarn.jpg-8aa3f21f24635a0802ab4487090b5e86.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

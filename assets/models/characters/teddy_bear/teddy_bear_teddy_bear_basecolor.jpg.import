@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://chwrsgtv4fsra"
-path="res://.godot/imported/teddy_bear_teddy_bear_basecolor.jpg-d6ed73594b24d2e7ed33cefe4adc83d0.ctex"
+path.s3tc="res://.godot/imported/teddy_bear_teddy_bear_basecolor.jpg-d6ed73594b24d2e7ed33cefe4adc83d0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1d2bc048eff755d15f5ba67831e21c26"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/teddy_bear/teddy_bear_teddy_bear_basecolor.jpg"
-dest_files=["res://.godot/imported/teddy_bear_teddy_bear_basecolor.jpg-d6ed73594b24d2e7ed33cefe4adc83d0.ctex"]
+dest_files=["res://.godot/imported/teddy_bear_teddy_bear_basecolor.jpg-d6ed73594b24d2e7ed33cefe4adc83d0.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

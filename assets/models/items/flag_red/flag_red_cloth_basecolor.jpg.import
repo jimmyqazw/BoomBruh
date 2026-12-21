@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cw6r3sblvsnoi"
-path="res://.godot/imported/flag_red_cloth_basecolor.jpg-b712373bdc96608e7658ab693b4424a0.ctex"
+path.s3tc="res://.godot/imported/flag_red_cloth_basecolor.jpg-b712373bdc96608e7658ab693b4424a0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5f296facc63d31d87b4994296b2b9a58"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/items/flag_red/flag_red_cloth_basecolor.jpg"
-dest_files=["res://.godot/imported/flag_red_cloth_basecolor.jpg-b712373bdc96608e7658ab693b4424a0.ctex"]
+dest_files=["res://.godot/imported/flag_red_cloth_basecolor.jpg-b712373bdc96608e7658ab693b4424a0.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

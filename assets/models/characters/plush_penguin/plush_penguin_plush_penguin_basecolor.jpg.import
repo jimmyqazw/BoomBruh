@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://df31jct7gb715"
-path="res://.godot/imported/plush_penguin_plush_penguin_basecolor.jpg-9b153613ad9c7b5f7876803032328fa4.ctex"
+path.s3tc="res://.godot/imported/plush_penguin_plush_penguin_basecolor.jpg-9b153613ad9c7b5f7876803032328fa4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "08ba14faa96ac42ee807bfdd744450a9"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/plush_penguin/plush_penguin_plush_penguin_basecolor.jpg"
-dest_files=["res://.godot/imported/plush_penguin_plush_penguin_basecolor.jpg-9b153613ad9c7b5f7876803032328fa4.ctex"]
+dest_files=["res://.godot/imported/plush_penguin_plush_penguin_basecolor.jpg-9b153613ad9c7b5f7876803032328fa4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

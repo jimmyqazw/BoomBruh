@@ -212,6 +212,13 @@ func _cycles() -> void:
 func _grab(actor: SpazBody, flag: GameFlag) -> bool:
 	if actor == null or not is_instance_valid(flag):
 		return false
+	# Teleporting next to another character can knock this one over; let it stand up first.
+	for i: int in 120:
+		if actor.parts[SpazBody.Part.TORSO].global_basis.y.y > 0.8 and actor.knockout_left <= 0.0 and not actor.is_limp():
+			break
+		await _frames(1)
+	if not is_instance_valid(flag):
+		return false
 	var at: Vector3 = flag.global_position
 	actor.global_position = Vector3(at.x - 0.45, at.y + 0.1, at.z)
 	actor.velocity = Vector3.ZERO

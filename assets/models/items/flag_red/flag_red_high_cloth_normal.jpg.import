@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c80336p1atfn1"
-path="res://.godot/imported/flag_red_high_cloth_normal.jpg-cc61151b47c0c965045c5adde1386171.ctex"
+path.s3tc="res://.godot/imported/flag_red_high_cloth_normal.jpg-cc61151b47c0c965045c5adde1386171.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a72a1fe218239eea69f24f5579d46233"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/items/flag_red/flag_red_high_cloth_normal.jpg"
-dest_files=["res://.godot/imported/flag_red_high_cloth_normal.jpg-cc61151b47c0c965045c5adde1386171.ctex"]
+dest_files=["res://.godot/imported/flag_red_high_cloth_normal.jpg-cc61151b47c0c965045c5adde1386171.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

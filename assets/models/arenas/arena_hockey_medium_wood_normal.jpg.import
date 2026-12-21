@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rprxta0j73am"
-path="res://.godot/imported/arena_hockey_medium_wood_normal.jpg-54f12539e7b6a08f12c5dbabdc0747c4.ctex"
+path.s3tc="res://.godot/imported/arena_hockey_medium_wood_normal.jpg-54f12539e7b6a08f12c5dbabdc0747c4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d7cf0950d84cb9207d1c6df88db2c5df"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_hockey_medium_wood_normal.jpg"
-dest_files=["res://.godot/imported/arena_hockey_medium_wood_normal.jpg-54f12539e7b6a08f12c5dbabdc0747c4.ctex"]
+dest_files=["res://.godot/imported/arena_hockey_medium_wood_normal.jpg-54f12539e7b6a08f12c5dbabdc0747c4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
