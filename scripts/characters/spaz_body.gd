@@ -1263,6 +1263,12 @@ func _limb_spans() -> Dictionary[int, Array]:
 	return spans
 
 
+## Lets go of the joined models kept for reuse. Call it after a change of ModelQuality, or the versions
+## no longer shown stay in memory; those still in use are joined again when the next character needs them.
+static func forget_looks() -> void:
+	_looks.clear()
+
+
 ## Draws the model's parts on their bodies, or the graybox shapes without a model.
 func _show_model() -> void:
 	if visual == null:

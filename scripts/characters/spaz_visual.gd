@@ -47,6 +47,11 @@ const ARM_TOP: float = 0.1  ## Height of the shoulder in the upper arm part
 const ELBOW_TOP: float = 0.08  ## Height of the elbow in the lower arm part
 const UPPER_LENGTH: float = 0.17
 const LOWER_LENGTH: float = 0.15  ## From the elbow to HAND
+## How much less a hanging arm bends than the physics' elbow (radians). The original's elbows rest bent by
+## nearly a right angle, which looks folded on short plush arms. A fixed amount, so the forearm swings as
+## far as before. Raised arms bend as the physics does.
+const ELBOW_OPEN: float = 0.7
+const ELBOW_LEAST: float = 0.25  ## Share of the bend that always stays
 const ARM_SHORTEST: float = 0.9
 const ARM_LONGEST: float = 1.6  ## A punching or lifting arm body pulls out to more than twice its length
 var _paint: ShaderMaterial
@@ -301,13 +306,24 @@ func _draw_arm(index: int) -> Transform3D:
 		return chest * Transform3D(_arm_basis(along, stretch), shoulder + along * stretch * ARM_TOP)
 	elbow = shoulder + along * stretch * UPPER_LENGTH
 	pull = (fist - bend).length() / maxf((span[3] as Vector3).distance_to(HAND), 0.01)
-	var hand: Vector3 = _clear(elbow + (fist - bend).normalized() * LOWER_LENGTH * _reach(pull), out, ARM_THICKNESS)
+	var forearm: Vector3 = _open_elbow(along, (fist - bend).normalized())
+	var hand: Vector3 = _clear(elbow + forearm * LOWER_LENGTH * _reach(pull), out, ARM_THICKNESS)
 	along = hand - elbow
 	if along.length_squared() < 0.0004:
 		return pose
 	stretch = _reach(along.length() / LOWER_LENGTH)
 	along = along.normalized()
 	return chest * Transform3D(_arm_basis(along, stretch), elbow + along * stretch * ELBOW_TOP)
+
+
+## The forearm's direction with the elbow opened, for an upper arm along `upper` (both unit, chest space).
+func _open_elbow(upper: Vector3, forearm: Vector3) -> Vector3:
+	var axis: Vector3 = upper.cross(forearm)
+	if axis.length_squared() < 0.0001:
+		return forearm
+	var bend: float = upper.angle_to(forearm)
+	var opened: float = maxf(bend - ELBOW_OPEN, bend * ELBOW_LEAST)
+	return upper.rotated(axis.normalized(), lerpf(bend, opened, smoothstep(0.2, 0.7, -upper.y)))
 
 
 ## Where this side's hand holds grip_body, in chest space: on the held part's side toward this arm.
