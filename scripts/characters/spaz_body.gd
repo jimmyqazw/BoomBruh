@@ -45,6 +45,11 @@ const SOURCE_STEP: float = 0.008
 const MAX_SPEED: float = 60.0
 const FULL_DENSITY: float = 5.0  ## rigid_body.cc:747
 const PUNCH_SECONDS: float = 0.28
+## Original pickup reach (spaz_pose.cc): the hands reach forward while the pickup counter is above 20,
+## i.e. for 24 steps after the press, and swipe inward after step 15 (counter below 30).
+const PICKUP_REACH_SECONDS: float = 24.0 * 0.008
+const PICKUP_SWIPE_SECONDS: float = 15.0 * 0.008
+const PICKUP_GAIN: Vector2 = Vector2(6.0, 0.1)
 ## Torso centre above the soles when standing (R:79-88).
 const STAND_HEIGHT: float = 0.5
 const BROKEN_JOINTS: Dictionary[int, Array] = {
@@ -123,6 +128,8 @@ var _facing: Vector3 = Vector3.FORWARD
 var _roll: float = 0.0
 var _jump_left: float = 0.0
 var _punch_age: float = 10.0
+## Seconds since the grab button was pressed (drives the reach).
+var _pickup_age: float = 10.0
 var _punch_right: bool = true
 var _clock: float = 0.0
 var _jolt_head_velocity: Vector3 = Vector3.ZERO
@@ -260,13 +267,14 @@ func unignore(body: PhysicsBody3D) -> void:
 
 
 ## Holds `body` overhead with a spring (N:7940-7985). `handle` is the grip point on the held body.
-func hold(body: RigidBody3D, height: float, handle: Vector3) -> bool:
+## `offset` moves the hold point off the torso's vertical axis (torso space).
+func hold(body: RigidBody3D, height: float, handle: Vector3, offset: Vector3 = Vector3.ZERO) -> bool:
 	if not is_instance_valid(body) or not body.is_inside_tree() or _states.is_empty():
 		return false
 	release_held()
 	_held = body
 	_hold_handle = handle
-	_hold_joint = _raw_joint(parts[Part.TORSO].get_rid(), Transform3D(Basis.IDENTITY, Vector3(0.0, height, 0.0) + handle),
+	_hold_joint = _raw_joint(parts[Part.TORSO].get_rid(), Transform3D(Basis.IDENTITY, Vector3(0.0, height, 0.0) + handle + offset),
 		body.get_rid(), Transform3D(Basis.IDENTITY, handle))
 	_set_linear(_hold_joint, config.hold_linear)
 	_set_angular(_hold_joint, config.hold_angular)
@@ -344,6 +352,12 @@ func is_punch_live() -> bool:
 func fist_position() -> Vector3:
 	var arm: int = Part.LOWER_ARM_R if _punch_right else Part.LOWER_ARM_L
 	return _states[arm].transform * _v(0.0, 0.0, 0.07) if not _states.is_empty() else global_position
+
+
+## The grab button was pressed: the arms reach out (the catch itself is CarryComponent's).
+func start_pickup() -> void:
+	if not is_limp() and not frozen:
+		_pickup_age = 0.0
 
 
 func knock_out(seconds: float) -> void:
@@ -488,6 +502,7 @@ func _physics_process(delta: float) -> void:
 	_breath = 0.0 if move_input != Vector2.ZERO or is_limp() else fposmod(_breath + config.breath_rate * step, TAU)
 	_jump_left = maxf(0.0, _jump_left - step)
 	_punch_age += step
+	_pickup_age += step
 	var torso_state: PhysicsDirectBodyState3D = _states[Part.TORSO]
 	var roller_state: PhysicsDirectBodyState3D = _states[Part.ROLLER]
 	var torso_at: Transform3D = torso_state.transform
@@ -881,6 +896,15 @@ func _update_arms(torso_at: Transform3D, out: bool, moving: bool) -> void:
 		var ahead: float = cos(_clock * -18.0) * 0.34
 		left = _v(0.4, up + 0.6, ahead + 0.2)
 		right = _v(-0.4, -up + 0.6, -ahead + 0.2)
+	elif _pickup_age < PICKUP_REACH_SECONDS and not out and not frozen:
+		# Original reach: both hands out in front, the left one higher, then a swipe inward.
+		gain = PICKUP_GAIN
+		other = gain
+		left = _v(0.4, 0.5, 0.7)
+		right = _v(-0.4, 0.2, 0.7)
+		if _pickup_age >= PICKUP_SWIPE_SECONDS:
+			left = _v(-0.1, 0.5, 0.7)
+			right = _v(0.1, 0.2, 0.7)
 	elif moving and not out:
 		var blend: float = run_gas * run_gas
 		var calm: float = 1.0 - run_gas

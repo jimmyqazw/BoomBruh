@@ -10,8 +10,6 @@ enum Action { GRAB, BOMB, THROW }
 const DEFAULT_BOMB: PackedScene = preload("res://scenes/weapons/bomb_basic.tscn")
 const CHARACTER_LAYER: int = 1 << 2
 const GRAB_MASK: int = CHARACTER_LAYER | (1 << 3) | (1 << 4)
-## A standing character that is grabbed goes limp for at least this long after release.
-const GRABBED_AWAKE_KNOCKOUT_SECONDS: float = 0.5
 const MAX_SPEED: float = WeaponResource.MAX_IMPULSE
 const MAX_YAW_SPEED: float = 24.0
 const MAX_INHERIT_RATIO: float = 4.0
@@ -26,6 +24,17 @@ const PROP_HANDLE: Vector3 = Vector3(0.0, -0.17, 0.0)
 const MAX_STRETCH: float = 2.5
 ## Stretched this far, a wall between the body and the grip also breaks the hold.
 const SNAG_STRETCH: float = 0.5
+## A standing character that is grabbed goes limp for at least this long after release.
+const GRABBED_AWAKE_KNOCKOUT_SECONDS: float = 0.5
+## Original pickup timing (spaz_node.cc, 8 ms steps): the catch sphere exists for one step, 9 steps
+## after the press (kPickupHitboxDelay), and a new grab waits until 44 steps after the last one
+## (kPickupCooldown + kPickupHitboxDelay). The arms reach out meanwhile (SpazBody.start_pickup).
+const PICKUP_CATCH_DELAY: float = 9.0 * 0.008
+const PICKUP_COOLDOWN: float = 44.0 * 0.008
+## A held character's torso sits above the holder's torso (original: hold point 1.08 up and 0.05
+## back, the character gripped 0.15 below its torso centre and 0.05 behind it: 1.23 up, 0.1 back).
+const CHARACTER_HOLD_HEIGHT: float = 1.23
+const CHARACTER_HOLD_BACK: float = 0.1
 
 @export var bomb_scene: PackedScene = DEFAULT_BOMB
 @export var spin_inherit_ratio: float = 1.0
@@ -37,6 +46,11 @@ const SNAG_STRETCH: float = 0.5
 @onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
 
 var _drop_pending: bool = false
+var _catch_in: float = -1.0
+## Body height at the press: reaching arms lift the torso a little, and the catch sphere (tuned with
+## PO's grab radius) should not rise with it.
+var _catch_height: float = INF
+var _pickup_cooldown_left: float = 0.0
 var _held: RigidBody3D
 var _held_ragdoll: RagdollComponent
 var _owned_bombs: Array[BombBase] = []
@@ -194,8 +208,17 @@ func _handle_press(grab: bool, bomb: bool, punch: bool) -> bool:
 		if request_throw():
 			_back_lob = lob
 			return true
-	elif not _usable(_held) and (grab or bomb):
-		_commit.call_deferred(Action.GRAB if grab else Action.BOMB)
+	elif not _usable(_held) and grab:
+		if _pickup_cooldown_left > 0.0 or _catch_in >= 0.0:
+			return true
+		# Original: the hands reach out first and the catch happens a moment later.
+		_pickup_cooldown_left = PICKUP_COOLDOWN
+		_catch_in = PICKUP_CATCH_DELAY
+		_catch_height = _actor.global_position.y
+		_actor.start_pickup()
+		return true
+	elif not _usable(_held) and bomb:
+		_commit.call_deferred(Action.BOMB)
 		return true
 	return false
 
@@ -226,6 +249,13 @@ func _physics_process(delta: float) -> void:
 	_yaw_speed = clampf(angle_difference(_last_yaw, yaw) / maxf(delta, 0.0001), -MAX_YAW_SPEED, MAX_YAW_SPEED)
 	_last_yaw = yaw
 	_held_seconds = minf(_held_seconds + minf(delta, 0.1), 60.0)
+	_pickup_cooldown_left = maxf(0.0, _pickup_cooldown_left - delta)
+	if _catch_in >= 0.0:
+		_catch_in -= delta
+		if _catch_in < 0.0:
+			_catch_in = -1.0
+			if not _usable(_held):
+				_commit.call_deferred(Action.GRAB)
 
 	var drop: bool = _drop_pending
 	_drop_pending = false
@@ -258,7 +288,10 @@ func _commit(action: Action) -> void:
 func _grab_nearest() -> void:
 	(_query.shape as SphereShape3D).radius = _grab_radius()
 	var forward: Vector3 = _forward()
-	var center: Vector3 = _actor.global_position + forward * 0.30 + Vector3.UP * 0.11
+	var base: Vector3 = _actor.global_position
+	base.y = minf(base.y, _catch_height)
+	_catch_height = INF
+	var center: Vector3 = base + forward * 0.30 + Vector3.UP * 0.11
 	_query.transform = Transform3D(Basis.IDENTITY, center)
 	var nearest: RigidBody3D
 	var best_distance: float = INF
@@ -347,8 +380,12 @@ func _attach(body: RigidBody3D) -> void:
 	body.freeze = false
 	body.can_sleep = false
 	body.sleeping = false
-	var handle: Vector3 = Vector3.ZERO if character != null else PROP_HANDLE
-	if not _actor.hold(body, position.y - (0.05 if character != null else 0.0), handle):
+	var held_ok: bool
+	if character != null:
+		held_ok = _actor.hold(body, CHARACTER_HOLD_HEIGHT, Vector3.ZERO, Vector3(0.0, 0.0, CHARACTER_HOLD_BACK))
+	else:
+		held_ok = _actor.hold(body, position.y, PROP_HANDLE)
+	if not held_ok:
 		_held = null
 		_held_ragdoll = null
 		return

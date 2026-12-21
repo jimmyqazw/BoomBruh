@@ -131,7 +131,7 @@ func _grabbed_pair() -> Array:
 	await _frames(70)  # past spawn protection, settled on the floor
 	holder.rotation.y = 0.0  # face -Z, toward the other character
 	holder_input.press(ControlSource.GRAB)
-	await _frames(3)
+	await _frames(3 + ceili(CarryComponent.PICKUP_CATCH_DELAY * 60.0) + 1)
 	var carry := holder.get_node("Carry") as CarryComponent
 	_check(carry.held_body() != null, "holder grabs the standing character")
 	return [holder, held, held_input] if carry.held_body() != null else []

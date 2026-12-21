@@ -210,7 +210,7 @@ func _grab(actor: SpazBody, flag: GameFlag) -> bool:
 	actor.global_basis = Basis.looking_at(Vector3.RIGHT, Vector3.UP)
 	await _frames(2)
 	(actor.get_node("Movement") as MovementComponent).control.press(ControlSource.GRAB)
-	await _frames(4)
+	await _frames(4 + ceili(CarryComponent.PICKUP_CATCH_DELAY * 60.0) + 1)
 	return is_instance_valid(flag) and flag.holder() == actor
 
 

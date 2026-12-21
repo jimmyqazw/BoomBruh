@@ -178,7 +178,7 @@ func _grab(actor: SpazBody, body: RigidBody3D) -> bool:
 	actor.global_basis = Basis.looking_at(Vector3.RIGHT, Vector3.UP)
 	await _frames(2)
 	(actor.get_node("Movement") as MovementComponent).control.press(ControlSource.GRAB)
-	await _frames(4)
+	await _frames(4 + ceili(CarryComponent.PICKUP_CATCH_DELAY * Engine.physics_ticks_per_second) + 1)
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
 	return is_instance_valid(body) and carry.held_body() == body
 

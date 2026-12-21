@@ -169,13 +169,13 @@ func _grapple() -> void:
 	await _steps(10)
 	(victim.get_node("Health") as HealthComponent).grant_spawn_protection()
 	_tap(&"p1_grab")
-	await _steps(4)
+	await _catch()
 	_check(carry.held_body() == null and not rag.is_ragdolled(), "a spawn-protected opponent cannot be grabbed")
 	(victim.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 	rag.knock_down()
-	await _steps(8)
+	await _cooldown()
 	_tap(&"p1_grab")
-	await _steps(6)
+	await _catch()
 	var torso: RigidBody3D = rag.get_physics_body()
 	_check(_live(torso) and carry.held_body() == torso, "stunned torso follows the grip")
 	if not _live(torso) or carry.held_body() != torso:
@@ -186,7 +186,7 @@ func _grapple() -> void:
 	# Standing players can be grabbed now (T-200b); protect the holder so only the torso is in reach.
 	(actor.get_node("Health") as HealthComponent).grant_spawn_protection()
 	_tap(&"p2_grab")
-	await _steps(6)
+	await _catch()
 	_check(rival_carry.held_body() == null and carry.held_body() == torso, "one target has one holder")
 	rival.queue_free()
 	await _steps(164)
@@ -210,9 +210,9 @@ func _cleanup_and_collision() -> void:
 	await _steps(4)
 	_check(carry.held_body() == null, "thin obstacle prevents a grab during a 0.5 s spike")
 	wall.queue_free()
-	await _steps(4)
+	await _cooldown()
 	_tap(&"p1_grab")
-	await _steps(4)
+	await _catch()
 	_check(carry.held_body() == bomb, "loose bomb can be grabbed once the path is open")
 	EventBus.publish_entity_hit(actor, 1.0, 0.0)
 	await _steps(4)
@@ -367,6 +367,15 @@ func _reset() -> void:
 	for child: Node in _fixtures.get_children():
 		child.queue_free()
 	await _steps(4)
+
+
+## Original pickup: the catch comes a few steps after the press, and grabs have a cooldown.
+func _catch() -> void:
+	await _steps(ceili(CarryComponent.PICKUP_CATCH_DELAY * Engine.physics_ticks_per_second) + 2)
+
+
+func _cooldown() -> void:
+	await _steps(ceili(CarryComponent.PICKUP_COOLDOWN * Engine.physics_ticks_per_second) + 1)
 
 
 func _steps(frames: int) -> void:

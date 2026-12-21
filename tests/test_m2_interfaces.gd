@@ -162,7 +162,9 @@ func _grabbable_prop() -> void:
 	var prop: RigidBody3D = RigidBody3D.new()
 	var shape: CollisionShape3D = CollisionShape3D.new()
 	var box: BoxShape3D = BoxShape3D.new()
-	box.size = Vector3(0.2, 0.2, 0.2)
+	# 25 cm: with PO's 0.4 grab radius the reach ends 0.2 m above the floor, and a 20 cm box only
+	# grazed it (under a millimetre), so the result flipped with the body's bob.
+	box.size = Vector3(0.25, 0.25, 0.25)
 	shape.shape = box
 	prop.add_child(shape)
 	prop.collision_mask = 1
@@ -173,7 +175,7 @@ func _grabbable_prop() -> void:
 		"register_grabbable puts the prop on the grab layer")
 	await _seconds(0.4)
 	source.press(ControlSource.GRAB)
-	await _frames(3)
+	await _frames(3 + ceili(CarryComponent.PICKUP_CATCH_DELAY * 60.0) + 1)
 	_check(_carry(a).held_body() == prop, "a registered prop can be grabbed")
 	await _frames(20)
 	_check(_carry(a).held_body() == prop, "the prop stays held")
@@ -191,7 +193,7 @@ func _grabbable_prop() -> void:
 	prop.linear_velocity = Vector3.ZERO
 	await _seconds(0.5)
 	source.press(ControlSource.GRAB)
-	await _frames(3)
+	await _frames(3 + ceili(CarryComponent.PICKUP_CATCH_DELAY * 60.0) + 1)
 	_check(_carry(a).held_body() == null, "unregistered props cannot be grabbed")
 	await _clear()
 
