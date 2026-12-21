@@ -14,6 +14,25 @@ enum Part {
 enum { J_NECK, J_PELVIS, J_ROLLER, J_STAND, J_MOTOR, J_SHOULDER_L, J_ELBOW_L, J_SHOULDER_R, J_ELBOW_R,
 	J_HIP_L, J_KNEE_L, J_HIP_R, J_KNEE_R, J_FOOT_L, J_FOOT_R, J_LEG_IK_L, J_LEG_IK_R, J_ARM_IK_L, J_ARM_IK_R }
 
+## The head slammed into the ground, a wall or a flying body (original impact damage, spaz_node.cc
+## SpazNode::Step). `intensity` is the summed head jolt above the threshold; spaz.py _hit_self turns
+## it into 50 x intensity damage (of 1000) and a knockout of 50 x intensity x 0.07 ticks.
+signal head_impact(intensity: float)
+
+## A step's head velocity change (m/s) above this counts as an impact (`len > 3.0f`).
+const IMPACT_JOLT: float = 3.0
+## The head must have touched something within this long (`last_head_collide_time_ <= 30` ms).
+const IMPACT_TOUCH_SECONDS: float = 0.03
+## No impact right after being picked up, pushed by a hit or blast, or after the last impact
+## (`>= 500`, `>= 300`, `> 500` ms).
+const IMPACT_AFTER_PICKUP: float = 0.5
+const IMPACT_AFTER_PUSH: float = 0.3
+const IMPACT_REPEAT: float = 0.5
+## Another body's parts hurt on contact only while it flies fast: speed^2 > 20 and over 60 steps off
+## the ground (`can_damage = mag_squared > 20 && fly_time_ > 60`).
+const IMPACT_FLY_SPEED_SQUARED: float = 20.0
+const IMPACT_FLY_STEPS: float = 60.0
+
 const DEFAULT_CONFIG: SpazBodyConfig = preload("res://config/spaz_body.tres")
 const PART_NAMES: Array[StringName] = [&"Head", &"Torso", &"Pelvis", &"Roller", &"UpperArm_L", &"LowerArm_L",
 	&"UpperArm_R", &"LowerArm_R", &"UpperLeg_L", &"LowerLeg_L", &"UpperLeg_R", &"LowerLeg_R", &"Foot_L", &"Foot_R"]
@@ -106,6 +125,15 @@ var _jump_left: float = 0.0
 var _punch_age: float = 10.0
 var _punch_right: bool = true
 var _clock: float = 0.0
+var _jolt_head_velocity: Vector3 = Vector3.ZERO
+var _impact_accum: float = 0.0
+var _head_touched_at: float = -10.0
+var _carried_at: float = -10.0
+var _pushed_at: float = -10.0
+var _impact_sent_at: float = -10.0
+var _fly_steps: float = 0.0
+## Steps the body was in the air before it last touched down.
+var _flight_before_touch: float = 0.0
 ## Breathing starts anew at each stop: no jolt, and a crowd does not breathe in step.
 var _breath: float = 0.0
 var _ball_size: float = 1.0
@@ -329,6 +357,7 @@ func apply_part_velocity(part: int, change: Vector3) -> void:
 		return
 	var state: PhysicsDirectBodyState3D = _states[part]
 	state.linear_velocity = _bounded(state.linear_velocity + change)
+	_pushed_at = _clock
 
 
 ## Pushes one part with the momentum that would give the whole body `change`.
@@ -405,6 +434,9 @@ func teleport(to: Transform3D) -> void:
 		parts[index].angular_velocity = Vector3.ZERO
 	_previous_velocity = Vector3.ZERO
 	_accel = Vector3.ZERO
+	_jolt_head_velocity = Vector3.ZERO
+	_impact_accum = 0.0
+	_pushed_at = _clock
 	_facing = -base.basis.z
 	_body_facing = _facing
 	global_transform = base
@@ -466,6 +498,10 @@ func _physics_process(delta: float) -> void:
 	if footing and not was_footing:
 		touchdown_speed = _fall_speed
 	_fall_speed = 0.0 if footing else maxf(_fall_speed, -velocity.y)
+	if footing and _fly_steps > 0.0:
+		_flight_before_touch = _fly_steps
+	_fly_steps = 0.0 if footing else _fly_steps + steps
+	_update_impact()
 	_update_dizzy(spin, steps)
 	var out: bool = is_limp()
 	if knockout_left > 0.0:
@@ -485,6 +521,63 @@ func _physics_process(delta: float) -> void:
 	_update_head(torso_at, wanted, out, step)
 	if visual != null:
 		visual.swell = 0.0 if moving or out else sin(_breath) * config.breath_swell
+
+
+## Original impact damage: while the head touches something hard, every step its velocity jumps
+## by more than 3 m/s adds the excess; when the jolt ends the sum goes out as one impact.
+func _update_impact() -> void:
+	var jolt: float = (head_velocity - _jolt_head_velocity).length()
+	_jolt_head_velocity = head_velocity
+	if carried:
+		_carried_at = _clock
+	if _head_hits_hard():
+		_head_touched_at = _clock
+	if dead or frozen:
+		_impact_accum = 0.0
+		return
+	# Jolt stops a falling head within one step where the original's soft ODE contacts spread it over
+	# several, so a knocked-out body merely crumpling over would read as a hard impact. Out cold, only
+	# a body that flew (thrown, blown away, dropped) gets hurt by landing.
+	var crumpling: bool = knockout_left > 0.0 and maxf(_fly_steps, _flight_before_touch) <= IMPACT_FLY_STEPS
+	if jolt > IMPACT_JOLT and not crumpling and _clock - _carried_at >= IMPACT_AFTER_PICKUP \
+			and _clock - _head_touched_at <= IMPACT_TOUCH_SECONDS and _clock - _pushed_at >= IMPACT_AFTER_PUSH \
+			and _clock - _impact_sent_at > IMPACT_REPEAT:
+		_impact_accum += jolt - IMPACT_JOLT
+	elif _impact_accum > 0.0:
+		var intensity: float = _impact_accum
+		_impact_accum = 0.0
+		_impact_sent_at = _clock
+		head_impact.emit(intensity)
+
+
+## The head touches the ground or a wall, or a part of another character that is flying fast.
+func _head_hits_hard() -> bool:
+	var state: PhysicsDirectBodyState3D = _states[Part.HEAD]
+	for index: int in state.get_contact_count():
+		var other: Object = state.get_contact_collider_object(index)
+		if other is StaticBody3D:
+			return true
+		var owner_body: SpazBody = _spaz_of(other)
+		if owner_body != null and owner_body != self and owner_body.can_cause_impact_damage():
+			return true
+	return false
+
+
+func _spaz_of(other: Object) -> SpazBody:
+	var node: Node = other as Node
+	while node != null:
+		if node is SpazBody:
+			return node
+		node = node.get_parent()
+	return null
+
+
+## Original: a body hurts what it hits only while flying fast (thrown or blown away).
+func can_cause_impact_damage() -> bool:
+	if _states.is_empty():
+		return false
+	var speed: Vector3 = _states[Part.TORSO].linear_velocity
+	return speed.length_squared() > IMPACT_FLY_SPEED_SQUARED and _fly_steps > IMPACT_FLY_STEPS
 
 
 ## Spinning fast for 120 steps knocks a character out (N:2750-2766).
