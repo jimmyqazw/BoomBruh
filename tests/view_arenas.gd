@@ -1,15 +1,15 @@
 extends Node3D
-## T-504 arena gallery: shows the six arenas, with plush characters at the
-## spawn points for scale. Keys: 1-6 or Left/Right pick an arena, G shows the collision shapes instead of the model,
+## T-504 arena gallery: shows the seven arenas, with plush characters at the
+## spawn points for scale. Keys: 1-7 or Left/Right pick an arena, G shows the collision shapes instead of the model,
 ## drag orbits, wheel zooms, R resets to the game camera.
 ## Command line (after --): --shots=DIR saves pictures and quits; --check compares every walkable height
 ## of the model with the graybox collision and quits (exit code 1 on a mismatch); --quality=low|medium|high
 ## picks the model versions, and F6 changes them.
 
-const ARENAS: Array[String] = ["football", "hockey", "bridgit", "rampage", "shroom", "crag"]
+const ARENAS: Array[String] = ["football", "hockey", "bridgit", "rampage", "shroom", "crag", "lake"]
 const TITLES: Dictionary[String, String] = {
 	"football": "足球場：絨毛球場", "hockey": "冰球場：冰場", "bridgit": "橋：圍巾橋",
-	"rampage": "擂台：懸空皮革床墊", "shroom": "圓盤：絨布針插", "crag": "城堡：靠墊堡壘",
+	"rampage": "擂台：懸空皮革床墊", "shroom": "圓盤：絨布針插", "crag": "城堡：靠墊堡壘", "lake": "冰湖：田徑場形賽道",
 }
 const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow"]
 const PITCH: float = 42.6
@@ -86,7 +86,7 @@ func _show_arena(index: int) -> void:
 	add_child(_cast)
 	_place_cast()
 	ArenaLook.of(arena).apply(_env, _sun)
-	_label.text = "%d/6  %s\n1-6 / ←→ 換場地　拖曳旋轉　滾輪縮放　G 灰盒　F6 畫質（%s）　R 重設" % [_index + 1, TITLES[arena], ["低", "中", "高"][ModelQuality.level]]
+	_label.text = "%d/7  %s\n1-7 / ←→ 換場地　拖曳旋轉　滾輪縮放　G 灰盒　F6 畫質（%s）　R 重設" % [_index + 1, TITLES[arena], ["低", "中", "高"][ModelQuality.level]]
 	_reset_view()
 
 
@@ -122,7 +122,7 @@ func _aim() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key != null and key.pressed and not key.echo:
-		if key.keycode >= KEY_1 and key.keycode <= KEY_6:
+		if key.keycode >= KEY_1 and key.keycode <= KEY_7:
 			_show_arena(key.keycode - KEY_1)
 		elif key.keycode == KEY_RIGHT:
 			_show_arena(_index + 1)

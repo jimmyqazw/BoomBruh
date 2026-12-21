@@ -43,6 +43,11 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 
 ## M5 分析與原子任務：Blender MCP 3D 美術管線與多角色系統
 - 已於 2026-12-21 通過 `T-599`，26 筆任務全數封存至 `docs/archive/gaps_M5.md`。
+- 通過後依 PO 指示追加的內容列在下表。
+
+| ID | 任務名稱 | 狀態 | 審查 | Depends On | Lock Scope | 認領者 / 時間 | 驗收條件（DoD） |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| T-523 | 冰面賽道場地與賽跑模式（PO 2026-12-22） | DONE | R2 | T-506, T-522 | `scenes/arenas/arena_lake.tscn`, `scripts/modes/mode_race.gd`, `scripts/ai/ai_brain.gd`, `scripts/systems/match_director.gd`, `scripts/systems/arena_registry.gd`, `config/modes/race.tres`, `config/arena_modes.json`, `config/arena_looks/lake.tres`, `tools/blender/arena_build.py`, `assets/models/arenas/`, `scripts/components/race_snowman.gd`, `scenes/items/race_snowman.tscn`, `assets/models/items/race_snowman/`, `scripts/components/race_cannon.gd`, `scripts/components/race_badge.gd`, `assets/ui/race_badges.png`, `tools/blender/badge_build.py`, `scenes/items/race_cannon.tscn`, `assets/models/items/race_cannon/`, `tools/blender/cannon_build.py`, `assets/audio/sfx/`, `tools/audio/synth.py`, `tools/blender/snowman_build.py`, `tools/blender/kit_utils.py`, `tests/` | dada/Claude / 2026-12-22 | 依原版 Lake Frigid 與 Race：田徑場形冰面賽道（直道加半圓彎道）、3 圈、雪人舉牌 3、2、1 後按遙控器開炮起跑、雪人會走動並不定時按鈕讓炮筒發射三枚炸彈、檢查點、名次、地雷與炸彈，電腦會自己跑圈；低中高三種模型面數在上限內且走面與碰撞一致，`play_models` 可直接遊玩，相關測試通過 |
 
 ---
 

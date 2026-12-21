@@ -10,6 +10,7 @@ const MAPS: Dictionary[StringName, PackedScene] = {
 	&"football": preload("res://scenes/arenas/arena_football.tscn"),
 	&"crag": preload("res://scenes/arenas/arena_crag.tscn"),
 	&"rampage": preload("res://scenes/arenas/arena_rampage.tscn"),
+	&"lake": preload("res://scenes/arenas/arena_lake.tscn"),
 }
 enum Kind { TEAM, FREE_FOR_ALL, ITEM, WAVE }
 const ANCHORS: Array[NodePath] = [^"SpawnPoints", ^"SpawnPoints", ^"ItemPoints", ^"WavePoints"]

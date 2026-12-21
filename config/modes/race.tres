@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="GameModeRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/game_mode_rule.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/mode_race.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+mode_id = &"race"
+display_name = "Race"
+mode_script = ExtResource("2")
+minimum_players = 1
+target_score = 3
+options = {
+"bomb_interval": 2.0,
+"cannon_interval": 9.0,
+"entire_team_must_finish": false,
+"laps": 3,
+"mine_interval": 4.0,
+"start_delay": 1.5
+}

@@ -7,6 +7,9 @@ extends Node
 @export var dodge_bombs: bool = true
 ## The original deletes a dead bot 2 s after it dies (spaz.py DieMessage); negative keeps the body.
 @export var corpse_seconds: float = 2.0
+## A mode's own steering (e.g. lap running). Called with this brain at every decision, before it looks for danger or
+## a target; true means the mode has decided this time.
+var guide: Callable
 var actor: SpazBody
 var movement: MovementComponent
 var carry: CarryComponent
@@ -93,6 +96,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_remaining = interval()
 	input.release_all()
+	if guide.is_valid() and bool(guide.call(self)):
+		return
 	if dodge_bombs:
 		var danger: BombBase = senses.threat(actor, carry.held_body())
 		if danger != null:

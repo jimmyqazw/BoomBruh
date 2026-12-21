@@ -70,7 +70,7 @@ func run() -> void:
 	blocker.collision_layer = 4
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(30, 3, 20)
+	box.size = Vector3(60, 3, 40)  # covers the widest arena
 	collider.shape = box
 	blocker.add_child(collider)
 	blocker.position = registry.arena.get_node("SpawnPoints/Player1").position
