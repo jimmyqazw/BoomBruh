@@ -71,6 +71,7 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_solo = Solo.new()
 	add_child(_solo)
+	_add_feedback()
 	_build_hint()
 	var tuner: Node3D = TUNER.new() as Node3D
 	tuner.name = "Tuner"

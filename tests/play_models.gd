@@ -62,6 +62,7 @@ func _ready() -> void:
 		_model(CHARACTER_DIR % id)
 	get_tree().node_added.connect(_on_node_added)
 	add_child(SANDBOX.instantiate())
+	_add_feedback()
 	_build_hint()
 	var tuner: Node3D = TUNER.new() as Node3D
 	tuner.name = "Tuner"
@@ -81,6 +82,16 @@ func _exit_tree() -> void:
 func _on_node_added(node: Node) -> void:
 	if node is SpazBody or node is BombBase or node.has_meta(&"focus_size"):
 		_skin.call_deferred(node)
+
+
+## The game's hit feedback, as in scenes/main_graybox.tscn: effects (hit flash, sparks),
+## hitstop with camera shake, and the original's sweat, punch flash, life bar and
+## damage count (HitFeedback). No sounds yet (developer, 2026-12-21). The sandbox alone has none of them.
+func _add_feedback() -> void:
+	var systems: Dictionary[String, Node] = {"Vfx": VfxPool.new(), "Juice": JuiceDirector.new(), "HitFeedback": HitFeedback.new()}
+	for id: String in systems:
+		systems[id].name = id
+		add_child(systems[id])
 
 
 func _skin(node: Node) -> void:
