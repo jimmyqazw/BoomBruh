@@ -24,8 +24,6 @@ const PROP_HANDLE: Vector3 = Vector3(0.0, -0.17, 0.0)
 const MAX_STRETCH: float = 2.5
 ## Stretched this far, a wall between the body and the grip also breaks the hold.
 const SNAG_STRETCH: float = 0.5
-## A standing character that is grabbed goes limp for at least this long after release.
-const GRABBED_AWAKE_KNOCKOUT_SECONDS: float = 0.5
 ## Original pickup timing (spaz_node.cc, 8 ms steps): the catch sphere exists for one step, 9 steps
 ## after the press (kPickupHitboxDelay), and a new grab waits until 44 steps after the last one
 ## (kPickupCooldown + kPickupHitboxDelay). The arms reach out meanwhile (SpazBody.start_pickup).
@@ -62,9 +60,6 @@ var _yaw_speed: float
 var _held_seconds: float = 0.0
 var _back_lob: bool = false
 var _query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
-## Escape from a holder: presses counted against the current holder.
-var _struggle_holder: WeakRef
-var _struggle_presses: int = 0
 var _wall_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 var _control: ControlSource
 var _fallback_control: ControlSource
@@ -121,13 +116,6 @@ func request_throw() -> bool:
 func _input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
-	if _holder() != null:
-		var held_source: ControlSource = _source()
-		for action: StringName in STRUGGLE_ACTIONS:
-			if held_source.is_event_press(event, action):
-				_struggle(action)
-				break
-		return
 	if not _can_act():
 		return
 	var source: ControlSource = _source()
@@ -138,69 +126,8 @@ func _input(event: InputEvent) -> void:
 
 ## Pushed presses (AI, touch) take the same path as device events.
 func _on_control_pressed(action: StringName) -> void:
-	if _holder() != null:
-		if STRUGGLE_ACTIONS.has(action):
-			_struggle(action)
-		return
 	if _can_act():
 		_handle_press(action == ControlSource.GRAB, action == ControlSource.BOMB, action == ControlSource.PUNCH)
-
-
-const STRUGGLE_ACTIONS: Array[StringName] = [
-	ControlSource.PUNCH, ControlSource.JUMP, ControlSource.RUN, ControlSource.GRAB, ControlSource.BOMB,
-]
-
-
-## The carry component holding this character, or null when nobody is.
-func _holder() -> CarryComponent:
-	if not _usable(_ragdoll) or not _ragdoll.is_carried():
-		return null
-	var body: RigidBody3D = _ragdoll.get_physics_body()
-	if not _usable(body) or not body.has_meta(HOLDER_META):
-		return null
-	var ref: WeakRef = body.get_meta(HOLDER_META) as WeakRef
-	var holder: CarryComponent = ref.get_ref() as CarryComponent if ref != null else null
-	return holder if _usable(holder) and holder != self and holder.held_body() == body else null
-
-
-## A held character that is awake fights back: a punch hits the holder and knocks it out (it drops
-## what it holds when hit), other presses add up until it lets go.
-func _struggle(action: StringName) -> void:
-	var holder: CarryComponent = _holder()
-	if holder == null or _ragdoll.is_knocked_out() or (_usable(_health) and _health.is_dead) \
-			or (_usable(_status) and _status.is_frozen()):
-		return
-	if _struggle_holder == null or _struggle_holder.get_ref() != holder:
-		_struggle_holder = weakref(holder)
-		_struggle_presses = 0
-	var feel: FeelConfig = _feel()
-	if action == ControlSource.PUNCH:
-		_struggle_presses = 0
-		holder.knock_out_by(_actor, feel)
-		return
-	_struggle_presses += 1
-	if _struggle_presses >= maxi(1, feel.held_escape_presses):
-		_struggle_presses = 0
-		holder.let_go()
-
-
-## Struggle result: drop the held body at the next physics step, no throw.
-func let_go() -> void:
-	if _usable(_held):
-		_drop_pending = true
-
-
-## Punched by the character this component holds: take a standing punch and go down.
-func knock_out_by(attacker: Node3D, feel: FeelConfig) -> void:
-	if not _usable(_actor):
-		return
-	_drop_pending = true
-	EventBus.publish_punch(attacker)
-	EventBus.publish_entity_hit(_actor, clampf(feel.punch_damage, 0.0, PunchComponent.MAX_DAMAGE_OR_STUN),
-		clampf(feel.punch_base_stun, 0.0, PunchComponent.MAX_DAMAGE_OR_STUN), attacker, PunchComponent.PUNCH_WEAPON_ID)
-	var seconds: float = feel.held_punch_knockout_seconds
-	if _usable(_ragdoll) and is_finite(seconds) and seconds > 0.0 and (not _usable(_health) or not _health.is_dead):
-		_ragdoll.knock_down(minf(seconds, 10.0))
 
 
 func _handle_press(grab: bool, bomb: bool, punch: bool) -> bool:
@@ -304,8 +231,16 @@ func _grab_nearest() -> void:
 		var distance: float = center.distance_squared_to(target.global_position)
 		var character: SpazBody = SpazBody.of(target)
 		if character != null:
-			target = character.torso()
-			distance = center.distance_squared_to(target.global_position)
+			# The original holds the part it touched, but its pickup sphere only touches the head,
+			# torso and pelvis (object_material, spazfactory.py:168; the limbs carry extras_material,
+			# spaz_node.cc:6742), and the pelvis is swapped for the torso (spaz.py PickupMessage).
+			# Holding a head lets a player on a ledge catch someone falling past, or hang from them.
+			var part: int = character.parts.find(target)
+			if part != SpazBody.Part.HEAD and part != SpazBody.Part.TORSO and part != SpazBody.Part.PELVIS:
+				continue
+			if part == SpazBody.Part.PELVIS:
+				target = character.torso()
+				distance = center.distance_squared_to(target.global_position)
 		elif not (target is BombBase or target.is_in_group(GRABBABLE_GROUP)):
 			continue
 		if distance < best_distance and _available(target) and _grip_clear(target):
@@ -313,12 +248,9 @@ func _grab_nearest() -> void:
 			nearest = target
 	if not _usable(nearest):
 		return
-	var victim: SpazBody = SpazBody.of(nearest)
-	if victim != null:
-		# The original lets players grab anyone who is not invincible. Standing targets go limp.
-		var rig: RagdollComponent = victim.get_node_or_null("Ragdoll") as RagdollComponent
-		if _usable(rig) and not rig.is_ragdolled():
-			rig.knock_down(GRABBED_AWAKE_KNOCKOUT_SECONDS)
+	# The original lets players grab anyone who is not invincible. A grabbed character only loses its
+	# balance (spaz_node.cc:1671 kPickedUp); it is not knocked out and keeps its hands: it can punch,
+	# throw a bomb, or grab its holder back (spaz.py on_pickup_press only checks knockout).
 	_attach(nearest)
 
 
@@ -530,10 +462,11 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 	body.sleeping = false
 	var launch: Vector3 = _bound((aim * cos(pitch) + Vector3.UP * sin(pitch)) * speed + inherited)
 	if character != null:
-		# The original pushes only the held part (its torso, spaz_node.cc:3480), and the limbs and head
-		# trail behind it, so a thrown character tumbles instead of flying stiffly. Same momentum as a
+		# The original pushes only the held part (spaz_node.cc:3480), and the rest of the body trails
+		# behind it, so a thrown character tumbles instead of flying stiffly. Same momentum as a
 		# whole-body launch.
-		character.push_part(SpazBody.Part.TORSO, launch - character.velocity)
+		var part: int = maxi(character.parts.find(body), SpazBody.Part.HEAD)
+		character.push_part(part, launch - character.velocity)
 	else:
 		body.linear_velocity = launch
 
@@ -645,7 +578,7 @@ func _grab_radius() -> float:
 func _can_act() -> bool:
 	return _usable(_actor) and (not _usable(_health) or not _health.is_dead) \
 		and (not _usable(_status) or not _status.is_frozen()) \
-		and (not _usable(_ragdoll) or not _ragdoll.is_ragdolled())
+		and (not _usable(_ragdoll) or not _ragdoll.is_out())
 
 
 func _on_entity_hit(entity: Node3D, damage: float, _stun: float) -> void:

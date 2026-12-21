@@ -48,11 +48,6 @@ extends Resource
 @export_range(0.0, 89.0) var back_throw_elevation: float = 15.0
 ## Carrying something limits the run input to this share (the original disables running).
 @export_range(0.0, 1.0) var carry_run_ratio: float = 0.0
-## A held character that is awake (its grab knockout over) breaks free after this many presses of
-## jump, run, grab or bomb (PO 2026-12-18; the original only takes its balance, PY spaz_node kPickedUp).
-@export_range(1, 50) var held_escape_presses: int = 5
-## A held character's punch hits its holder, who drops it and is knocked out this long.
-@export var held_punch_knockout_seconds: float = 1.0
 
 @export_group("Ice")
 ## Grip of the ball on floors in the ice_surfaces group (Hockey). Lower slides further.
@@ -74,12 +69,12 @@ func is_valid() -> bool:
 		punch_damage, punch_run_damage, punch_full_speed, punch_speed_exponent, punch_base_impulse, punch_run_impulse, punch_base_stun, punch_run_stun,
 		grab_radius, throw_speed, bomb_throw_elevation, idle_throw_speed, idle_throw_elevation,
 		character_throw_elevation, throw_velocity_inherit_ratio, quick_throw_seconds, quick_throw_min_ratio, quick_throw_lift_speed,
-		back_throw_speed, back_throw_elevation, carry_run_ratio, held_punch_knockout_seconds,
+		back_throw_speed, back_throw_elevation, carry_run_ratio,
 		hitstop_duration, camera_shake_max, padding_margin,
 	]:
 		if not is_finite(value) or value < 0.0:
 			return false
-	return run_speed >= walk_speed and held_escape_presses >= 1 \
+	return run_speed >= walk_speed \
 		and bomb_throw_elevation <= 89.0 and character_throw_elevation <= 89.0
 
 

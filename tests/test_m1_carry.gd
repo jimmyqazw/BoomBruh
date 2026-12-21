@@ -176,8 +176,9 @@ func _grapple() -> void:
 	await _cooldown()
 	_tap(&"p1_grab")
 	await _catch()
-	var torso: RigidBody3D = rag.get_physics_body()
-	_check(_live(torso) and carry.held_body() == torso, "stunned torso follows the grip")
+	# The original grabs the head or the torso, whichever the pickup sphere reaches first.
+	var torso: RigidBody3D = carry.held_body() if carry.held_body() in [victim.head(), victim.torso()] else rag.get_physics_body()
+	_check(_live(torso) and carry.held_body() == torso, "stunned head or torso follows the grip")
 	if not _live(torso) or carry.held_body() != torso:
 		await _reset()
 		return
@@ -190,12 +191,15 @@ func _grapple() -> void:
 	_check(rival_carry.held_body() == null and carry.held_body() == torso, "one target has one holder")
 	rival.queue_free()
 	await _steps(164)
-	_check(rag.is_ragdolled() and _at_grip(torso, carry, 0.5) and carry.held_body() == torso,
+	# The knockout may wear off while held (the original does not know it is held), but with no footing
+	# in the air the balance stays at zero, so it cannot stand.
+	_check(victim.balance == 0.0 and not victim.footing and _at_grip(torso, carry, 0.5) and carry.held_body() == torso,
 		"the suspended character does not stand before release")
 	_tap(&"p1_grab")
 	await _steps(6)
-	_check(carry.held_body() == null and torso.linear_velocity.y > 0.0
-		and torso.linear_velocity.is_finite(), "the stunned character is thrown as a live rig")
+	# Held by the head, the head swings back toward the body; the body as a whole flies up.
+	_check(carry.held_body() == null and victim.torso().linear_velocity.y > 0.0
+		and victim.torso().linear_velocity.is_finite(), "the stunned character is thrown as a live rig")
 	await _reset()
 
 

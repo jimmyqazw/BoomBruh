@@ -30,8 +30,10 @@ func set_carried(carried: bool) -> bool:
 		return false
 	_actor.carried = carried
 	if carried:
-		_down = true
-		_actor.balance = 0.0  # N:1669 kPickedUp
+		# The only effect of a pickup in the original (spaz_node.cc:1671): the balance drops to zero
+		# and then comes back as usual. The held character is not knocked out and keeps its hands, so
+		# two characters holding each other get back up.
+		_actor.balance = 0.0
 	return true
 
 
@@ -39,7 +41,12 @@ func is_carried() -> bool:
 	return _usable(_actor) and _actor.carried
 
 
-## Down and still out cold (a held character cannot struggle yet).
+## Hands disabled: knocked out. Being carried does not count (spaz_node.cc:1671).
+func is_out() -> bool:
+	return _down
+
+
+## Down and still out cold.
 func is_knocked_out() -> bool:
 	return _usable(_actor) and _actor.is_knocked_out()
 
@@ -87,7 +94,7 @@ func prevent_recovery() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _down and _usable(_actor) and not _actor.carried and not _actor.is_knocked_out():
+	if _down and _usable(_actor) and not _actor.is_knocked_out():
 		_down = false
 		recovered.emit()
 

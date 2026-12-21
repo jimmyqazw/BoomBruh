@@ -247,7 +247,7 @@ func _can_punch() -> bool:
 	return _usable(self) and _usable(_actor) and _actor.global_position.is_finite() \
 		and (not _usable(_status) or not _status.is_frozen()) \
 		and (not _usable(_health) or not _health.is_dead) \
-		and (not _usable(_ragdoll) or not _ragdoll.is_ragdolled())
+		and (not _usable(_ragdoll) or not _ragdoll.is_out())
 
 
 static func _usable(node: Node) -> bool:

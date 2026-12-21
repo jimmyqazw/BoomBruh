@@ -1,8 +1,8 @@
 extends Node3D
-## PO 2026-12-18: a held character fights back once its grab knockout is over. Presses of jump, run,
-## grab or bomb add up until the holder lets go (FeelConfig.held_escape_presses); a punch hits the
-## holder, who drops it and is knocked out (held_punch_knockout_seconds). Presses while still out
-## cold count for nothing. Also: grab radius 0.45 and the blast radius scaled by 1.2.
+## As in the original (2026-12-21): a grabbed character only loses its balance once (spaz_node.cc:1671) and
+## keeps its hands. It can punch its holder (the damage makes the holder drop it), grab the holder back,
+## or pull out a bomb. There is no escape by mashing (PO 2026-12-18 rule removed) and no knockout on
+## the grab. Also: grab radius and the blast radius as recorded.
 ## GODOT_MCP_RUNTIME=0 godot --headless --fixed-fps 60 --path . res://tests/test_held_escape.tscn
 
 const PLAYER: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
@@ -33,15 +33,17 @@ func _run() -> void:
 	var expected: float = float(tuned["grab_radius"]["value"]) if tuned.has("grab_radius") else 0.7
 	_check(is_equal_approx(FEEL.grab_radius, expected), "grab radius matches config/po_feel.json or the original (%.2f)" % expected)
 	_check(is_equal_approx(BASIC_BLAST.explosion_radius, 2.5), "basic blast radius matches config/po_feel.json (2.5)")
-	_check(FEEL.is_valid() and FEEL.held_escape_presses >= 1, "feel config valid with held escape settings")
-	await _struggle_free()
+	_check(FEEL.is_valid(), "feel config valid")
+	await _awake_and_no_escape()
 	await _punch_holder()
+	await _grab_back()
+	await _bomb_in_hand()
 	await _spam_and_holder_freed()
 	print("HELD_ESCAPE %d/%d checks passed" % [_checks - _failures, _checks])
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
-func _struggle_free() -> void:
+func _awake_and_no_escape() -> void:
 	var pair: Array = await _grabbed_pair()
 	if pair.is_empty():
 		return
@@ -49,22 +51,15 @@ func _struggle_free() -> void:
 	var held: SpazBody = pair[1]
 	var held_input: ScriptedControlSource = pair[2]
 	var holder_carry := holder.get_node("Carry") as CarryComponent
-	# Still limp from the grab: mashing does nothing.
-	for i: int in FEEL.held_escape_presses + 2:
+	var rig := held.get_node("Ragdoll") as RagdollComponent
+	_check(not held.is_knocked_out() and not rig.is_out(), "a grabbed character is not knocked out and keeps its hands")
+	await _frames(30)
+	_check(held.balance == 0.0 and not held.footing, "held in the air, a grabbed character has no footing and no balance")
+	for i: int in 12:
 		held_input.press(ControlSource.JUMP)
-	await _frames(2)
-	_check(holder_carry.held_body() != null, "presses while knocked out do not free")
-	await _frames(40)
-	for i: int in FEEL.held_escape_presses - 1:
-		held_input.press(ControlSource.BOMB)
-	await _frames(2)
-	_check(holder_carry.held_body() != null, "one press short of the count still held")
-	held_input.press(ControlSource.JUMP)
-	await _frames(2)
-	_check(holder_carry.held_body() == null, "struggling frees after %d presses" % FEEL.held_escape_presses)
-	_check(not (holder.get_node("Ragdoll") as RagdollComponent).is_ragdolled(), "struggling does not knock the holder out")
-	await _frames(90)
-	_check(not (held.get_node("Ragdoll") as RagdollComponent).is_ragdolled(), "freed character stands up")
+		held_input.press(ControlSource.RUN)
+		await _frames(3)
+	_check(holder_carry.held_body() != null, "mashing jump and run does not free (no such rule in the original)")
 	await _clear()
 
 
@@ -83,21 +78,48 @@ func _punch_holder() -> void:
 		if entity == holder and source == held and weapon == PunchComponent.PUNCH_WEAPON_ID:
 			_hits_on_holder += 1
 	EventBus.entity_damaged.connect(on_damage)
-	held_input.press(ControlSource.PUNCH)  # still limp: no effect
-	await _frames(2)
-	_check(holder_carry.held_body() != null and _hits_on_holder == 0, "punch while knocked out does nothing")
-	await _frames(40)
 	held_input.press(ControlSource.PUNCH)
-	await _frames(3)
+	await _frames(40)
 	EventBus.entity_damaged.disconnect(on_damage)
-	var holder_rig := holder.get_node("Ragdoll") as RagdollComponent
-	_check(holder_carry.held_body() == null, "punching the holder frees")
-	_check(_hits_on_holder == 1 and holder_health.current_health < hp_before, "the punch damages the holder")
-	_check(holder_rig.is_ragdolled(), "the holder is knocked out")
-	await _frames(roundi(FEEL.held_punch_knockout_seconds * 60.0) + 60)
-	_check(not holder_rig.is_ragdolled(), "the holder gets up after the knockout")
+	_check(_hits_on_holder == 1 and holder_health.current_health < hp_before, "the held character's punch hits the holder")
+	_check(holder_carry.held_body() == null, "the hit holder drops what it holds")
+	await _frames(150)
 	_check(not (held.get_node("Ragdoll") as RagdollComponent).is_ragdolled(), "the freed character stands up")
 	_check(holder.global_position.is_finite() and held.global_position.is_finite(), "positions stay finite")
+	await _clear()
+
+
+func _grab_back() -> void:
+	var pair: Array = await _grabbed_pair()
+	if pair.is_empty():
+		return
+	var holder: SpazBody = pair[0]
+	var held: SpazBody = pair[1]
+	var held_input: ScriptedControlSource = pair[2]
+	held_input.press(ControlSource.GRAB)
+	await _frames(3 + ceili(CarryComponent.PICKUP_CATCH_DELAY * 60.0) + 1)
+	var holder_carry := holder.get_node("Carry") as CarryComponent
+	var held_carry := held.get_node("Carry") as CarryComponent
+	# The original grabs the head or the torso, whichever is nearer (spazfactory.py:168).
+	_check(held_carry.held_body() in [holder.torso(), holder.head()], "the held character grabs its holder back")
+	_check(holder_carry.held_body() in [held.torso(), held.head()], "both keep holding each other")
+	await _frames(120)
+	_check(holder.global_position.is_finite() and held.global_position.is_finite()
+		and holder.torso().linear_velocity.length() < 20.0 and held.torso().linear_velocity.length() < 20.0,
+		"holding each other stays stable")
+	await _clear()
+
+
+func _bomb_in_hand() -> void:
+	var pair: Array = await _grabbed_pair()
+	if pair.is_empty():
+		return
+	var held: SpazBody = pair[1]
+	var held_input: ScriptedControlSource = pair[2]
+	held_input.press(ControlSource.BOMB)
+	await _frames(10)
+	var held_carry := held.get_node("Carry") as CarryComponent
+	_check(held_carry.held_body() is BombBase, "the held character pulls out a bomb")
 	await _clear()
 
 
@@ -108,7 +130,6 @@ func _spam_and_holder_freed() -> void:
 	var holder: SpazBody = pair[0]
 	var held: SpazBody = pair[1]
 	var held_input: ScriptedControlSource = pair[2]
-	await _frames(40)
 	holder.queue_free()  # holder leaves mid-hold while the held one mashes every button
 	for i: int in 60:
 		for action: StringName in [ControlSource.PUNCH, ControlSource.JUMP, ControlSource.GRAB,

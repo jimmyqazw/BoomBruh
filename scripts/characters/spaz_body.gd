@@ -513,7 +513,8 @@ func _physics_process(delta: float) -> void:
 	var velocity: Vector3 = torso_state.linear_velocity
 	var spin: float = torso_state.angular_velocity.y
 	var was_footing: bool = footing
-	footing = _has_footing() and not carried
+	# The original does not know it is held: a held body has footing when its ball touches something.
+	footing = _has_footing()
 	if footing and not was_footing:
 		touchdown_speed = _fall_speed
 	_fall_speed = 0.0 if footing else maxf(_fall_speed, -velocity.y)
@@ -526,8 +527,8 @@ func _physics_process(delta: float) -> void:
 	_update_dizzy(spin, steps)
 	var out: bool = is_limp()
 	if knockout_left > 0.0:
-		# knockout ticks every 5 steps on the ground, every 10 in the air (N:2780).
-		knockout_left = maxf(0.0, knockout_left - step * (1.0 if footing or carried else 0.5))
+		# knockout ticks every 5 steps on the ground, every 10 in the air (N:2790).
+		knockout_left = maxf(0.0, knockout_left - step * (1.0 if footing else 0.5))
 	_update_balance(out, steps)
 	var wanted: Vector2 = move_input.limit_length(1.0) if move_input.is_finite() else Vector2.ZERO
 	if out:
@@ -1011,7 +1012,7 @@ func _update_head(torso_at: Transform3D, wanted: Vector2, out: bool, step: float
 		turn = _look
 	if is_holding():
 		turn = Vector3(0.5, 0.0, 0.0)
-	if not out and not carried and balance > 0.0 and absf(turn.y) > 0.05:
+	if not out and balance > 0.0 and absf(turn.y) > 0.05:
 		# The neck alone drags the heavy head behind the body. Only its sideways spin is set, and only
 		# while it looks aside: nodding is part of how a walk starts (measured, walk_t90).
 		var state: PhysicsDirectBodyState3D = _states[Part.HEAD]
@@ -1032,7 +1033,7 @@ func _update_head(torso_at: Transform3D, wanted: Vector2, out: bool, step: float
 ## The ankle springs are far too soft to keep the soles down, so the feet turn level on their own.
 ## Only their spin is set: each foot is a ball to the physics, so this moves nobody.
 func _level_feet(out: bool, step: float) -> void:
-	if out or frozen or carried or balance <= 0.0:
+	if out or frozen or balance <= 0.0:
 		return
 	var level: Basis = Basis.looking_at(_body_facing, Vector3.UP) if _body_facing.length_squared() > 0.01 and absf(_body_facing.y) < 0.9 else Basis.IDENTITY
 	var stretch: float = minf(1.0, _direction.length() * 2.0)
