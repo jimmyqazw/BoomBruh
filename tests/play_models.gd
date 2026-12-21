@@ -4,16 +4,17 @@ extends Node
 ## the game's own, so mechanics and feel are the real ones.
 ## All six arenas show their model, light and background. Models still missing (other bombs) keep their graybox look.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag] [--bots=0..6]
-##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon] [--mode=res://config/modes/<mode>.tres]
-## Without --character everyone gets one of the six characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
+##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon|tabby_cat|chubby_penguin] [--mode=res://config/modes/<mode>.tres]
+## Without --character everyone gets one of the eight characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
 ## --player=teddy_bear keeps player 1 on that character through every respawn, round and map.
 ## T (or F4) shows or hides the sliders, C (or F5) switches the close camera (tests/play_tuner.gd); --tuner starts with both on.
+## --quality=low|medium|high picks the model versions to start with (ModelQuality); F6 changes them on the spot.
 ## F2 toggles models / graybox (to compare a model against its collision shape).
 ## --grabber makes every bot one that grabs its target, holds it a while and lets go (tests/play_grabber_bot.gd).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon"]
-const CHARACTER_DIR: String = "res://assets/models/characters/%s.glb"
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin"]
+const CHARACTER_DIR: String = "res://assets/models/characters/%s/%s.glb"
 const TUNER: GDScript = preload("res://tests/play_tuner.gd")
 const BOMB_SCENE: String = "res://scenes/weapons/bomb_basic.tscn"
 const BOMB_MODEL: String = "res://assets/models/weapons/bomb_basic.glb"
@@ -23,6 +24,7 @@ const ARENA_DIR: String = "res://assets/models/arenas/%s.glb"
 const MODEL_GROUP: StringName = &"play_models_model"
 const BODY_GROUP: StringName = &"play_models_body"
 const GRAYBOX_GROUP: StringName = &"play_models_graybox"
+const QUALITY_NAMES: Array[String] = ["低", "中", "高"]
 const GRABBER: GDScript = preload("res://tests/play_grabber_bot.gd")
 
 var _roster: Array[String] = CHARACTERS.duplicate()
@@ -43,6 +45,8 @@ func _ready() -> void:
 			has_arena = true
 		elif arg == "--grabber":
 			_grabber = true
+		elif arg.begins_with("--quality="):
+			ModelQuality.level = ModelQuality.from_id(StringName(arg.trim_prefix("--quality=")))
 		elif arg.begins_with("--player="):
 			var wanted: String = arg.trim_prefix("--player=")
 			if CHARACTERS.has(wanted):
@@ -64,7 +68,7 @@ func _ready() -> void:
 		OS.set_environment("M4_ARENA", "bridgit")
 	# Read every model now, not in the middle of a fight.
 	for id: String in _roster:
-		_model(CHARACTER_DIR % id)
+		_model(CHARACTER_DIR % [id, id])
 	get_tree().node_added.connect(_on_node_added)
 	add_child(SANDBOX.instantiate())
 	_add_feedback()
@@ -121,7 +125,7 @@ func _skin_character(body: SpazBody) -> void:
 		else:
 			_cast[who] = _roster[_next_character % _roster.size()]
 			_next_character += 1
-	body.set_meta(&"play_models_character", _model(CHARACTER_DIR % _cast[who]))
+	body.set_meta(&"play_models_character", CHARACTER_DIR % [_cast[who], _cast[who]])
 	var brain: AIBrain = body.get_node_or_null(^"Brain") as AIBrain
 	if _grabber and brain != null:
 		brain.profile = GRABBER.new() as BotProfile
@@ -130,7 +134,7 @@ func _skin_character(body: SpazBody) -> void:
 
 
 func _dress(body: SpazBody) -> void:
-	body.model = body.get_meta(&"play_models_character") as PackedScene if _show_models else null
+	body.model = _model(body.get_meta(&"play_models_character") as String) if _show_models else null
 
 
 func _skin_arena(arena: Node3D) -> void:
@@ -143,11 +147,8 @@ func _skin_arena(arena: Node3D) -> void:
 		if not _inside_actor(mesh, arena):
 			_mark_graybox(mesh as MeshInstance3D)
 	var model: Node3D = _add_model(arena, ARENA_DIR % file, Vector3(0.0, float(GALLERY.GROUND.get(id, 0.0)), 0.0))
-	if model == null:
-		return
-	for scenery: Node in model.find_children("Backdrop_*", "MeshInstance3D", true, false):
-		(scenery as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_light(id)
+	if model != null:
+		_light(id)
 
 
 ## True for meshes of characters, bombs and other bodies the match already put under the map.
@@ -207,14 +208,19 @@ func _add_model(parent: Node, path: String, offset: Vector3) -> Node3D:
 		return null
 	var model := scene.instantiate() as Node3D
 	model.name = "Model"
+	model.set_meta(&"play_models_path", path)
 	model.position = offset
 	model.visible = _show_models
 	model.add_to_group(MODEL_GROUP)
 	parent.add_child(model)
+	for scenery: Node in model.find_children("Backdrop_*", "MeshInstance3D", true, false):
+		(scenery as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return model
 
 
-func _model(path: String) -> PackedScene:
+## The version of `base` for the current quality.
+func _model(base: String) -> PackedScene:
+	var path: String = ModelQuality.path(base)
 	if not _models.has(path):
 		_models[path] = load(path) as PackedScene if ResourceLoader.exists(path) else null
 		if _models[path] == null:
@@ -224,7 +230,13 @@ func _model(path: String) -> PackedScene:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.keycode != KEY_F2:
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.keycode == KEY_F6:
+		set_quality(wrapi(ModelQuality.level + 1, 0, ModelQuality.SUFFIXES.size()) as ModelQuality.Level)
+		get_viewport().set_input_as_handled()
+		return
+	if key.keycode != KEY_F2:
 		return
 	_show_models = not _show_models
 	for node: Node in get_tree().get_nodes_in_group(MODEL_GROUP):
@@ -235,6 +247,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_dress(node as SpazBody)
 	_hint.text = _hint_text()
 	get_viewport().set_input_as_handled()
+
+
+## Shows every model on screen in another version; bodies, bombs and the match go on undisturbed.
+func set_quality(level: ModelQuality.Level) -> void:
+	ModelQuality.level = level
+	_models.clear()
+	SpazBody.forget_looks()
+	for node: Node in get_tree().get_nodes_in_group(MODEL_GROUP):
+		var old: Node3D = node as Node3D
+		var parent: Node = old.get_parent()
+		var offset: Vector3 = old.position
+		parent.remove_child(old)
+		old.queue_free()
+		_add_model(parent, old.get_meta(&"play_models_path") as String, offset)
+	for node: Node in get_tree().get_nodes_in_group(BODY_GROUP):
+		_dress(node as SpazBody)
+	_hint.text = _hint_text()
 
 
 func _build_hint() -> void:
@@ -251,5 +280,5 @@ func _build_hint() -> void:
 
 
 func _hint_text() -> String:
-	return "模型試玩：%s（F2 切換模型／灰盒）　Page Up/Down 換場地\nT 調校面板　C 近／遠鏡頭\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
-		% ("顯示模型" if _show_models else "顯示灰盒")
+	return "模型試玩：%s（F2 切換模型／灰盒）　畫質：%s（F6 切換）　Page Up/Down 換場地\nT 調校面板　C 近／遠鏡頭\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
+		% ["顯示模型" if _show_models else "顯示灰盒", QUALITY_NAMES[ModelQuality.level]]

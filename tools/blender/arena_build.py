@@ -1,7 +1,7 @@
 """Blender (background) script: build an arena's look on top of its graybox, so the model lines up with
 the collision shapes that stay in scenes/arenas/<arena>.tscn (only the meshes are swapped in T-506).
 
-blender -b --factory-startup --python tools/blender/arena_build.py -- <arena>|all [--out FILE.glb]
+blender -b --factory-startup --python tools/blender/arena_build.py -- <arena>|all [--quality low|medium|high] [--out FILE.glb]
 arenas: football hockey bridgit rampage shroom crag
 
 The look is our own: the plush characters live in a sewing-box world, so everything is fabric, yarn, cushions,
@@ -24,6 +24,11 @@ def opt(name, default=None): return ARGS[ARGS.index(name) + 1] if name in ARGS e
 
 # graybox ground height; the exported model is moved down by it (BLENDER_PIPELINE.md 1: ground at y 0)
 GROUND = {'rampage': 4.41, 'crag': 6.93, 'shroom': 1.72}
+# Finer versions for faster phones: rounder shapes at the same places, the same flat walkable tops, sharper pictures.
+# round: points around and along every curve; bevel: extra steps on cushion edges; pixels: texture size.
+QUALITY = opt('--quality', 'low')
+FINE = {'low': dict(round=1, bevel=0, pixels=1), 'medium': dict(round=1.5, bevel=1, pixels=1), 'high': dict(round=2.2, bevel=2, pixels=2)}[QUALITY]
+def more(n): return math.ceil(n * FINE['round'] - 1e-9)
 TEAM1, TEAM2 = (.80, .27, .22), (.20, .38, .78)          # west, east
 
 # ---- textures (numpy, all generated here) -------------------------------------------------------------
@@ -35,6 +40,7 @@ def image(name, rgb, data=False):
     img.pack(); return img
 
 def normal_map(h, strength):
+    strength *= FINE['pixels']                                       # the same slope over more pixels
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * strength; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * strength
     n = np.dstack([-dx, -dy, np.ones_like(h)]); return n / np.linalg.norm(n, axis=2, keepdims=True) * .5 + .5
 
@@ -56,16 +62,16 @@ def band(n, f0, f1, seed):
 
 def tex_terry():
     """The characters' own fabric: short curly loops (drawn as the zero lines of band noise)."""
-    n = 1024; a = band(n, 44, 66, 41); loop = 1 - np.clip(np.abs(a - .5) * 5, 0, 1); soft = fbm(n, n, 1.8, 42)
+    n = 1024 * FINE['pixels']; a = band(n, 44, 66, 41); loop = 1 - np.clip(np.abs(a - .5) * 5, 0, 1); soft = fbm(n, n, 1.8, 42)
     lum = .74 + .20 * loop + .08 * (soft - .5)
     return np.dstack([lum] * 3), normal_map(loop * .6 + soft * .3, 2.6)
 
 def tex_patch():
     """Quilt patches, a 2 x 2 atlas (plain, dots, stripes, gingham): puffed, hemmed with a dashed stitch."""
-    n = 512; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
+    n = 512 * FINE['pixels']; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
     edge = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)); along = np.where(np.minimum(u, 1 - u) < np.minimum(v, 1 - v), v, u)
     dash = (np.abs(edge - .075) < .0075) * ((along * 17) % 1 < .62); groove = np.exp(-((edge - .075) / .022) ** 2)
-    loop = np.tile(1 - np.clip(np.abs(band(256, 22, 34, 43) - .5) * 5, 0, 1), (2, 2)); big = fbm(n, n, 1.9, 44)
+    loop = np.tile(1 - np.clip(np.abs(band(n // 2, 22, 34, 43) - .5) * 5, 0, 1), (2, 2)); big = fbm(n, n, 1.9, 44)
     cell = lambda a, k: np.abs((a * k) % 1 - .5)
     dots = np.maximum(np.hypot(cell(u, 5), cell(v, 5)), 0) < .21; dots |= np.hypot(cell(u + .1, 5), cell(v + .1, 5)) < .0
     stripes = cell(u + v, 5) < .16; ging = .5 * ((u * 5) % 1 < .5) + .5 * ((v * 5) % 1 < .5)
@@ -79,7 +85,7 @@ def tex_patch():
 
 def tex_knit():
     """Stocking stitch: columns of V's."""
-    n = 1024; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n); cols, rows = 12, 16
+    n = 1024 * FINE['pixels']; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n); cols, rows = 12, 16
     x = (u * cols) % 1; half = np.abs(x - .5) * 2; s = (v * rows - half * .75) % 1
     side = np.sin(np.pi * np.clip(half, 0, 1)) ** .5; strand = np.sin(np.pi * s) ** .7 * side
     twist = .5 + .5 * np.sin(2 * np.pi * (s * 3 + half * 2.0))
@@ -87,7 +93,7 @@ def tex_knit():
     return np.dstack([lum] * 3), normal_map(strand + .12 * twist, 5)
 
 def tex_yarn():
-    n = 512; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
+    n = 512 * FINE['pixels']; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
     t = v * 9 + .10 * np.sin(2 * np.pi * u); strand = np.abs(np.sin(np.pi * t)) ** .6
     twist = .5 + .5 * np.sin(2 * np.pi * (u * 16 + (t % 1) * 1.2))
     lum = .48 + .40 * strand + .12 * twist * strand
@@ -96,6 +102,7 @@ def tex_yarn():
 class Paint:
     """Embroider a rectangle of playing surface in metres (Godot x, z), far side (-z) at the top of the image."""
     def __init__(s, lx, lz, base, w=2048, h=1024):
+        w, h = w * FINE['pixels'], h * FINE['pixels']
         s.x, s.z = np.meshgrid((np.arange(w) + .5) / w * lx - lx / 2, lz / 2 - (np.arange(h) + .5) / h * lz)
         s.rgb = np.ones((h, w, 3)) * np.array(base); s.px = lx / w; s.h = np.zeros((h, w))
     def put(s, d, col, alpha=1.0, satin=True):
@@ -124,7 +131,7 @@ class Paint:
                 p, q = (i + .2) / n, (i + .8) / n
                 s.line((a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p), (a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q), w, col, satin=False)
     def cloth(s, seed, amount=.16):
-        h, w = s.x.shape; n = 512; loop = 1 - np.clip(np.abs(band(n, 60, 90, seed) - .5) * 5, 0, 1); loop = np.tile(loop, (h // n + 1, w // n + 1))[:h, :w]
+        h, w = s.x.shape; n = 512 * FINE['pixels']; loop = 1 - np.clip(np.abs(band(n, 60, 90, seed) - .5) * 5, 0, 1); loop = np.tile(loop, (h // n + 1, w // n + 1))[:h, :w]
         return s.rgb * (1 - amount / 2 + amount * loop + .10 * (fbm(w, h, 1.8, seed + 1) - .5))[..., None]
 
 CREAM = (.96, .91, .80)
@@ -169,7 +176,7 @@ def tex_ice():
 SHROOM_R, LOBES = .78, 12      # the rim sits at this fraction of the half texture; the rolled edge uses the rest
 def tex_cushion():
     """Top of the tomato pincushion: twelve gathered segments, thread over each seam, a felt leaf in the middle."""
-    n = 1024; u, v = np.meshgrid((np.arange(n) + .5) / n * 2 - 1, (np.arange(n) + .5) / n * 2 - 1)
+    n = 1024 * FINE['pixels']; u, v = np.meshgrid((np.arange(n) + .5) / n * 2 - 1, (np.arange(n) + .5) / n * 2 - 1)
     r = np.hypot(u, v) / SHROOM_R; a = np.arctan2(v, u); seg = (a / (2 * math.pi) * LOBES) % 1; off = np.abs(seg - .5)          # .5 on a seam
     d = (.5 - off) * 2 * math.pi / LOBES * np.maximum(r, .02)
     puff = 1 - np.exp(-d / .045); seam = np.exp(-(d / .008) ** 2); loop = 1 - np.clip(np.abs(band(n, 120, 180, 55) - .5) * 5, 0, 1)
@@ -250,7 +257,7 @@ def slab(g, c, s, col, mat='patch', r=.12, seg=1, rot=None, q=None, var=.05):
     """Firm cushion or folded blanket: a box with a rolled edge. The big faces stay flat (and flat-shaded)."""
     c, s = Vector(c), Vector(s); r = min(r, min(s) * .45); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
     for v in bm.verts: v.co = Vector([v.co[i] * s[i] for i in range(3)])
-    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=r, segments=seg, affect='EDGES', profile=.5)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=r, segments=seg + FINE['bevel'], affect='EDGES', profile=.5)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4]); bm.verts.index_update(); bm.normal_update()
     m = rot or Matrix.Identity(3); inv = m.transposed(); col = vary(col, var); q = R.randrange(4) if q is None else q
     def uv(p, n):
@@ -262,7 +269,7 @@ def slab(g, c, s, col, mat='patch', r=.12, seg=1, rot=None, q=None, var=.05):
 
 def puff(g, c, s, col, mat='patch', n=4, power=3.2, pinch=0., rot=None, q=None, var=.05):
     """Stuffed cushion: a superellipsoid on a cube grid; pinch draws the corners out like a sewn pillow."""
-    c = Vector(c); m = rot or Matrix.Identity(3); col = vary(col, var); verts, faces, uvs, index = [], [], [], {}
+    n = more(n); c = Vector(c); m = rot or Matrix.Identity(3); col = vary(col, var); verts, faces, uvs, index = [], [], [], {}
     q = R.randrange(4) if q is None else q
     def vid(p):
         key = tuple(round(x * n) for x in p)
@@ -293,8 +300,20 @@ def weld(verts, faces):
     used = sorted({i for f in out for i in f}); new = {o: k for k, o in enumerate(used)}
     return [verts[i] for i in used], [[new[i] for i in f] for f in out]
 
+def curve(prof):
+    """The finer versions draw a rounded profile as a curve through its points (Catmull-Rom, kept off the axis)."""
+    steps = {'low': 1, 'medium': 2, 'high': 3}[QUALITY]; out = []
+    for i in range(len(prof) - 1):
+        p0, p1, p2, p3 = (prof[min(max(i + k, 0), len(prof) - 1)] for k in (-1, 0, 1, 2))
+        for k in range(steps):
+            t = k / steps; q = [.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) for a, b, c, d in zip(p0, p1, p2, p3)]
+            out.append((max(1e-4, q[0]), q[1]) if k else p1)
+    return out + [prof[-1]]
+
 def lathe(g, c, prof, col, n=12, mat='terry', uv=None, squash=1., shade='round', lobes=0, depth=0.):
     """Surface of revolution from (radius, y) points listed bottom to top; lobes gathers it like a pumpkin."""
+    n = more(n)
+    if shade == 'round': prof = curve(prof)
     c = Vector(c); verts, faces = [], []
     for r, y in prof:
         for i in range(n):
@@ -305,6 +324,7 @@ def lathe(g, c, prof, col, n=12, mat='terry', uv=None, squash=1., shade='round',
 
 def ball(g, c, s, col, mat='terry', n=10, m=6, rot=None):
     """Ellipsoid with half sizes s."""
+    n, m = more(n), more(m)
     c = Vector(c); w = rot or Matrix.Identity(3); verts, faces = [], []
     for j in range(m + 1):
         t = math.pi * j / m; r = max(1e-4, math.sin(t))
@@ -316,7 +336,8 @@ def ball(g, c, s, col, mat='terry', n=10, m=6, rot=None):
         g.add(verts, faces, mat, col, wrap, 'round'); return
     g.add(*weld(verts, faces), mat, col, UV[mat], 'round')
 
-def bar(g, a, b, r, col, n=4, mat='plastic', r2=None):
+def bar(g, a, b, r, col, n=4, mat='plastic', r2=None, thread=False):
+    if not thread: n = more(n)                                       # nobody sees how round a net's strings are
     a, b = Vector(a), Vector(b); d = b - a; q = Vector((0, 1, 0)).rotation_difference(d.normalized()).to_matrix(); verts, faces = [], []
     for e, rr in ((a, r), (b, r if r2 is None else r2)):
         for i in range(n): t = 2 * math.pi * (i + .5) / n; verts.append(e + q @ Vector((rr * math.cos(t), 0, rr * math.sin(t))))
@@ -336,7 +357,15 @@ def quilt(g, x0, x1, z0, z1, nx, nz, cols, h=None, bulge=0., skip=None, ao=.8):
             if skip and skip(a, b, c, d): continue
             q = R.randrange(4); col = R.choice([x for x in cols if x != last]); last = col; vs = [(a, h(a, c), c), (a, h(a, d), d), (b, h(b, d), d), (b, h(b, c), c)]
             uv = [patch_uv(*t, q) for t in ((0, 1), (0, 0), (1, 0), (1, 1))]
-            if bulge:
+            if bulge and QUALITY != 'low':                            # the finer versions swell in a curve instead of a point
+                k2 = {'medium': 2, 'high': 4}[QUALITY]; pt, tx = [], []
+                for w in range(k2 + 1):
+                    for e in range(k2 + 1):
+                        u, v = e / k2, w / k2; y = (vs[0][1] * (1 - u) + vs[3][1] * u) * (1 - v) + (vs[1][1] * (1 - u) + vs[2][1] * u) * v
+                        pt.append((a + dx * u, y + bulge * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2), c + dz * v)); tx.append(patch_uv(u, 1 - v, q))
+                fs = [[w * (k2 + 1) + e, (w + 1) * (k2 + 1) + e, (w + 1) * (k2 + 1) + e + 1, w * (k2 + 1) + e + 1] for w in range(k2) for e in range(k2)]
+                g.add(pt, fs, 'patch', vary(col), [[tx[i] for i in f] for f in fs], True, ao=ao)
+            elif bulge:
                 mx, mz = (a + b) / 2, (c + d) / 2; vs.append((mx, sum(v[1] for v in vs) / 4 + bulge, mz)); m = patch_uv(.5, .5, q)
                 g.add(vs, [[e, (e + 1) % 4, 4] for e in range(4)], 'patch', vary(col), [[uv[e], uv[(e + 1) % 4], m] for e in range(4)], True, ao=ao)
             else: g.add(vs, [[0, 1, 2, 3]], 'patch', vary(col), [uv], False, ao=ao)
@@ -352,20 +381,20 @@ def cloud(g, c, s, col=(.97, .96, .98), flat=.7):
 
 def yarn_ball(g, c, r, col, ground=None):
     """Yarn ball: a ball wound one way, with two bands of strands wound across it. ground(x, z): let a loose end lie on it."""
-    c = Vector(c); ball(g, c, (r, r, r), col, 'yarn', 14, 8, Matrix.Rotation(R.uniform(-.5, .5), 3, 'Z') @ Matrix.Rotation(R.uniform(.2, .7), 3, 'X')); n = 16
+    c = Vector(c); ball(g, c, (r, r, r), col, 'yarn', 14, 8, Matrix.Rotation(R.uniform(-.5, .5), 3, 'Z') @ Matrix.Rotation(R.uniform(.2, .7), 3, 'X')); n = more(16); f = 8 / n
     for tilt in (R.uniform(.9, 1.2), R.uniform(-1.1, -.7)):
         rot = Matrix.Rotation(R.uniform(-.5, .5), 3, 'Y') @ Matrix.Rotation(tilt, 3, 'Z'); verts, faces, uvs = [], [], []
         for w, k in ((-.34, .965), (-.17, 1.035), (.17, 1.035), (.34, .965)):
             for i in range(n): a = 2 * math.pi * i / n; e = math.cos(math.asin(w)) * r * k; verts.append(c + rot @ Vector((math.cos(a) * e, w * r * 1.02, math.sin(a) * e)))
         for q in range(3):
-            for i in range(n): k = (i + 1) % n; faces.append([q * n + k, q * n + i, (q + 1) * n + i, (q + 1) * n + k]); uvs.append([((i + 1) / 2, q / 3), (i / 2, q / 3), (i / 2, (q + 1) / 3), ((i + 1) / 2, (q + 1) / 3)])
+            for i in range(n): k = (i + 1) % n; faces.append([q * n + k, q * n + i, (q + 1) * n + i, (q + 1) * n + k]); uvs.append([((i + 1) * f, q / 3), (i * f, q / 3), (i * f, (q + 1) / 3), ((i + 1) * f, (q + 1) / 3)])
         g.add(verts, faces, 'yarn', [x * 1.06 for x in col], uvs, 'round')
     if ground:
         lay = lambda x, z: Vector((x, ground(x, z) + r * .10 + .25, z)); a = .9; p = lay(c.x + r * .5, c.z + r * .6)
         for i in range(7): q = lay(p.x + math.cos(a) * r * .42, p.z + math.sin(a) * r * .42); bar(g, p, q, r * .06, col, 5, 'yarn'); p = q; a += .6 if i % 4 < 2 else -.6
 
 def button(g, c, r, col, rot=None):
-    m = rot or Matrix.Identity(3); c = Vector(c); n = 16; t = r * .22
+    m = rot or Matrix.Identity(3); c = Vector(c); n = more(16); t = r * .22
     prof = [(1e-4, 0), (r, 0), (r * 1.02, t * .6), (r * .92, t), (r * .74, t), (r * .68, t * .6), (1e-4, t * .6)]; verts, faces = [], []
     for rr, y in prof:
         for i in range(n): a = 2 * math.pi * i / n; verts.append(c + m @ Vector((rr * math.cos(a), y, rr * math.sin(a))))
@@ -470,13 +499,13 @@ def hockey():
         for i in range(9): bar(G, (f, h - .05, -w + 2 * w * i / 9), (f, h - .05, -w + 2 * w * (i + 1) / 9), .095, white if i % 2 else col, 6, 'terry')
         for y in (h - .06, .06): bar(G, (b, y, -w), (b, y, w), .06, white, 5, 'terry')
         net, r, N = (.95, .93, .90), .024, 10
-        for i in range(1, N): z = -w + 2 * w * i / N; bar(G, (b, 0, z), (b, h - .05, z), r, net, 3); bar(G, (f, h - .05, z), (b, h - .05, z), r, net, 3)
-        for i in range(1, 4): bar(G, (b, h * i / 4, -w), (b, h * i / 4, w), r, net, 3)
+        for i in range(1, N): z = -w + 2 * w * i / N; bar(G, (b, 0, z), (b, h - .05, z), r, net, 3, thread=True); bar(G, (f, h - .05, z), (b, h - .05, z), r, net, 3, thread=True)
+        for i in range(1, 4): bar(G, (b, h * i / 4, -w), (b, h * i / 4, w), r, net, 3, thread=True)
         for i in range(1, 5):
-            x = f + (b - f) * i / 5; bar(G, (x, h - .05, -w), (x, h - .05, w), r, net, 3)
-            for z in (-w + .08, w - .08): bar(G, (x, 0, z), (x, h - .05, z), r, net, 3)
+            x = f + (b - f) * i / 5; bar(G, (x, h - .05, -w), (x, h - .05, w), r, net, 3, thread=True)
+            for z in (-w + .08, w - .08): bar(G, (x, 0, z), (x, h - .05, z), r, net, 3, thread=True)
         for i in range(1, 4):
-            for z in (-w + .08, w - .08): bar(G, (f, h * i / 4, z), (b, h * i / 4, z), r, net, 3)
+            for z in (-w + .08, w - .08): bar(G, (f, h * i / 4, z), (b, h * i / 4, z), r, net, 3, thread=True)
     hill = stands(17.2, 8.2, .9, [(.90, .94, .99), SKY, (.95, .72, .76), LILAC, (.78, .90, .94)], [(.84, .90, .97), (.62, .77, .92), (.72, .74, .92), (.90, .94, .99)], (.24, .30, .50), 1.4)
     for x, k, c, hat in ((-14.4, 'penguin', (.36, .42, .58), CORAL), (-7.2, 'bear', (.96, .95, .94), SKY), (0, 'bunny', (.80, .84, .94), None), (7.2, 'cat', (.95, .78, .62), MINT), (14.4, 'penguin', (.36, .42, .58), LILAC)):
         y, z, r = 2.75, -13.9, 1.75; buddy(B, (x, y, z), r, k, c, look=-x * .022, seated=False)
@@ -520,7 +549,7 @@ def rampage():
         star(B, (x, y, z), r, (BUTTER, (.98, .90, .70), PEACH)[i % 3], tilt @ Matrix.Rotation(R.uniform(-.4, .4), 3, 'Z')); bar(B, (x, y + r * .8, z - r * .4), (x, y + 14, z - 2), .02, (.80, .78, .95), 3)
     quilt(B, -34, 34, -34, 10, 14, 9, [(.30, .29, .58), (.26, .28, .54), (.34, .30, .60), (.28, .33, .62)], lambda x, z: -13 + max(0, -z - 4) * .25, .6)
     # a sleepy crescent moon
-    c, n = Vector((9.4, 2.6, -8.5)), 16; rim = []
+    c, n = Vector((9.4, 2.6, -8.5)), more(16); rim = []
     for i in range(n + 1): u = -1 + 2 * i / n; a = 1.95 * u; y = 2.32 * math.sin(u * math.pi / 2); rim.append((Vector((math.cos(a) * 2.5, math.sin(a) * 2.5, 0)), Vector((-.925 + 1.75 * (1 - (y / 2.32) ** 2), y, 0))))
     vs = []
     for o, q in rim: mid = (o + q) / 2; th = (o - q).length * .30; vs += [c + tilt @ o, c + tilt @ (mid + Vector((0, 0, th))), c + tilt @ q, c + tilt @ (mid - Vector((0, 0, th)))]
@@ -528,7 +557,7 @@ def rampage():
 
 def shroom():
     """Ellipse 10 x 7 (half axes), a shallow cone from y 1.72 at the rim to 2.22 in the middle: a tomato pincushion."""
-    N, ex, ez = 72, 10.0, 7.0; top = lambda r: 2.22 - .5 * r
+    N, ex, ez = {'low': 72, 'medium': 120, 'high': 168}[QUALITY], 10.0, 7.0; top = lambda r: 2.22 - .5 * r
     lob = [1 - abs(math.sin(math.pi * i * LOBES / N)) ** .7 for i in range(N)]            # 1 on a seam, 0 between
     # (radius, height, texture radius, how deep the seams cut in). Above the rim the shape is the graybox's.
     prof = [(2e-5, 2.22, 0, 0), (.25, top(.25), .25, 0), (.5, top(.5), .5, 0), (.75, top(.75), .75, 0), (1.0, 1.72, 1.0, 0),
@@ -637,9 +666,9 @@ def build(name, out):
     G, B = Group('Arena_' + name.capitalize()), Group('Backdrop_' + name.capitalize())
     BUILDERS[name](); objs = [make(g, GROUND.get(name, 0)) for g in (G, B)]
     bake_ao(objs)
-    print(f'[arena] {name}:', ', '.join(f'{o.name} {len(o.data.polygons)} tris {len(o.data.materials)} materials' for o in objs))
+    print(f'[arena] {name} {QUALITY}:', ', '.join(f'{o.name} {len(o.data.polygons)} tris {len(o.data.materials)} materials' for o in objs))
     kit.export_glb(out)
 
 if __name__ == '__main__':
     if ARGS[0] != 'all' and ARGS[0] not in BUILDERS: sys.exit(f'unknown arena {ARGS[0]}; known: all, {", ".join(BUILDERS)}')
-    for nm in BUILDERS if ARGS[0] == 'all' else [ARGS[0]]: build(nm, opt('--out') if ARGS[0] != 'all' and opt('--out') else f'assets/models/arenas/arena_{nm}.glb')
+    for nm in BUILDERS if ARGS[0] == 'all' else [ARGS[0]]: build(nm, opt('--out') if ARGS[0] != 'all' and opt('--out') else f'assets/models/arenas/arena_{nm}{"" if QUALITY == "low" else "_" + QUALITY}.glb')

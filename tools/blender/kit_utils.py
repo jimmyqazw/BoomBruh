@@ -3,13 +3,13 @@ checker for the .glb files in assets/models/ that runs without Blender.
 
 Check every model (plain Python 3, no Blender needed; exit code 1 if any model fails):
     python -I tools/blender/kit_utils.py check assets/models
-    python -I tools/blender/kit_utils.py check assets/models/characters/teddy_bear.glb
+    python -I tools/blender/kit_utils.py check assets/models/characters/teddy_bear/teddy_bear.glb
 
 Use from a Blender script (blender -b --python your_script.py):
     import sys; sys.path.insert(0, 'tools/blender'); import kit_utils as kit
     kit.export_glb('assets/models/bombs/bomb_basic.glb')   # cleans, applies, sets the origin, exports, checks
 
-What is checked (the category is the folder under assets/models/):
+What is checked (the category is the folder under assets/models/; a model may sit in a folder of its own name inside it):
   - name: lower-case snake_case file name, in a known category folder.
   - no cameras or lights in the file; every node has scale (1, 1, 1).
   - triangle budget: characters <= 3,000, arenas <= 15,000.
@@ -40,6 +40,13 @@ CATEGORIES = {
     'weapons': ('centre', None),
     'bombs': ('centre', None),
 }
+# Finer versions for faster phones stand beside the model as <name>_medium.glb and <name>_high.glb.
+# The limits above are those of the plain file, the low version every phone can run.
+TIER_LIMITS = {'medium': 2, 'high': 4}
+def tier_of(name):
+    """('teddy_bear', 4) for 'teddy_bear_high': the model's own name and how many times the limit it may use."""
+    base, _, tier = name.rpartition('_')
+    return (base, TIER_LIMITS[tier]) if base and tier in TIER_LIMITS else (name, 1)
 CENTRED_NAMES = re.compile(r'(^|_)(bomb|ball|puck)(_|$)')   # thrown things: origin at the centre
 POLE_NAMES = re.compile(r'(^|_)flag(_|$)')   # flags: origin at the foot of the pole, not the middle of pole + cloth
 CHAR_HEIGHT = 1.18
@@ -137,11 +144,17 @@ class Report:
 def check_glb(path, category=None):
     r = Report(path)
     name = os.path.splitext(os.path.basename(path))[0]
-    category = category or os.path.basename(os.path.dirname(os.path.abspath(path)))
+    if category is None:
+        # The category folder, or the one above it when the model has a folder of its own
+        # (assets/models/characters/teddy_bear/teddy_bear.glb).
+        folder = os.path.dirname(os.path.abspath(path))
+        above = os.path.basename(os.path.dirname(folder))
+        category = above if os.path.basename(folder) == tier_of(name)[0] and above in CATEGORIES else os.path.basename(folder)
     if not re.fullmatch(r'[a-z0-9]+(_[a-z0-9]+)*', name): r.error(f'file name "{name}" is not snake_case')
     if category not in CATEGORIES:
         r.error(f'folder "{category}" is not a model category ({", ".join(CATEGORIES)})'); return r
     origin_rule, tri_limit = CATEGORIES[category]
+    if tri_limit: tri_limit *= tier_of(name)[1]
     if origin_rule == 'floor' and CENTRED_NAMES.search(name): origin_rule = 'centre'
     if origin_rule == 'floor' and POLE_NAMES.search(name): origin_rule = 'pole'
     try:

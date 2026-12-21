@@ -7,7 +7,7 @@
 | 項目 | 結果 |
 | :--- | :--- |
 | 原始檔 | `tools/blender/sources/teddy_bear/teddy_bear.blend`（Blender 5.3.1，貼圖在 `textures/`） |
-| 遊戲檔 | `assets/models/characters/teddy_bear.glb`（495 KB）＋ `teddy_bear_colliders.json` |
+| 遊戲檔 | `assets/models/characters/teddy_bear/teddy_bear.glb`（495 KB）＋ `teddy_bear_colliders.json` |
 | Mesh 數 | 原始檔 7 個，匯出時合併為 1 個（2 個 surface） |
 | 頂點／面數 | 1,004 頂點、1,868 tris（現有角色約 2,900） |
 | 材質 | 原始檔 6 個，匯出 2 個：布料與眼睛共用一個，透明眼罩一個 |

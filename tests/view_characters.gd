@@ -3,10 +3,11 @@ extends Node3D
 ## Look: godot --path . res://tests/view_characters.tscn   (all six; they idle, walk, punch, fall and get up in turn)
 ## Check: godot --headless --path . res://tests/view_characters.tscn -- --check
 ##   Parts, closed surfaces, triangles, no skin, and that linked parts stay inside each other while moving.
+## Finer versions: add --quality=medium or --quality=high
 ## Pictures (needs a window): -- --shots=/some/folder
 
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon"]
-const PATH: String = "res://assets/models/characters/%s.glb"
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin"]
+const PATH: String = "res://assets/models/characters/%s/%s.glb"
 const BODY: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
 const SPACING: float = 1.6
 const PARENT_OF: Dictionary[StringName, StringName] = {
@@ -37,6 +38,8 @@ func _run() -> void:
 	var check: bool = false
 	var shots: String = ""
 	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--quality="):
+			ModelQuality.level = ModelQuality.from_id(StringName(arg.trim_prefix("--quality=")))
 		check = check or arg == "--check"
 		if arg.begins_with("--shots="):
 			shots = arg.substr(8)
@@ -92,7 +95,7 @@ func _act(act: String, check: bool) -> void:
 
 func _spawn(character: String, at: Vector3) -> SpazBody:
 	var actor: SpazBody = BODY.instantiate()
-	actor.model = load(PATH % character) as PackedScene
+	actor.model = load(ModelQuality.path(PATH % [character, character])) as PackedScene
 	actor.position = at
 	var keys: ScriptedControlSource = ScriptedControlSource.new()
 	_keys.append(keys)
@@ -141,7 +144,7 @@ func _stage() -> void:
 
 func _check_file(index: int) -> void:
 	var character: String = CHARACTERS[index]
-	var root: Node = (load(PATH % character) as PackedScene).instantiate()
+	var root: Node = (load(ModelQuality.path(PATH % [character, character])) as PackedScene).instantiate()
 	var found: Dictionary[StringName, bool] = {}
 	var triangles: int = 0
 	var open: int = 0
@@ -163,7 +166,9 @@ func _check_file(index: int) -> void:
 	var want: int = SpazBody.PART_NAMES.size() - 1
 	_check(found.size() == want and not found.has(&"Roller"), "%s: %d of %d parts" % [character, found.size(), want])
 	_check(root.find_children("*", "Skeleton3D", true, false).is_empty(), "%s: no skeleton" % character)
-	_check(triangles <= (2000 if character in ["plush_cat", "plush_raccoon"] else 3000), "%s: %d triangles" % [character, triangles])
+	var most: int = [2000 if character in ["plush_cat", "plush_raccoon"] else 3000, 6000, 12000][ModelQuality.level]
+	_check(ModelQuality.path(PATH % [character, character]).ends_with(ModelQuality.SUFFIXES[ModelQuality.level] + ".glb"), "%s: has a %s version" % [character, ModelQuality.IDS[ModelQuality.level]])
+	_check(triangles <= most, "%s: %d triangles" % [character, triangles])
 	_check(open == 0, "%s: closed parts (%d open edges)" % [character, open])
 	_check(materials.size() == 1, "%s: one shared material" % character)
 	var head: Dictionary = shapes[&"Head"]

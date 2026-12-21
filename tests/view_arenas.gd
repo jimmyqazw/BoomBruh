@@ -3,7 +3,8 @@ extends Node3D
 ## spawn points for scale. Keys: 1-6 or Left/Right pick an arena, G shows the graybox instead of the model,
 ## drag orbits, wheel zooms, R resets to the game camera.
 ## Command line (after --): --shots=DIR saves pictures and quits; --check compares every walkable height
-## of the model with the graybox collision and quits (exit code 1 on a mismatch).
+## of the model with the graybox collision and quits (exit code 1 on a mismatch); --quality=low|medium|high
+## picks the model versions, and F6 changes them.
 
 const ARENAS: Array[String] = ["football", "hockey", "bridgit", "rampage", "shroom", "crag"]
 const TITLES: Dictionary[String, String] = {
@@ -66,6 +67,9 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	layer.add_child(_label)
 	add_child(layer)
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--quality="):
+			ModelQuality.level = ModelQuality.from_id(StringName(arg.trim_prefix("--quality=")))
 	_show_arena(0)
 	for arg: String in OS.get_cmdline_user_args():
 		if arg == "--check":
@@ -86,7 +90,7 @@ func _show_arena(index: int) -> void:
 	_graybox = (load("res://scenes/arenas/arena_%s.tscn" % arena) as PackedScene).instantiate() as Node3D
 	add_child(_graybox)
 	_graybox.visible = false
-	_model = (load("res://assets/models/arenas/arena_%s.glb" % arena) as PackedScene).instantiate() as Node3D
+	_model = (load(ModelQuality.path("res://assets/models/arenas/arena_%s.glb" % arena)) as PackedScene).instantiate() as Node3D
 	_model.position.y = GROUND.get(arena, 0.0)
 	add_child(_model)
 	for scenery: Node in _model.find_children("Backdrop_*", "MeshInstance3D", true, false):
@@ -103,7 +107,7 @@ func _show_arena(index: int) -> void:
 	_env.ambient_light_energy = mood[5]
 	_env.fog_depth_begin = mood[6]
 	_env.fog_depth_end = mood[7]
-	_label.text = "%d/6  %s\n1-6 / ←→ 換場地　拖曳旋轉　滾輪縮放　G 灰盒　R 重設" % [_index + 1, TITLES[arena]]
+	_label.text = "%d/6  %s\n1-6 / ←→ 換場地　拖曳旋轉　滾輪縮放　G 灰盒　F6 畫質（%s）　R 重設" % [_index + 1, TITLES[arena], ["低", "中", "高"][ModelQuality.level]]
 	_reset_view()
 
 
@@ -113,7 +117,7 @@ func _place_cast() -> void:
 		return
 	for i: int in mini(spawns.get_child_count(), 8):
 		var marker: Marker3D = spawns.get_child(i) as Marker3D
-		var doll: Node3D = (load("res://assets/models/characters/%s.glb" % CHARACTERS[i % CHARACTERS.size()]) as PackedScene).instantiate() as Node3D
+		var doll: Node3D = (load(ModelQuality.path("res://assets/models/characters/%s/%s.glb" % [CHARACTERS[i % CHARACTERS.size()], CHARACTERS[i % CHARACTERS.size()]])) as PackedScene).instantiate() as Node3D
 		_cast.add_child(doll)
 		doll.position = marker.position - Vector3(0.0, 0.64, 0.0)
 		doll.rotation_degrees.y = (-90.0 if marker.position.x < 0.0 else 90.0) + (-60.0 if marker.position.x < 0.0 else 60.0)
@@ -147,6 +151,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_show_arena(_index - 1)
 		elif key.keycode == KEY_R:
 			_reset_view()
+		elif key.keycode == KEY_F6:
+			ModelQuality.level = wrapi(ModelQuality.level + 1, 0, ModelQuality.SUFFIXES.size()) as ModelQuality.Level
+			_show_arena(_index)
 		elif key.keycode == KEY_G:
 			_graybox.visible = not _graybox.visible
 			_model.visible = not _graybox.visible

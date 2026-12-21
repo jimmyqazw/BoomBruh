@@ -147,7 +147,7 @@ blender -b --factory-startup --python rig_tripo.py -- body.glb 綁好骨架的�
 沒有 Tripo 原檔時，可以直接轉換已經做好的 13 根版角色，結果與 `rig_tripo.py` 相同的骨架結構：
 
 ```
-blender -b --factory-startup --python merge_arm_bones.py -- 舊的13根版.glb assets/models/characters/角色.glb
+blender -b --factory-startup --python merge_arm_bones.py -- 舊的13根版.glb assets/models/characters/角色/角色.glb
 ```
 
 鎖骨權重併進 `Torso_Chest`，上臂和前臂併成 `Hand_X`（頭端在肩關節），匯出前會跑 `kit_utils` 檢核。柴犬就是這樣轉的（原檔已不在）。
@@ -270,3 +270,17 @@ godot --headless --path . res://tests/view_arenas.tscn -- --check
 ```
 
 第一行開展示場景（1–6 換場地、拖曳旋轉、滾輪縮放、G 切換灰盒）。第二行往下打射線，逐點比對模型與灰盒碰撞的高度。`-- --shots=資料夾` 會輸出截圖。
+
+## 中、高精度版本
+
+低版是原本的檔案。中、高版放在同一個資料夾，檔名加 `_medium`、`_high`，遊戲用 `ModelQuality.path()` 選檔。
+
+```
+blender -b --factory-startup --python tools/blender/ragdoll_parts.py -- 原檔.glb assets/models/characters/plush_dog/plush_dog_high.glb tools/blender/ragdoll_parts.json
+blender -b --factory-startup --python tools/blender/arena_build.py -- all --quality high
+```
+
+- 角色的各級設定在 `ragdoll_parts.py` 的 `TIERS`，個別角色可在 `ragdoll_parts.json` 的 `"medium"`、`"high"` 修正。
+- 泰迪熊的原檔用 `sources/skinned/teddy_bear_<級別>.glb`，由 `TIER=high` 跑 `sources/teddy_bear/tripo_build.py` 產生。
+- `kit_utils.py check` 對中、高版放寬面數上限為 2 倍、4 倍。
+- 高版貼圖的匯入設定是 `compress/mode=2`、`high_quality=false`。開啟 `high_quality` 會讓整個專案匯入多花約 9 分鐘。

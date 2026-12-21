@@ -1,11 +1,12 @@
 extends "res://tests/play_models.gd"
 ## One character alone on a map: no bots, no match, no timer. P changes the character on the spot.
-##   godot --path . res://tests/play_solo.tscn -- [--player=teddy_bear] [--arena=football|hockey|bridgit|rampage|shroom|crag]
+##   godot --path . res://tests/play_solo.tscn -- [--player=teddy_bear] [--quality=low|medium|high] [--arena=football|hockey|bridgit|rampage|shroom|crag]
 ## Falling off or dying brings the character back. C switches the close camera, Page Up/Down the map.
 
 const NAMES: Dictionary[String, String] = {
 	"teddy_bear": "泰迪熊", "plush_penguin": "布偶企鵝", "plush_dog": "布偶狗", "plush_cow": "布偶牛",
 	"plush_cat": "布偶貓", "plush_raccoon": "布偶浣熊",
+	"tabby_cat": "虎斑貓", "chubby_penguin": "胖企鵝",
 }
 
 
@@ -62,12 +63,14 @@ func _ready() -> void:
 	var has_arena: bool = false
 	for arg: String in OS.get_cmdline_user_args():
 		has_arena = has_arena or arg.begins_with("--arena=")
+		if arg.begins_with("--quality="):
+			ModelQuality.level = ModelQuality.from_id(StringName(arg.trim_prefix("--quality=")))
 		if arg.begins_with("--player=") and CHARACTERS.has(arg.trim_prefix("--player=")):
 			_player_character = arg.trim_prefix("--player=")
 	if not has_arena and OS.get_environment("M4_ARENA").is_empty():
 		OS.set_environment("M4_ARENA", "football")
 	for id: String in CHARACTERS:
-		_model(CHARACTER_DIR % id)
+		_model(CHARACTER_DIR % [id, id])
 	get_tree().node_added.connect(_on_node_added)
 	_solo = Solo.new()
 	add_child(_solo)
@@ -95,11 +98,11 @@ func next_character() -> void:
 	_player_character = CHARACTERS[(CHARACTERS.find(_player_character) + 1) % CHARACTERS.size()]
 	_cast["P1"] = _player_character
 	if is_instance_valid(_solo.actor) and _solo.actor.is_in_group(BODY_GROUP):
-		_solo.actor.set_meta(&"play_models_character", _model(CHARACTER_DIR % _player_character))
+		_solo.actor.set_meta(&"play_models_character", CHARACTER_DIR % [_player_character, _player_character])
 		_dress(_solo.actor)
 	_hint.text = _hint_text()
 
 
 func _hint_text() -> String:
-	return "角色：%s（P 換下一個）\nC 近／遠鏡頭　Page Up/Down 換場地　T 調校面板　F2 模型／灰盒\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
-		% NAMES.get(_player_character, _player_character)
+	return "角色：%s（P 換下一個）　畫質：%s（F6 切換）\nC 近／遠鏡頭　Page Up/Down 換場地　T 調校面板　F2 模型／灰盒\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
+		% [NAMES.get(_player_character, _player_character), QUALITY_NAMES[ModelQuality.level]]

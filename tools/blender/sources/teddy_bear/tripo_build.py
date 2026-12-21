@@ -1,7 +1,7 @@
 """Game version of the PO's bear (tripo_source.glb): one closed low-poly skin, baked 1024 atlas, the plush
 characters' eight bones, A-pose rest and one collision proxy per bone.
     Blender -b --factory-startup --python-exit-code 1 --python tools/blender/sources/teddy_bear/tripo_build.py [-- PREVIEW_DIR]
-Writes assets/models/characters/teddy_bear.glb, teddy_bear_colliders.json and teddy_bear_tripo.blend next to this file.
+Writes assets/models/characters/teddy_bear/teddy_bear.glb, teddy_bear_colliders.json and teddy_bear_tripo.blend next to this file.
 The source is in T-pose with the front on Blender -Y and a 65-bone Mixamo rig, which is not used."""
 import bpy, bmesh, json, math, os, sys
 import numpy as np
@@ -9,9 +9,12 @@ from mathutils import Vector, Matrix, Quaternion
 from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.abspath(os.path.join(HERE, "../../../.."))
 sys.path.insert(0, os.path.join(REPO, "tools/blender")); import kit_utils as kit
-DST = os.path.join(REPO, "assets/models/characters"); NAME = "teddy_bear"
+DST = os.path.join(REPO, "assets/models/characters", "teddy_bear"); NAME = "teddy_bear"
 SHOTS = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else ""
 HEIGHT, TRIS, TEX = 1.18, 2950, 1024
+# TIER=medium or high writes only sources/skinned/teddy_bear_<tier>.glb, the start of the finer quality versions.
+TIER = os.environ.get("TIER", "")
+if TIER: TRIS, TEX = {"medium": (7000, 1024), "high": (14000, 2048)}[TIER]
 DROP = math.radians(35)                             # the T-pose arms come down this much for the rest pose
 PART = {0: "torso", 1: "head", 2: "arm", 3: "arm", 4: "leg", 5: "leg"}
 def only(*obs):
@@ -59,7 +62,7 @@ def decimate(goal, group=""):
     md = low.modifiers.new("d", 'DECIMATE'); md.ratio = goal / tris(low); md.use_collapse_triangulate = True
     if group: md.vertex_group = group; md.vertex_group_factor = 1.0; md.invert_vertex_group = True     # weight 1 would lock the area
     bpy.ops.object.modifier_apply(modifier="d"); print("decimated", tris(low), flush=True)
-decimate(7000, "keep")
+decimate(max(7000, TRIS * 1.3), "keep")
 for goal in (TRIS, TRIS - 40, TRIS - 120, TRIS - 300):
     if tris(low) > TRIS: decimate(goal)
 assert tris(low) <= TRIS, tris(low)
@@ -91,7 +94,6 @@ BONES = {"Body": (Vector((0, .025, .13)), Vector((0, .025, .62)), None), "Head":
 for s, n in ((1, "L"), (-1, "R")):
     f = lambda v, s=s: Vector((s * v.x, v.y, v.z))
     BONES["UpperArm_" + n] = (f(SH), f(EL), "Body"); BONES["LowerArm_" + n] = (f(EL), f(TIP), "UpperArm_" + n); BONES["Leg_" + n] = (f(HIP), Vector((s * HIP.x, HIP.y, 0)), "Body")
-assert {n: b[2] for n, b in BONES.items()} == kit.MAIN8
 NAMES = list(BONES); B = {n: i for i, n in enumerate(NAMES)}
 ELBOW_REST = math.radians(17)                       # forearm hangs bent at rest like plush_dog / plush_cow (about 17 degrees)
 def to_rest(n):
@@ -156,7 +158,7 @@ for n in ("L", "R"):
     q = own("Leg_" + n); q = q[q[:, 2] < .16]; a, b = np.percentile(q, 3, axis=0), np.percentile(q, 97, axis=0); a[2], b[2] = 0, .16
     record("Leg_" + n, "box", Matrix.Translation(Vector((a + b) / 2)), size=rnd(b - a))
 print("colliders", {n: (c["shape"], c.get("size") or (c.get("radius"), c.get("height"))) for n, c in out["colliders"].items()})
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "teddy_bear_tripo.blend"))
+if not TIER: bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "teddy_bear_tripo.blend"))
 
 # ---------- preview ----------
 if SHOTS:
@@ -185,6 +187,10 @@ if SHOTS:
 # ---------- export, front on Godot -Z ----------
 for o in (arm, low): o.parent = None; o.matrix_world = Matrix.Rotation(math.pi, 4, 'Z') @ o.matrix_world
 bpy.context.view_layer.update(); kit.apply_transforms([arm, low]); low.parent = arm
+if TIER:
+    bpy.ops.export_scene.gltf(filepath=os.path.join(REPO, "tools/blender/sources/skinned", f"{NAME}_{TIER}.glb"), export_format="GLB", export_yup=True,
+                              export_animations=False, export_image_format="JPEG", export_jpeg_quality=92)
+    print("TIER", TIER, tris(low)); sys.exit(0)
 kit.export_glb(os.path.join(DST, NAME + ".glb"))
 h = arm.matrix_world @ ad.bones["Body"].head_local; shift = Vector((h.x, h.z, -h.y)) - Vector(out["bones"]["Body"]["head"])
 for b in out["bones"].values():

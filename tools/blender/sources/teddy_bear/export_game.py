@@ -1,11 +1,11 @@
 """Phase G: export the game files. Works on a copy in memory, the .blend stays untouched.
     Blender -b tools/blender/sources/teddy_bear/teddy_bear.blend --python-exit-code 1 --python tools/blender/sources/teddy_bear/export_game.py
-Writes assets/models/characters/teddy_bear.glb and teddy_bear_colliders.json."""
+Writes assets/models/characters/teddy_bear/teddy_bear.glb and teddy_bear_colliders.json."""
 import bpy, json, math, os, sys
 from mathutils import Matrix, Vector
 HERE = bpy.path.abspath("//"); REPO = os.path.abspath(os.path.join(HERE, "../../../..")); sys.path.insert(0, os.path.join(REPO, "tools/blender"))
 import kit_utils as kit
-DST = os.path.join(REPO, "assets/models/characters")
+DST = os.path.join(REPO, "assets/models/characters", "teddy_bear")
 spec = json.loads(bpy.context.scene["teddy_colliders"])
 arm = bpy.data.objects["Character_Armature"]; skin = [o for o in bpy.data.collections["Mesh"].all_objects if o.type == 'MESH']
 keep = {arm, *skin}

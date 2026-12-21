@@ -1,6 +1,7 @@
-"""Cuts a skinned character .glb into the 13 rigid parts of docs/BLENDER_PIPELINE.md section 2.
+"""Cuts a character .glb (skinned, or already in separate segments) into the 13 rigid parts of docs/BLENDER_PIPELINE.md section 2.
 
 blender -b --factory-startup --python ragdoll_parts.py -- in.glb out.glb [settings.json]
+An output name that ends in _medium or _high makes that quality version, with the settings of TIERS below.
 
 Each part is one closed mesh whose origin and axes are those of its rigid body in SpazBody, so the
 game can draw it straight on that body. Joints get domes on both sides that sit inside each other.
@@ -8,6 +9,7 @@ Coordinates below are Godot's (x right, y up, -z front); B() converts to Blender
 """
 import json
 import math
+import os
 import sys
 
 import bmesh
@@ -29,10 +31,18 @@ DEFAULTS = {
     "leg_split": None, "arm_width": 0.9, "body_width": 0.86,
     # Height of the neck and size of the head after the cut; None keeps the model's own.
     "neck_to": None, "head_size": 1.0, "cap_rise": 0.09, "hip_rise": 0.035,
-    "upper_arm": 0.17, "lower_arm": 0.22, "foot_forward": 0.0, "source_tris": 2000, "loose_share": None, "round": 8, "leg_radius": 0.07, "limit": 2980, "tail_y": -9.0,
+    "upper_arm": 0.17, "lower_arm": 0.22, "foot_forward": 0.0, "source_tris": 2000, "loose_share": None, "round": 8, "leg_radius": 0.07, "leg_low": 0.128, "limit": 2980, "tail_y": -9.0,
     # Where the belly meets the inside of a foot (x, height). The belly between the feet comes off there,
     # along a slope; None when the feet hang on legs of their own.
     "crotch": None,
+    # A model in separate segments without a skeleton: mesh name -> Head, Body, Arm_L, Arm_R, Foot_L, Foot_R or
+    # Tail (_L is the character's own left, +x in a file that faces -y). "scale" brings its skull to 1.18 m, "shares" says how the triangles are divided.
+    "rounding": 0,  # how often every triangle is split in four along the curve of the surface before the reduction
+    "smoothing": 1,  # finer meshes need more passes of shoulder_smooth for the same effect
+    "tier": False,
+    "paint": None,  # a larger colour texture with the same layout
+    "segments": None, "scale": 1.2, "atlas": 1024,
+    "shares": {"Head": 0.42, "Body": 0.28, "Arm": 0.075, "Foot": 0.055, "Tail": 0.04},
     "elbow_girth": 0.07,  # most the elbow may stand out from the arm's axis; the forearm narrows with it
     "arm_girth": 0.125,  # most an upper arm may stand out from its axis
     "ball": (30, 60),  # rings of the elbow ball, in degrees
@@ -40,6 +50,12 @@ DEFAULTS = {
     # Feet above this height take one colour: the belly patch of the toys reaches down to the instep.
     "instep": 0.07, "seat": 0.3,
     "head_most": 1.25, "shoulder_smooth": 8, "arm_from": 0.03,  # where the arm starts below its joint; its round end lies in the shoulder
+}
+# Finer versions of the same character for faster phones. They go over the character's own settings;
+# a character may correct them in the settings file under "medium" or "high".
+TIERS = {
+    "medium": {"rounding": 1, "source_tris": 5000, "limit": 6000, "round": 14, "ball": (22, 45, 68), "loose_share": None, "plain_arms": False, "smoothing": 3},
+    "high": {"rounding": 2, "source_tris": 10500, "limit": 12000, "round": 22, "ball": (15, 30, 45, 60, 75), "loose_share": None, "plain_arms": False, "smoothing": 6, "atlas": 2048},
 }
 # Physics shapes of SpazBody (docs/DESIGN_ACTIVE.md 1.6) in their body's own frame: axis, half length along it, radius.
 SOLID = {"Head": ((0, 0, 1), 0, 0.23), "Torso": ((0, 0, 1), 0, 0.15), "Pelvis": ((1, 0, 0), 0.06, 0.09)}
@@ -183,7 +199,7 @@ def hold(part, centre, axis, half, radius, loose=False):
             v.co += move * 0.7
 
 
-def cap(bm, uv, tallest, hip_most, fur, head=False, plain=False, body=False, elbow=None, ball=()):
+def cap(bm, uv, tallest, hip_most, fur, head=False, plain=False, body=False, elbow=None, ball=(), even=False):
     """Closes every hole with a dome that bulges away from the mesh. The hole at `elbow` gets a ball that
     fills the bent joint on the lower arm, and a flat cap inside that ball on the upper arm."""
     for ring in loops_of(bm):
@@ -209,6 +225,10 @@ def cap(bm, uv, tallest, hip_most, fur, head=False, plain=False, body=False, elb
         for i, v in enumerate(ring):
             edge = bm.edges.get((v, ring[(i + 1) % len(ring)]))
             beside.append(fur.shade(bm, edge.link_faces[0] if edge and edge.link_faces else v.link_faces[0]))
+        if even:  # one colour, the usual one along the cut
+            usual = np.median(beside, axis=0)
+            best = min(range(len(ring)), key=lambda i: np.linalg.norm(beside[i] - usual))
+            uvs, beside = dict.fromkeys(ring, uvs[ring[best]]), [beside[best]] * len(ring)
         made = [[] for _ in ring]
         if normal.z < -0.8 and centre.z < 0.3:  # under the belly: fur, not the belly patch or the seam
             best = max(range(len(ring)), key=lambda i: abs(ring[i].co.x) - ring[i].co.y)
@@ -270,7 +290,7 @@ def cap(bm, uv, tallest, hip_most, fur, head=False, plain=False, body=False, elb
                     loop[uv].uv = uvs[v] + Vector(((corner & 1) * 0.002, (corner >> 1) * 0.002))
                 made[i].append(face)
             edge = bm.edges.get((v, ring[j]))
-            if edge is not None:
+            if edge is not None and not even:
                 edge.smooth = False  # keeps the outer shading free of the hidden dome
         for faces, colour in zip(made, beside):
             fur.cover(bm, faces, colour)
@@ -296,6 +316,40 @@ def islands(bm):
     return sorted(out, key=len, reverse=True)
 
 
+def round_out(bm):
+    """Splits every triangle in four; the new points lie on the curve that the normals describe (PN triangles),
+    so a coarse ball becomes a round one. The old points, the texture and the bone weights stay."""
+    bm.normal_update()
+    old = {v: v.normal.copy() for v in bm.verts}
+    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=1, use_grid_fill=True)
+    moves = {}
+    for v in bm.verts:
+        if v in old:
+            continue
+        ends = [e.other_vert(v) for e in v.link_edges if e.other_vert(v) in old]
+        if len(ends) != 2:
+            continue
+        a, b = ends
+        along = b.co - a.co
+        out = -(old[a] * along.dot(old[a]) - old[b] * along.dot(old[b])) / 8
+        most = along.length * 0.16
+        moves[v] = out if out.length <= most else out.normalized() * most
+    for v, move in moves.items():
+        v.co += move
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+
+
+def colour_only(mat):
+    """Drops the normal and roughness pictures: the characters' shader reads the colour alone, and in the
+    finer versions the unused ones would only fill the phone's memory."""
+    tree = mat.node_tree
+    shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    for link in [l for l in tree.links if l.to_node == shader and l.to_socket.name in ("Normal", "Roughness", "Metallic")]:
+        tree.links.remove(link)
+    shader.inputs["Roughness"].default_value = 0.9
+    shader.inputs["Metallic"].default_value = 0.0
+
+
 def load(path, cfg):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=path)
@@ -317,12 +371,175 @@ def load(path, cfg):
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in covers], context="FACES")
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.triangulate(bm, faces=bm.faces)
+    for _ in range(cfg["rounding"]):
+        round_out(bm)
     count = len(bm.faces)
     bm.to_mesh(mesh.data)
     bm.free()
     if count > cfg["source_tris"]:
         reduce_to(mesh, cfg["source_tris"], cfg["loose_share"])
+    if cfg["paint"]:
+        for node in mesh.data.materials[0].node_tree.nodes:
+            if node.type == "TEX_IMAGE" and any(l.to_socket.name == "Base Color" for l in node.outputs["Color"].links):
+                label = node.image.name
+                node.image.name += "_old"
+                node.image = bpy.data.images.load(cfg["paint"])
+                node.image.name = label
+    if cfg["tier"]:
+        colour_only(mesh.data.materials[0])
     return mesh, bones
+
+
+def load_segments(path, cfg):
+    """Joins the segments into one mesh on one texture. Every vertex keeps its segment as a vertex group."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=path)
+    found = {cfg["segments"][o.name]: o for o in bpy.data.objects if o.type == "MESH" and o.name in cfg["segments"]}
+    if len(found) != len(cfg["segments"]):
+        raise SystemExit("segments not found: %s" % (set(cfg["segments"].values()) - set(found)))
+    ys = [(found["Body"].matrix_world @ v.co).y for v in found["Body"].data.vertices]
+    place = Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Scale(cfg["scale"], 4) @ Matrix.Translation((0, -(min(ys) + max(ys)) / 2, 0))
+    # The two big textures take the upper half of the atlas, the small ones a quarter of the width each.
+    size = cfg["atlas"]
+    slots = {"Head": (0, 2, 2), "Body": (2, 2, 2), "Arm_L": (0, 1, 1), "Arm_R": (1, 1, 1), "Foot_L": (2, 1, 1), "Foot_R": (3, 1, 1), "Tail": (0, 0, 1)}
+    atlas = np.zeros((size, size, 4), dtype=np.float32)
+    atlas[:, :, 3] = 1.0
+    shares = {n: cfg["shares"][n.split("_")[0]] for n in found}
+    for name, obj in found.items():
+        image = next(n.image for n in obj.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
+        w, h = image.size
+        pixels = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)[:, :, :3]
+        col, row, wide = slots[name]
+        cell = size // 4 * wide
+        world = obj.matrix_world.copy()
+        obj.parent = None
+        obj.matrix_world = Matrix.Identity(4)
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bm.transform(place @ world)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        uv = puv_of(bm)
+        fur = Fur(image, bm)
+        for ring in loops_of(bm):
+            # Where the segments met: closed before the reduction, so these hidden places take few triangles.
+            for _ in range(12):  # the segments were torn apart along the triangles
+                spot = [(ring[i - 1].co + ring[(i + 1) % len(ring)].co) / 2 for i in range(len(ring))]
+                for v, to in zip(ring, spot):
+                    v.co = v.co.lerp(to, 0.5)
+            pole = bm.verts.new(sum((v.co for v in ring), Vector()) / len(ring))
+            if len(ring) > 12 and name == "Body" and pole.co.z > max(v.co.z for v in bm.verts) - 0.12 and abs(pole.co.x) < 0.05:
+                pole.co.z += 0.09  # a neck inside the head: no gap when the character looks up
+            rim = set(ring)
+            spots = []
+            for v in ring:
+                # The paint along a seam is dark: the colour comes from a few steps further out.
+                at, seen = v, set(rim)
+                for _ in range(4):
+                    steps = [e.other_vert(at) for e in at.link_edges if e.other_vert(at) not in seen]
+                    if not steps:
+                        break
+                    at = max(steps, key=lambda c: min((c.co - o.co).length for o in ring))
+                    seen.add(at)
+                spots.append(next(l[uv].uv.copy() for l in at.link_loops))
+            # One colour for the whole hole, the usual one around it.
+            shades = [pixels[int(p.y % 1.0 * h) % h, int(p.x % 1.0 * w) % w] for p in spots]
+            usual = np.median(shades, axis=0)
+            spot = spots[min(range(len(spots)), key=lambda i: np.linalg.norm(shades[i] - usual))]
+            lid = []
+            for i, v in enumerate(ring):
+                try:
+                    lid.append(bm.faces.new((v, ring[(i + 1) % len(ring)], pole)))
+                except ValueError:
+                    continue
+                for l in lid[-1].loops:
+                    l[uv].uv = spot
+            fur.cover(bm, lid, usual)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(obj.data)
+        bm.free()
+        fur.finish(obj.data)
+        whole = obj.copy()
+        whole.data = obj.data.copy()
+        bpy.context.scene.collection.objects.link(whole)
+        decimate(obj, cfg["source_tris"] * shares[name] / sum(shares.values()) / len(obj.data.polygons))
+        baked = repaint(whole, obj, image, cell)
+        atlas[row * size // 4:row * size // 4 + cell, col * size // 4:col * size // 4 + cell, :3] = baked
+        for spot in obj.data.uv_layers.active.data:
+            spot.uv = ((col + spot.uv.x * wide) / 4, (row + spot.uv.y * wide) / 4)
+        obj.vertex_groups.new(name=name).add(range(len(obj.data.vertices)), 1.0, "REPLACE")
+    label = path.rsplit("/", 1)[-1].removesuffix(".glb") + "_basecolor"
+    image = bpy.data.images.new(label, size, size)
+    image.pixels = atlas.ravel()
+    image.pack()
+    mat = bpy.data.materials.new(label.removesuffix("_basecolor"))
+    mat.use_nodes = True
+    tree = mat.node_tree
+    shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    shader.inputs["Roughness"].default_value = 0.9
+    paint = tree.nodes.new("ShaderNodeTexImage")
+    paint.image = image
+    tree.links.new(paint.outputs["Color"], shader.inputs["Base Color"])
+    mesh = found["Body"]
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in found.values():
+        obj.data.materials.clear()
+        obj.data.materials.append(mat)
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = mesh
+    bpy.ops.object.join()
+    for other in [o for o in bpy.data.objects if o != mesh]:
+        bpy.data.objects.remove(other)
+    return mesh
+
+
+def repaint(whole, light, image, size):
+    """New texture coordinates for the reduced mesh, painted from the full one: a reduction drags the old
+    ones across the seams of the texture, which tears eyes and stripes."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 1
+    bpy.ops.object.select_all(action="DESELECT")
+    light.select_set(True)
+    bpy.context.view_layer.objects.active = light
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.02)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    out = bpy.data.images.new("baked", size, size)
+    for obj, source in ((whole, image), (light, out)):
+        mat = bpy.data.materials.new("paint")
+        mat.use_nodes = True
+        tree = mat.node_tree
+        tree.nodes.clear()
+        paint = tree.nodes.new("ShaderNodeTexImage")
+        paint.image = source
+        tree.nodes.active = paint
+        if obj is whole:
+            glow, end = tree.nodes.new("ShaderNodeEmission"), tree.nodes.new("ShaderNodeOutputMaterial")
+            tree.links.new(paint.outputs["Color"], glow.inputs["Color"])
+            tree.links.new(glow.outputs["Emission"], end.inputs["Surface"])
+        obj.data.materials.clear()
+        obj.data.materials.append(mat)
+    whole.select_set(True)
+    bpy.ops.object.bake(type="EMIT", use_selected_to_active=True, cage_extrusion=0.03, max_ray_distance=0.08, margin=8)
+    bpy.data.objects.remove(whole)
+    return np.array(out.pixels[:], dtype=np.float32).reshape(size, size, 4)[:, :, :3]
+
+
+def segment_arms(bm, inside):
+    """Shoulder end, elbow and tip on the axis of each arm segment."""
+    arms = {}
+    for side, name in ((-1, "Arm_L"), (1, "Arm_R")):
+        spots = sorted((v.co.copy() for v in bm.verts if inside(v, name)), key=lambda c: c.x * side)
+        near, far = spots[0].x, spots[-1].x
+        ends = []
+        for low, high in ((0.2, 0.4), (0.7, 0.9)):
+            some = [c for c in spots if low <= (c.x - near) / (far - near) <= high]
+            ends.append(Vector([(min(c[i] for c in some) + max(c[i] for c in some)) / 2 for i in range(3)]))
+        along = (ends[1] - ends[0]) / (ends[1].x - ends[0].x)
+        arms[side] = (ends[0] + along * (near - ends[0].x), ends[0] + along * (far - ends[0].x))
+    return arms
 
 
 def reduce_to(obj, target, loose_share):
@@ -459,9 +676,9 @@ def bone(bones, *names):
 
 
 def build(source, target, cfg):
-    mesh, bones = load(source, cfg)
+    mesh, bones = (load_segments(source, cfg), {}) if cfg["segments"] else load(source, cfg)
     names = [g.name for g in mesh.vertex_groups]
-    arm_names = {-1: ("UpperArm_L", "LowerArm_L", "Hand_L"), 1: ("UpperArm_R", "LowerArm_R", "Hand_R")}
+    arm_names = {-1: ("UpperArm_L", "LowerArm_L", "Hand_L", "Arm_L"), 1: ("UpperArm_R", "LowerArm_R", "Hand_R", "Arm_R")}
     bm = bmesh.new()
     bm.from_mesh(mesh.data)
     deform, uv = bm.verts.layers.deform.verify(), bm.loops.layers.uv.verify()
@@ -473,7 +690,9 @@ def build(source, target, cfg):
         return sum(w for g, w in v[deform].items() if names[g] in wanted)
 
     arms = {}
-    for side in (-1, 1):
+    for side, (start, tip) in segment_arms(bm, lambda v, name: weight(v, (name,)) > 0.5).items() if cfg["segments"] else ():
+        arms[side] = (start, start.lerp(tip, cfg["upper_arm"] / (cfg["upper_arm"] + cfg["lower_arm"])), tip)
+    for side in () if cfg["segments"] else (-1, 1):
         start, hint = bone(bones, *[n for n in arm_names[side] if n != ("LowerArm_L" if side < 0 else "LowerArm_R")])
         near = [v.co for v in bm.verts if weight(v, arm_names[side]) > 0.5]
         tip = max(near, key=lambda c: (c - start).length)
@@ -481,8 +700,7 @@ def build(source, target, cfg):
         elbow = start + along * cfg["upper_arm"] / (cfg["upper_arm"] + cfg["lower_arm"])
         arms[side] = (start, elbow, tip)
 
-    head_bone = bone(bones, "Head")[0]
-    neck = cfg["neck"] if cfg["neck"] else head_bone.z
+    neck = cfg["neck"] if cfg["neck"] else bone(bones, "Head")[0].z
 
     def cut(faces, point, normal):
         faces = [f for f in faces if f.is_valid]
@@ -491,7 +709,7 @@ def build(source, target, cfg):
 
     body = islands(bm)[0]
     tag = bm.faces.layers.int.new("loose")
-    for group in islands(bm)[1:]:
+    for group in [] if cfg["segments"] else islands(bm)[1:]:
         for f in group:
             f[tag] = 1
     planes = {}
@@ -507,6 +725,9 @@ def build(source, target, cfg):
     for height in (neck, cfg["waist"], cfg["hip"], cfg["leg_split"] or cfg["hip"]):
         zone = [f for f in bm.faces if not f[tag] and not any(
             weight(v, arm_names[s]) > 0.4 and (v.co - planes[s][0]).dot(planes[s][1]) > 1e-4 for s in arms for v in f.verts)]
+        if cfg["segments"]:
+            wanted = ("Foot_L", "Foot_R") if height == cfg["hip"] else ("Body",) if height != neck else ()
+            zone = [f for f in zone if weight(f.verts[0], wanted) > 0.5]
         cut(zone, Vector((0, 0, height)), Vector((0, 0, 1)))
 
     slopes = {}
@@ -518,6 +739,14 @@ def build(source, target, cfg):
 
     def label(centre, faces):
         verts = {v for f in faces for v in f.verts}
+        if cfg["segments"]:
+            own = names[max(next(iter(verts))[deform].items(), key=lambda pair: pair[1])[0]]
+            if own in ("Head", "Tail"):
+                return "Head" if own == "Head" else "Pelvis"
+            if own.startswith("Foot"):
+                return own if centre.z < cfg["hip"] else "Shank"
+            if own == "Body":
+                return "Torso" if centre.z > cfg["waist"] else "Pelvis" if centre.z > (cfg["leg_split"] or cfg["hip"]) else "Shank"
         for side in arms:
             if sum(weight(v, arm_names[side]) for v in verts) / len(verts) > 0.2 and (centre - planes[side][0]).dot(planes[side][1]) > 0:
                 tail = "_L" if side < 0 else "_R"
@@ -552,6 +781,7 @@ def build(source, target, cfg):
         part = bmesh.new()
         puv = part.loops.layers.uv.new("UVMap")
         part.verts.layers.int.new("inner")
+        part.verts.layers.int.new("tail")
         copies = {}
         for f in faces:
             verts = [copies.setdefault(v, None) or copies.__setitem__(v, part.verts.new(v.co)) or copies[v] for v in f.verts]
@@ -560,17 +790,21 @@ def build(source, target, cfg):
             except ValueError:
                 continue
             new.smooth = True
+            if cfg["segments"] and weight(f.verts[0], ("Tail",)) > 0.5:
+                for v in new.verts:
+                    v[part.verts.layers.int["tail"]] = 1
             for a, b in zip(new.loops, f.loops):
                 a[puv].uv = b[uv].uv
         # Crumbs left by the cut (a few faces on the wrong side) would each get their own dome.
         for crumb in islands(part)[1:]:
             if len(crumb) < 6 and any(e.is_boundary for f in crumb for e in f.edges):
                 bmesh.ops.delete(part, geom=crumb, context="FACES")
-        cap(part, puv, cfg["cap_rise"], cfg["hip_rise"], fur, name == "Head", base_of(name) == "Foot" or (cfg["plain_arms"] and "Arm" in name), name in ("Torso", "Pelvis"),
-            planes[-1 if name.endswith("_L") else 1][2] if "Arm" in name else None, cfg["ball"] if base_of(name) == "LowerArm" else ())
+        cap(part, puv, cfg["cap_rise"], cfg["hip_rise"], fur, name == "Head", (base_of(name) == "Foot" and not cfg["segments"]) or (cfg["plain_arms"] and "Arm" in name), name in ("Torso", "Pelvis"),
+            planes[-1 if name.endswith("_L") else 1][2] if "Arm" in name else None, cfg["ball"] if base_of(name) == "LowerArm" else (),
+            bool(cfg["segments"]) and base_of(name) == "Foot")
         if name == "Torso":
             # The arm holes tear along the coarse faces; smooth the torn edge and its cap into a shoulder.
-            for _ in range(cfg["shoulder_smooth"]):
+            for _ in range(cfg["shoulder_smooth"] * cfg["smoothing"]):
                 for v, to in [(v, sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges))
                               for v in part.verts if v.link_edges and cfg["waist"] + 0.02 < v.co.z < neck - 0.01
                               and any((v.co - arms[s][0]).length < 0.2 and v.co.x * s > 0.1 for s in arms)]:
@@ -592,7 +826,7 @@ def build(source, target, cfg):
             place = frame(name, side)
             for v in part.verts:
                 v.co.z += math.copysign(length, v.co.z) if abs(v.co.z) > 1e-5 else 0.0
-                v.co.z = max(v.co.z, -0.128)  # not into the floor
+                v.co.z = max(v.co.z, -cfg["leg_low"])  # not into the floor
                 v.co = place.translation + v.co
             for f in part.faces:
                 f.smooth = True
@@ -654,6 +888,8 @@ def build(source, target, cfg):
         for v in part.verts:
             if base == "Head":
                 v.co = Vector((0, v.co.y * 0.0, neck_to)) + (v.co - Vector((0, 0, neck))) * cfg["head_size"]
+            elif base == "Pelvis" and v[part.verts.layers.int["tail"]]:
+                v.co.y += (1.0 - cfg["body_width"]) * 0.25  # with the narrower seat, in its own shape
             elif base in ("Torso", "Pelvis"):
                 if v.co.z > cfg["waist"]:
                     v.co.z = cfg["waist"] + (v.co.z - cfg["waist"]) * (neck_to - cfg["waist"]) / (neck - cfg["waist"])
@@ -684,7 +920,7 @@ def build(source, target, cfg):
     total = sum(len(p.faces) for p in pieces.values())
     if total > cfg["limit"]:
         # Reduced again after the cut, rims and belly patches would tear: start over from a lighter whole.
-        fewer = int(cfg["source_tris"] - max(12, (total - cfg["limit"]) * 0.45))
+        fewer = int(cfg["source_tris"] - max(12, (total - cfg["limit"]) * (0.8 if cfg["tier"] else 0.45)))
         if fewer < 300:
             raise SystemExit("cannot get below %d triangles" % cfg["limit"])
         return build(source, target, dict(cfg, source_tris=fewer))
@@ -720,7 +956,14 @@ def build(source, target, cfg):
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
+    name = args[1].rsplit("/", 1)[-1].removesuffix(".glb")
+    tier = next((t for t in TIERS if name.endswith("_" + t)), None)
+    own = json.load(open(args[2])).get(name.removesuffix("_%s" % tier), {}) if len(args) > 2 else {}
     cfg = dict(DEFAULTS)
-    if len(args) > 2:
-        cfg.update(json.load(open(args[2])).get(args[1].rsplit("/", 1)[-1].removesuffix(".glb"), {}))
+    cfg.update({key: value for key, value in own.items() if key not in TIERS})
+    if tier:
+        cfg.update(TIERS[tier], tier=True)
+        cfg.update(own.get(tier, {}))
+        if cfg["paint"]:  # named from the folder of the settings file
+            cfg["paint"] = os.path.join(os.path.dirname(os.path.abspath(args[2])), cfg["paint"])
     build(args[0], args[1], cfg)

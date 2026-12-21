@@ -202,7 +202,6 @@ func _make_bar() -> Node3D:
 		paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		paint.billboard_keep_scale = true
 		paint.render_priority = i
-		paint.cast_shadow = false
 		part.material_override = paint
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivot.add_child(part)

@@ -1,6 +1,7 @@
 """Makes the plush cat or raccoon from the plush dog: other ears, muzzle, tail, markings and fur colour.
 
-blender -b --factory-startup --python plush_variant.py -- cat|raccoon skinned/plush_dog.glb out.glb
+blender -b --factory-startup --python plush_variant.py -- cat|raccoon skinned/plush_dog.glb out.glb [dog_texture]
+dog_texture: a larger colour texture of the dog to start from (the 2048 one of the high quality version).
 The result still has the dog's bones; tools/blender/ragdoll_parts.py then cuts it into rigid parts.
 """
 import math
@@ -37,7 +38,7 @@ def paint(look):
     nose = box(0.72, 0.83, 0.535, 0.655)
     tag = (u - 0.04) ** 2 + (v - 0.51) ** 2 < 0.043 ** 2
     collar = box(0.495, 0.61, 0.10, 0.49) & (rgb[..., 1] < 0.36 * rgb[..., 0])
-    for _ in range(3):  # over the soft edge of the band, not the body fur around it
+    for _ in range(3 * w // 1024):  # over the soft edge of the band, not the body fur around it
         collar |= np.roll(collar, 1, 0) | np.roll(collar, -1, 0) | np.roll(collar, 1, 1) | np.roll(collar, -1, 1)
     fur = (sat > 0.42) & ~nose
     mean = np.median(rgb[fur & ~tag & ~collar], axis=0)
@@ -115,11 +116,17 @@ class Maker:
         face(rings[-1], colours[-1])
 
 
-def main(kind, source, target):
+def main(kind, source, target, texture=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=source)
     for extra in [o for o in bpy.data.objects if o.name.startswith("Icosphere")]:
         bpy.data.objects.remove(extra)
+    if texture:
+        image = next(i for i in bpy.data.images if i.name.endswith("basecolor"))
+        name = image.name
+        image.user_remap(bpy.data.images.load(texture))
+        bpy.data.images.remove(image)
+        bpy.data.images[os.path.basename(texture)].name = name
     mesh = next(o for o in bpy.data.objects if o.type == "MESH")
     bm = bmesh.new()
     bm.from_mesh(mesh.data)
