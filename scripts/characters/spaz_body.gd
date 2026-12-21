@@ -693,6 +693,45 @@ func _cap_speeds() -> void:
 
 
 ## The ball counts as feet. Once it is gone, the trunk lying on the ground does (spazfactory.py:141-155).
+## Another character touching this one's head, torso, pelvis or ball with any of its parts, or null.
+func _touched_by_character() -> SpazBody:
+	for part: int in CORE_COUNT:
+		var state: PhysicsDirectBodyState3D = _states[part]
+		for index: int in state.get_contact_count():
+			var other: SpazBody = SpazBody.of(state.get_contact_collider_object(index))
+			if other != null and other != self and not other.dead and not other.carried and not carried:
+				return other
+	return null
+
+
+## A character walking into this one leans its drive on it: balls pressing on each other only rub (a
+## spinning ball climbs the other instead of pushing), and a runner's arms reach first, so the push is
+## handed over directly, along the way the other walks while this one is ahead of it. Walking back
+## against it cancels the push, so two characters walking into each other stay locked.
+func _take_shove(other: SpazBody) -> void:
+	var heading: Vector3 = Vector3(other._direction.x, 0.0, other._direction.y)
+	var ahead: Vector3 = torso().global_position - other.torso().global_position
+	ahead.y = 0.0
+	if heading.length_squared() < 0.04 or ahead.length_squared() < 0.0001:
+		return
+	var drive: float = minf(1.0, heading.length()) * minf(1.0, other.balance / 100.0)
+	heading = heading.normalized()
+	var facing: float = heading.dot(ahead.normalized())
+	var against: float = clampf(-Vector3(_direction.x, 0.0, _direction.y).dot(heading), 0.0, 1.0)
+	if facing <= 0.3 or against >= 1.0:
+		return
+	# Pushed toward a speed rather than with a set force: a set force either stalls on the ball's hold or,
+	# once the ball rolls, sends the body off as fast as the pusher walks.
+	var goal: float = lerpf(config.shove_walk_speed, config.shove_run_speed, clampf(other.run_gas, 0.0, 1.0)) \
+		* drive * facing * (1.0 - against)
+	var along: float = _states[Part.TORSO].linear_velocity.dot(heading)
+	var force: Vector3 = heading * clampf((goal - along) * config.shove_gain, 0.0, config.shove_force)
+	if force == Vector3.ZERO:
+		return
+	PhysicsServer3D.body_apply_central_force(parts[Part.TORSO].get_rid(), force)
+	PhysicsServer3D.body_apply_central_force(other.parts[Part.TORSO].get_rid(), -force * 0.5)
+
+
 func _has_footing() -> bool:
 	if _ball_size > 0.0:
 		return _ball_contact()
@@ -812,6 +851,14 @@ func _update_roller(velocity: Vector3, out: bool, moving: bool, steps: float) ->
 	for axis: int in 3:
 		PhysicsServer3D.generic_6dof_joint_set_param(motor, axis, PhysicsServer3D.G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY, wheel[axis])
 	var strength: float = snappedf(minf(1.0, balance / 100.0), 0.05)
+	# Standing still, the ball motor holds at zero speed with its full force, which a walker's equal force
+	# cannot beat. Leaning on another character's body gives way, so characters push each other.
+	var idle: bool = _direction.length() < 0.2
+	var leaning: SpazBody = _touched_by_character()
+	var give: float = config.pushed_hold_scale if idle and footing and leaning != null else 1.0
+	if footing and leaning != null:
+		_take_shove(leaning)
+	strength = snappedf(strength * give, 0.05)
 	var torque: float = strength * (config.ice_motor_force if _on_ice else config.motor_force)
 	if torque != _last_motor:
 		_last_motor = torque
@@ -823,7 +870,7 @@ func _update_roller(velocity: Vector3, out: bool, moving: bool, steps: float) ->
 		brake = 1.0
 	elif footing and not out:
 		var amount: float = minf(1.0, _direction.length() * 5.0)
-		brake = (1.0 - amount * amount * amount) * (1.0 - run_gas) * config.brake_idle_scale
+		brake = (1.0 - amount * amount * amount) * (1.0 - run_gas) * config.brake_idle_scale * give
 	brake = snappedf(brake, 0.02)
 	var roller: RID = _joints[J_ROLLER]
 	if brake != _last_brake:
