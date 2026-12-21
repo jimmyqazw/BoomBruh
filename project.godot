@@ -109,7 +109,10 @@ Object(InputEventKey,"physical_keycode":32),
 Object(InputEventKey,"physical_keycode":74),
 Object(InputEventKey,"physical_keycode":76),
 Object(InputEventKey,"physical_keycode":73),
-Object(InputEventJoypadMotion,"device":0,"axis":4,"axis_value":1.0)
+Object(InputEventJoypadMotion,"device":0,"axis":4,"axis_value":1.0),
+Object(InputEventJoypadMotion,"device":0,"axis":5,"axis_value":1.0),
+Object(InputEventJoypadButton,"device":0,"button_index":9),
+Object(InputEventJoypadButton,"device":0,"button_index":10)
 ]
 }
 
@@ -189,7 +192,10 @@ Object(InputEventKey,"physical_keycode":4194438),
 Object(InputEventKey,"physical_keycode":4194439),
 Object(InputEventKey,"physical_keycode":4194440),
 Object(InputEventKey,"physical_keycode":4194441),
-Object(InputEventJoypadMotion,"device":1,"axis":4,"axis_value":1.0)
+Object(InputEventJoypadMotion,"device":1,"axis":4,"axis_value":1.0),
+Object(InputEventJoypadMotion,"device":1,"axis":5,"axis_value":1.0),
+Object(InputEventJoypadButton,"device":1,"button_index":9),
+Object(InputEventJoypadButton,"device":1,"button_index":10)
 ]
 }
 
@@ -234,7 +240,7 @@ joypads/ignore_joypad_on_unfocused_application=true
 3d_physics/layer_1="world_solid"
 3d_physics/layer_2="world_hazard"
 3d_physics/layer_3="character_body"
-3d_physics/layer_4="character_ragdoll"
+3d_physics/layer_4="character_limb"
 3d_physics/layer_5="bomb_body"
 3d_physics/layer_6="explosion_area"
 3d_physics/layer_7="pickup_item"
@@ -244,6 +250,7 @@ joypads/ignore_joypad_on_unfocused_application=true
 
 3d/default_gravity=20.0
 3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=120
 
 [rendering]
 

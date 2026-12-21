@@ -86,8 +86,8 @@ func _teams() -> void:
 	await _seconds(1.2)
 	_unprotect(director)
 	_ends.clear()
-	var one: CharacterBody3D = _actor(director, 1)
-	var three: CharacterBody3D = _actor(director, 3)
+	var one: SpazBody = _actor(director, 1)
+	var three: SpazBody = _actor(director, 3)
 	_hit(three, one)
 	await _frames(6)  # 0.1 s later, still inside the 0.5 s end delay
 	_hit(one, three)
@@ -125,8 +125,8 @@ func _elimination() -> void:
 	await _frames(2)
 	director = await _start(_rule("elimination"), 2)
 	_ends.clear()
-	var one: CharacterBody3D = _actor(director, 1)
-	var two: CharacterBody3D = _actor(director, 2)
+	var one: SpazBody = _actor(director, 1)
+	var two: SpazBody = _actor(director, 2)
 	_hit(two, one)
 	_hit(one, two)
 	await _seconds(0.7)
@@ -183,7 +183,7 @@ func _edges() -> void:
 		await _frames(2)
 	var director: MatchDirector = await _start(_rule("deathmatch"), 2)
 	_ends.clear()
-	var victim: CharacterBody3D = _actor(director, 2)
+	var victim: SpazBody = _actor(director, 2)
 	for i: int in 30:
 		_hit(victim, _actor(director, 1))
 		await _frames(3)
@@ -220,7 +220,7 @@ func _start(rule: GameModeRule, players: int, team_of: Array[int] = []) -> Match
 
 ## Kills member `victim`: by member `killer`, -1 for an own bomb, 0 for a plain fall.
 func _kill(director: MatchDirector, victim: int, killer: int) -> void:
-	var body: CharacterBody3D = _actor(director, victim)
+	var body: SpazBody = _actor(director, victim)
 	if body == null:
 		_check(false, "member %d is alive to be killed" % victim)
 		return
@@ -232,29 +232,30 @@ func _kill(director: MatchDirector, victim: int, killer: int) -> void:
 		EventBus.publish_entity_fell_out(body)
 
 
-func _hit(target: CharacterBody3D, source: CharacterBody3D) -> void:
+func _hit(target: SpazBody, source: SpazBody) -> void:
 	if target != null:
 		EventBus.publish_entity_hit(target, 10000.0, 0.0, source, &"punch")
 
 
-func _actor(director: MatchDirector, id: int) -> CharacterBody3D:
+func _actor(director: MatchDirector, id: int) -> SpazBody:
 	var member: TeamManager.Member = director.teams.member(id)
 	return member.actor() if member != null and member.alive else null
 
 
 func _unprotect(director: MatchDirector) -> void:
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 
 
 func _seconds(s: float) -> void:
-	await _frames(roundi(s * Engine.physics_ticks_per_second))
+	await _frames(roundi(s * 60.0))
 
 
+## Counts are in 60ths of a second.
 func _frames(n: int) -> void:
-	for i: int in n:
+	for i: int in roundi(n * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ThemeConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/theme_config.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/materials/patterns/denim.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+theme_id = &"denim"
+display_name = "牛仔布"
+order = 1
+recolor = true
+primary_color = Color(0.2, 0.27, 0.37, 1)
+secondary_color = Color(0.74, 0.67, 0.55, 1)
+rim_light_energy = 0.25
+pattern = ExtResource("2")
+pattern_strength = 0.75
+pattern_bump = 0.35
+pattern_tiles = 5.0
+roughness = 0.92
+specular = 0.3
+metallic = 0.0
+rim_color = Color(0.7, 0.8, 0.95, 1)
+rim_power = 3.5

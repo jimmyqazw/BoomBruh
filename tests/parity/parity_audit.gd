@@ -67,11 +67,6 @@ var _t: float = 0.0
 var _subjects: Dictionary[String, Node3D] = {}
 var _samples: Dictionary = {}
 var _events: Dictionary = {}
-var _rag_offset: Dictionary[String, Vector3] = {}
-var _last_stand: Dictionary[String, Vector3] = {}
-## Standing half height per subject. A ragdolled character swaps its capsule for a small sphere
-## proxy, so reading the shape then would shift every knocked-down sample by 0.21 m (T-298).
-var _half: Dictionary[String, float] = {}
 var _pressed: Dictionary[StringName, bool] = {}
 var _floor: StaticBody3D
 ## Long M3 fights sample every n-th physics frame to keep traces small.
@@ -164,9 +159,6 @@ func _begin() -> void:
 	_subjects.clear()
 	_samples = {}
 	_events = {}
-	_rag_offset.clear()
-	_last_stand.clear()
-	_half.clear()
 	_every = 1
 	_tick = 0
 
@@ -242,12 +234,12 @@ func _run_key(on: bool) -> void:
 
 # ------------------------------------------------------------------- subjects
 func _spawn(subject: String, x: float, facing_x: float = 1.0, foot_y: float = 0.0, slot: int = 1,
-		z: float = 0.0, config: CharacterConfig = null) -> CharacterBody3D:
-	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+		z: float = 0.0, config: CharacterConfig = null) -> SpazBody:
+	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	if config != null:
 		(actor.get_node("Health") as HealthComponent).character_config = config
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot
-	actor.position = Vector3(x, foot_y + _half_height(actor) + 0.02, z)
+	actor.position = Vector3(x, foot_y + SpazBody.STAND_HEIGHT + 0.02, z)
 	# Forward is -Z; yaw -90 degrees faces +X.
 	actor.rotation.y = -PI * 0.5 if facing_x >= 0.0 else PI * 0.5
 	_fixtures.add_child(actor)
@@ -271,9 +263,12 @@ func _track(subject: String, body: Node3D) -> void:
 		_samples[subject] = []
 
 
-func _half_height(actor: CharacterBody3D) -> float:
-	var shape: CapsuleShape3D = (actor.get_node("Collision") as CollisionShape3D).shape as CapsuleShape3D
-	return shape.height * 0.5 if shape != null else 0.8
+func _head_top(actor: SpazBody) -> float:
+	var head: RigidBody3D = actor.head()
+	for child: Node in head.get_children():
+		if child is CollisionShape3D and (child as CollisionShape3D).shape is SphereShape3D:
+			return (child as CollisionShape3D).global_position.y + ((child as CollisionShape3D).shape as SphereShape3D).radius
+	return head.global_position.y
 
 
 func _bomb_radius(bomb: RigidBody3D) -> float:
@@ -293,28 +288,14 @@ func _sample() -> void:
 		var hp: float = 100.0
 		var ko: float = 0.0
 		var held: float = 0.0
-		if body is CharacterBody3D:
-			var actor: CharacterBody3D = body
-			if not _half.has(subject) and (actor.get_node("Collision") as CollisionShape3D).shape is CapsuleShape3D:
-				_half[subject] = _half_height(actor)
-			var half: float = _half.get(subject, _half_height(actor))
-			var ragdoll: RagdollComponent = actor.get_node_or_null("Ragdoll") as RagdollComponent
+		if body is SpazBody:
+			var actor: SpazBody = body
 			var health: HealthComponent = actor.get_node_or_null("Health") as HealthComponent
 			var carry: CarryComponent = actor.get_node_or_null("Carry") as CarryComponent
-			var pelvis: RigidBody3D = ragdoll.get_physics_body() if _live(ragdoll) else null
-			if _live(ragdoll) and ragdoll.is_ragdolled() and _live(pelvis):
-				if not _rag_offset.has(subject):
-					_rag_offset[subject] = pelvis.global_position - _last_stand.get(subject, pos)
-				pos = pelvis.global_position - _rag_offset[subject]
-				vel = pelvis.linear_velocity
-				ko = 1.0
-			else:
-				_rag_offset.erase(subject)
-				_last_stand[subject] = pos
-				vel = actor.velocity
-				if _live(ragdoll) and ragdoll.is_ragdolled():
-					ko = 1.0
-			pos.y -= half
+			# Like the original's node.position: the rolling ball, down to the soles.
+			pos = actor.parts[SpazBody.Part.ROLLER].global_position + Vector3.DOWN * actor.config.roller_radius
+			vel = actor.velocity
+			ko = 1.0 if actor.is_knocked_out() else 0.0
 			if _live(health):
 				var max_hp: float = health.character_config.max_health if is_instance_valid(health.character_config) else 100.0
 				hp = 100.0 * health.current_health / maxf(max_hp, 0.001)
@@ -332,8 +313,8 @@ func _live(node: Variant) -> bool:
 		and not (node as Node).is_queued_for_deletion()
 
 
-func _actor(subject: String) -> CharacterBody3D:
-	return _subjects.get(subject) as CharacterBody3D
+func _actor(subject: String) -> SpazBody:
+	return _subjects.get(subject) as SpazBody
 
 
 func _carry(subject: String) -> CarryComponent:
@@ -373,9 +354,9 @@ func _play(scenario: String) -> String:
 			_mark("start")
 			await _wait(2.0)
 		"idle":
-			var a: CharacterBody3D = _spawn("a", 0.0)
+			var a: SpazBody = _spawn("a", 0.0)
 			await _wait(2.5)
-			_mark("head_top", snappedf(a.global_position.y + _half_height(a), 0.0001))
+			_mark("head_top", snappedf(_head_top(a), 0.0001))
 		"bomb_rest":
 			_bomb("k", 0.0, 1.0)
 			_mark("start")
@@ -464,7 +445,7 @@ func _play(scenario: String) -> String:
 		"spawn_protect":
 			var k: BombBase = _bomb("k", -0.5)
 			await _wait(0.4)
-			var fresh: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, 2)
+			var fresh: SpazBody = _spawn("b", 0.0, -1.0, 0.0, 2)
 			# Mirrors the original probe's Spaz(start_invincible=True), as match spawners do.
 			(fresh.get_node("Health") as HealthComponent).grant_spawn_protection()
 			await _wait(0.3)
@@ -507,7 +488,7 @@ func _play(scenario: String) -> String:
 		"grab_reach":
 			await _sc_grab_reach()
 		"fall_damage":
-			var a: CharacterBody3D = _spawn("a", 0.0, 1.0, 6.0)
+			var a: SpazBody = _spawn("a", 0.0, 1.0, 6.0)
 			await _wait(0.05)
 			var health: HealthComponent = a.get_node("Health") as HealthComponent
 			health.apply_hit(0.0, health.character_config.stun_threshold)
@@ -524,8 +505,8 @@ func _play(scenario: String) -> String:
 
 func _sc_punch(run: float, move: float) -> void:
 	var start: float = (-11.5 if run > 0.0 else -6.0) if move > 0.0 else -0.8
-	var a: CharacterBody3D = _spawn("a", start)
-	var b: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, 2)
+	var a: SpazBody = _spawn("a", start)
+	var b: SpazBody = _spawn("b", 0.0, -1.0, 0.0, 2)
 	await _wait(1.1)
 	if move > 0.0:
 		_run_key(run > 0.0)
@@ -546,7 +527,7 @@ func _sc_punch(run: float, move: float) -> void:
 
 
 func _sc_blast(fraction: float, scene: PackedScene = BOMB, radius: float = BLAST_RADIUS) -> void:
-	var b: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, 2)
+	var b: SpazBody = _spawn("b", 0.0, -1.0, 0.0, 2)
 	await _wait(1.1)
 	# Typed bombs use the original's 0.3 m spawn height (the land mine is flat, not a sphere).
 	var k: BombBase = _bomb("k", -fraction * radius, -1.0 if scene == BOMB else 0.3, scene)
@@ -576,7 +557,7 @@ func _sc_chain() -> void:
 
 
 func _sc_throw(hold_s: float, run: float, move: float, throw_with: String) -> void:
-	var a: CharacterBody3D = _spawn("a", -10.0 if move > 0.0 else 0.0)
+	var a: SpazBody = _spawn("a", -10.0 if move > 0.0 else 0.0)
 	await _wait(1.1)
 	if move > 0.0:
 		_run_key(run > 0.0)
@@ -608,7 +589,7 @@ func _sc_throw(hold_s: float, run: float, move: float, throw_with: String) -> vo
 
 
 func _sc_throw_aim() -> void:
-	var a: CharacterBody3D = _spawn("a", 0.0)
+	var a: SpazBody = _spawn("a", 0.0)
 	await _wait(1.1)
 	_mark("bomb_press")
 	await _tap(&"p1_bomb")
@@ -630,8 +611,8 @@ func _sc_grab_reach() -> void:
 	var hits: Array = []
 	for i: int in range(12):
 		var d: float = snappedf(0.5 + 0.1 * i, 0.01)
-		var a: CharacterBody3D = _spawn("a%d" % i, -d)
-		var b: CharacterBody3D = _spawn("b%d" % i, 0.0, -1.0, 0.0, 2)
+		var a: SpazBody = _spawn("a%d" % i, -d)
+		var b: SpazBody = _spawn("b%d" % i, 0.0, -1.0, 0.0, 2)
 		await _wait(1.1)
 		var health: HealthComponent = b.get_node("Health") as HealthComponent
 		health.apply_hit(0.0, health.character_config.stun_threshold)
@@ -655,11 +636,10 @@ func _sc_grab_reach() -> void:
 
 
 func _sc_impact(speed: float) -> void:
-	var b: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, 2)
+	var b: SpazBody = _spawn("b", 0.0, -1.0, 0.0, 2)
 	await _wait(1.1)
-	var shape: CapsuleShape3D = (b.get_node("Collision") as CollisionShape3D).shape as CapsuleShape3D
-	var head_y: float = b.global_position.y + _half_height(b) - (shape.radius if shape != null else 0.23)
-	var gravity: float = absf(b.get_gravity().y)
+	var head_y: float = b.head().global_position.y
+	var gravity: float = absf(b.torso().get_gravity().y)
 	var flight: float = 2.0 / speed
 	var k: BombBase = _bomb("k", -2.0, head_y)
 	k.freeze = false
@@ -911,10 +891,10 @@ func _sc_bots(kind: String) -> String:
 	# comparison, like bomb dodging, so only the original's single-hit knockdowns remain.
 	var stats: CharacterConfig = (load("res://config/character_config.tres") as CharacterConfig).duplicate()
 	stats.stun_threshold = 1.0e6
-	var dummy: CharacterBody3D = _spawn("b", 0.0, -1.0, 0.0, ControlSource.MAX_SEATS, 0.0, stats)
+	var dummy: SpazBody = _spawn("b", 0.0, -1.0, 0.0, ControlSource.MAX_SEATS, 0.0, stats)
 	await _wait(1.1)
 	var health: HealthComponent = dummy.get_node("Health") as HealthComponent
-	var bots: Array[CharacterBody3D] = []
+	var bots: Array[SpazBody] = []
 	var punches: Array = []
 	var bombs: Array = []
 	var hits: Array = []
@@ -934,11 +914,11 @@ func _sc_bots(kind: String) -> String:
 	_fixtures.child_entered_tree.connect(on_child)
 	for i: int in range(BOT_COUNT):
 		var angle: float = deg_to_rad(45.0 + 90.0 * i)
-		var bot: CharacterBody3D = AIBrain.spawn(_fixtures,
+		var bot: SpazBody = AIBrain.spawn(_fixtures,
 			Vector3(BOT_RING * cos(angle), 0.0, BOT_RING * sin(angle)), profile)
 		if bot == null:
 			continue
-		bot.position.y = _half_height(bot) + 0.02
+		bot.position.y = SpazBody.STAND_HEIGHT + 0.02
 		var brain: AIBrain = bot.get_node("Brain") as AIBrain
 		brain.dodge_bombs = false  # project-only behaviour, off for the comparison (PLAN.md §7)
 		# bs_probe counts every press past the cooldown, and a press while holding a bomb throws
@@ -960,7 +940,7 @@ func _sc_bots(kind: String) -> String:
 	_mark("hits", hits)
 	var fell: int = 0
 	var dead: int = 0
-	for bot: CharacterBody3D in bots:
+	for bot: SpazBody in bots:
 		if not _live(bot):
 			dead += 1
 			continue

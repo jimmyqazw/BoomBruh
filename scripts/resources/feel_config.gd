@@ -5,30 +5,17 @@ extends Resource
 @export_group("Movement")
 @export var walk_speed: float = 2.3
 @export var run_speed: float = 6.5
-## Start-up acceleration up to walk speed (also the first stage of a run start).
-@export var walk_acceleration: float = 18.0
-## Second stage of a run start: from walk speed up to run speed (original two-stage start).
-@export var run_acceleration: float = 12.0
-## While running faster than walk speed, the velocity heading turns toward the stick at this rate
-## (rad/s) instead of braking through zero, so hard turns carve an arc (original sharp turns).
-## 0 turns instantly.
-@export var turn_rate: float = 0.0
-## After landing from a fall, the ground acceleration toward the stick is at least this for
-## landing_boost_seconds (original landing burst: 0 → 3 m/s within 0.1 s). 0 disables it.
-@export var landing_acceleration: float = 0.0
-@export var landing_boost_seconds: float = 0.12
-## Ground deceleration with no direction input (independent from start-up acceleration).
-@export var brake_acceleration: float = 18.0
-@export var turn_damping: float = 8.0
+## Deceleration with the stick released, measured on the body. AI uses it to judge stopping distance.
+@export var brake_acceleration: float = 12.0
 @export var jump_height: float = 0.45
 @export var jump_cooldown: float = 0.25
-@export_range(0.0, 1.0) var air_control_ratio: float = 0.2
 
 @export_group("Punch")
-@export var punch_reach: float = 0.63
+## How far past the shoulder the fist is aimed (spaz_pose.cc:520).
+@export var punch_extension: float = 0.7
 @export var punch_radius: float = 0.25
 @export var punch_windup_seconds: float = 0.08
-@export var punch_hit_seconds: float = 0.05
+@export var punch_hit_seconds: float = 0.2
 @export var punch_duration_seconds: float = 0.28
 @export var punch_cooldown_seconds: float = 0.4
 ## Damage standing still; rises to punch_run_damage at punch_full_speed along (v / full)^exponent.
@@ -61,18 +48,10 @@ extends Resource
 @export_range(0.0, 89.0) var back_throw_elevation: float = 15.0
 ## Carrying something limits the run input to this share (the original disables running).
 @export_range(0.0, 1.0) var carry_run_ratio: float = 0.0
-## A held character that is awake (its grab knockout over) breaks free after this many presses of
-## jump, run, grab or bomb (PO 2026-12-18; the original only takes its balance, PY spaz_node kPickedUp).
-@export_range(1, 50) var held_escape_presses: int = 5
-## A held character's punch hits its holder, who drops it and is knocked out this long.
-@export var held_punch_knockout_seconds: float = 1.0
 
 @export_group("Ice")
-## Floors in the ice_surfaces group (Hockey): share of normal braking and turning grip, and of
-## normal speeding up. Original ice keeps most of its push but hardly brakes (T-398). A floor's
-## ground_traction / ground_drive metadata overrides these.
-@export_range(0.01, 1.0) var ice_traction: float = 0.23
-@export_range(0.01, 1.0) var ice_drive: float = 0.85
+## Grip of the ball on floors in the ice_surfaces group (Hockey). Lower slides further.
+@export_range(0.0, 1.0) var ice_friction: float = 0.11
 
 @export_group("Impacts")
 @export var hitstop_duration: float = 0.035
@@ -84,24 +63,22 @@ extends Resource
 
 func is_valid() -> bool:
 	for value: float in [
-		walk_speed, run_speed, walk_acceleration, run_acceleration, turn_rate, landing_acceleration,
-		landing_boost_seconds, brake_acceleration, turn_damping,
-		jump_height, jump_cooldown, air_control_ratio, punch_reach, punch_radius,
+		walk_speed, run_speed, brake_acceleration,
+		jump_height, jump_cooldown, punch_extension, punch_radius,
 		punch_windup_seconds, punch_hit_seconds, punch_duration_seconds, punch_cooldown_seconds,
 		punch_damage, punch_run_damage, punch_full_speed, punch_speed_exponent, punch_base_impulse, punch_run_impulse, punch_base_stun, punch_run_stun,
 		grab_radius, throw_speed, bomb_throw_elevation, idle_throw_speed, idle_throw_elevation,
 		character_throw_elevation, throw_velocity_inherit_ratio, quick_throw_seconds, quick_throw_min_ratio, quick_throw_lift_speed,
-		back_throw_speed, back_throw_elevation, carry_run_ratio, held_punch_knockout_seconds,
+		back_throw_speed, back_throw_elevation, carry_run_ratio,
 		hitstop_duration, camera_shake_max, padding_margin,
 	]:
 		if not is_finite(value) or value < 0.0:
 			return false
-	return run_speed >= walk_speed and air_control_ratio <= 1.0 and held_escape_presses >= 1 \
+	return run_speed >= walk_speed \
 		and bomb_throw_elevation <= 89.0 and character_throw_elevation <= 89.0
 
 
-func jump_speed(gravity: float) -> float:
-	if not is_finite(gravity) or gravity <= 0.0 or not is_finite(jump_height) or jump_height <= 0.0:
-		return 0.0
-	var speed_squared: float = 2.0 * gravity * jump_height
-	return sqrt(speed_squared) if is_finite(speed_squared) else 0.0
+## How far the ball joint stretches down to jump (the original uses 0.3, N:3284). The rise grows
+## with the square of the stretch.
+func jump_push() -> float:
+	return clampf(0.3 * sqrt(maxf(jump_height, 0.0) / 0.45), 0.0, 1.0) if is_finite(jump_height) else 0.0

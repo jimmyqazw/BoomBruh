@@ -34,9 +34,9 @@ func _ready() -> void:
 	var memory_before: float = Performance.get_monitor(Performance.MEMORY_STATIC)
 	var all_finite: bool = true
 	for round_index: int in range(5):
-		var actors: Array[CharacterBody3D] = []
+		var actors: Array[SpazBody] = []
 		for i: int in range(8):
-			var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+			var actor: SpazBody = PLAYER.instantiate() as SpazBody
 			(actor.get_node("Movement") as MovementComponent).player_slot = 1 + i % 2
 			actor.position = Vector3(float(i % 4) * 1.2 - 1.8, 0.61, float(i / 4) * 1.2 - 0.6)
 			_fixtures.add_child(actor)
@@ -82,7 +82,7 @@ func _ready() -> void:
 	bomb.weapon = custom
 	bomb.position = Vector3(0.0, 0.3, 0.0)
 	_fixtures.add_child(bomb)
-	var target: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+	var target: SpazBody = PLAYER.instantiate() as SpazBody
 	target.position = Vector3(0.5, 0.61, 0.0)
 	_fixtures.add_child(target)
 	await _frames(2)
@@ -101,8 +101,9 @@ func _ready() -> void:
 	get_tree().quit(0 if _failures == 0 else 1)
 
 
+## Counts are in 60ths of a second.
 func _frames(count: int) -> void:
-	for i: int in range(count):
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

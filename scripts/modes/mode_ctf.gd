@@ -33,6 +33,10 @@ func _find_bases() -> void:
 	bases.clear()
 	var centre: Vector3 = director.arena_centre()
 	for team: int in director.teams.team_ids():
+		var own: Vector3 = director.flag_point(team)
+		if own.is_finite():
+			bases[team] = own
+			continue
 		for marker: Node3D in director.anchors(&"SpawnPoints"):
 			if int(marker.get_meta(&"team", 0)) == team:
 				bases[team] = marker.global_position
@@ -52,20 +56,10 @@ func round_started() -> void:
 
 
 func _add_base_marker(team: int) -> void:
-	var disc: MeshInstance3D = MeshInstance3D.new()
-	var mesh: CylinderMesh = CylinderMesh.new()
-	mesh.top_radius = BASE_RADIUS
-	mesh.bottom_radius = BASE_RADIUS
-	mesh.height = 0.02
-	mesh.radial_segments = 24
-	mesh.rings = 1
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_color = director.teams.team_color(team).lightened(0.3)
-	mesh.material = material
-	disc.mesh = mesh
-	disc.name = "Base%d" % team
-	add_child(disc)
-	disc.global_position = _ground(bases[team]) + Vector3.UP * 0.02
+	var glow: FloorGlow = FloorGlow.create(BASE_RADIUS, director.teams.team_color(team), 0.85, 0.0)
+	glow.name = "Base%d" % team
+	add_child(glow)
+	glow.lay(_ground(bases[team]))
 
 
 ## Point on the floor below `at` (bases sit at spawn height, about 0.64 m up).
@@ -140,7 +134,7 @@ func _check_captures() -> void:
 			var enemy: GameFlag = flags.get(other)
 			if other == team or not _usable(enemy) or not _in_base(enemy, team):
 				continue
-			var carrier: CharacterBody3D = enemy.holder()
+			var carrier: SpazBody = enemy.holder()
 			if carrier != null and int(carrier.get_meta(TeamManager.TEAM_META, 0)) != team:
 				continue
 			captures += 1
@@ -165,7 +159,7 @@ func _in_base(flag: GameFlag, team: int) -> bool:
 
 func _teammate_near(team: int, at: Vector3) -> bool:
 	for member: TeamManager.Member in director.teams.members_of(team):
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if member.alive and actor != null and actor.global_position.distance_to(at) <= TOUCH_RADIUS:
 			return true
 	return false

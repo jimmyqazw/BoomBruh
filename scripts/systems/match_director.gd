@@ -8,7 +8,7 @@ extends Node3D
 
 signal state_changed(state: State)
 signal round_finished(winners: Array[int])
-signal member_spawned(member: TeamManager.Member, actor: CharacterBody3D)
+signal member_spawned(member: TeamManager.Member, actor: SpazBody)
 signal scores_changed(scores: Dictionary)
 
 enum State { IDLE, COUNTDOWN, PLAYING, ENDING, RESULTS }
@@ -48,7 +48,6 @@ var _time_left: float = 0.0
 var _reported_seconds: int = -1
 var _last_hit: Dictionary[int, int] = {}
 var _spawn_cursor: int = 0
-var _materials: Dictionary[int, StandardMaterial3D] = {}
 var _round_elapsed: float = 0.0
 
 
@@ -360,14 +359,14 @@ func is_waiting(member: TeamManager.Member) -> bool:
 
 
 ## Spawns (or replaces) the member's character now. Null when no safe anchor is free yet.
-func spawn_member(member: TeamManager.Member) -> CharacterBody3D:
+func spawn_member(member: TeamManager.Member) -> SpazBody:
 	if member == null or not is_inside_tree() or not is_instance_valid(_actors_root):
 		return null
 	var at: Vector3 = _spawn_point(member)
 	if not at.is_finite():
 		return null
 	_remove_actor(member)
-	var actor: CharacterBody3D
+	var actor: SpazBody
 	if member.is_bot():
 		actor = AIBrain.spawn(_actors_root, _actors_root.to_local(at), member.profile as BotProfile)
 	else:
@@ -394,10 +393,10 @@ func spawn_member(member: TeamManager.Member) -> CharacterBody3D:
 	return actor
 
 
-func _spawn_human(member: TeamManager.Member, at: Vector3) -> CharacterBody3D:
+func _spawn_human(member: TeamManager.Member, at: Vector3) -> SpazBody:
 	var scene: PackedScene = player_scene if is_instance_valid(player_scene) else DEFAULT_PLAYER
 	var instance: Node = scene.instantiate()
-	var actor: CharacterBody3D = instance as CharacterBody3D
+	var actor: SpazBody = instance as SpazBody
 	var movement: MovementComponent = actor.get_node_or_null("Movement") as MovementComponent if actor != null else null
 	if movement == null or actor.get_node_or_null("Health") == null:
 		if is_instance_valid(instance):
@@ -410,7 +409,7 @@ func _spawn_human(member: TeamManager.Member, at: Vector3) -> CharacterBody3D:
 	return actor
 
 
-func _on_died(member: TeamManager.Member, actor: CharacterBody3D) -> void:
+func _on_died(member: TeamManager.Member, actor: SpazBody) -> void:
 	if member.actor() != actor or not member.alive:
 		return
 	member.alive = false
@@ -468,7 +467,7 @@ func _hit_id(source: Node3D, weapon_id: StringName, previous: int) -> int:
 	return previous
 
 
-func _remove_corpse_later(actor: CharacterBody3D) -> void:
+func _remove_corpse_later(actor: SpazBody) -> void:
 	if not is_inside_tree() or not is_finite(corpse_seconds) or corpse_seconds < 0.0:
 		return
 	get_tree().create_timer(minf(corpse_seconds, 60.0), false, true).timeout.connect(_drop_corpse.bind(weakref(actor)))
@@ -483,7 +482,7 @@ func _drop_corpse(ref: WeakRef) -> void:
 
 
 func _remove_actor(member: TeamManager.Member) -> void:
-	var old: CharacterBody3D = member.actor()
+	var old: SpazBody = member.actor()
 	member.set_actor(null)
 	if old != null:
 		old.queue_free()
@@ -566,6 +565,15 @@ func anchors(folder: StringName) -> Array[Node3D]:
 	return list
 
 
+## Where the arena wants a team's flag (0: the neutral flag or the hill), like the original maps' flag points:
+## the marker in FlagPoints with that team. Vector3.INF when the arena leaves it to the mode.
+func flag_point(team: int = 0) -> Vector3:
+	for marker: Node3D in anchors(&"FlagPoints"):
+		if int(marker.get_meta(&"team", 0)) == team:
+			return marker.global_position
+	return Vector3.INF
+
+
 ## World-space centre of the arena's play area (its origin at spawn height).
 func arena_centre() -> Vector3:
 	var centre: Vector3 = arena.global_position if is_instance_valid(arena) and arena.is_inside_tree() else global_position
@@ -599,7 +607,7 @@ func out_of_bounds(point: Vector3) -> bool:
 
 func _check_bounds() -> void:
 	for member: TeamManager.Member in teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if member.alive and actor == null:
 			# Freed without dying (scripted removal): bring the member back, no score change.
 			member.alive = false
@@ -612,26 +620,19 @@ func _check_bounds() -> void:
 			EventBus.publish_entity_fell_out(actor)
 
 
-func _face_centre(actor: CharacterBody3D) -> void:
+func _face_centre(actor: SpazBody) -> void:
 	var to_centre: Vector3 = arena_centre() - actor.global_position
 	to_centre.y = 0.0
 	if to_centre.length_squared() > 0.0001:
 		actor.global_basis = Basis.looking_at(to_centre.normalized(), Vector3.UP)
 
 
-func _tint(actor: CharacterBody3D, team: int) -> void:
-	var body_mesh: MeshInstance3D = actor.get_node_or_null("Visuals/BodyMesh") as MeshInstance3D
-	if body_mesh == null:
-		return
-	if not _materials.has(team):
-		var material: StandardMaterial3D = StandardMaterial3D.new()
-		material.albedo_color = teams.team_color(team)
-		_materials[team] = material
-	body_mesh.material_override = _materials[team]
+func _tint(actor: SpazBody, team: int) -> void:
+	actor.body_color = teams.team_color(team)
 
 
 ## Rules that switch off punching, bombs or grabbing filter the character's controls.
-func _restrict(actor: CharacterBody3D) -> void:
+func _restrict(actor: SpazBody) -> void:
 	var config: GameModeRule = active_rule()
 	if config.allow_punch and config.allow_bombs and config.allow_grab:
 		return

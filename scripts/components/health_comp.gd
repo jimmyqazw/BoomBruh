@@ -6,6 +6,12 @@ signal died
 
 const DEFAULT_CHARACTER: CharacterConfig = preload("res://config/character_config.tres")
 const MAX_STEP_SECONDS: float = 0.05
+## Impact knockouts go through the original's 'knockout' message, capped at 40 ticks of 5 steps
+## of 8 ms (spaz_node.cc kKnockout: min(40, ...)), not the 26-tick cap of hits.
+const IMPACT_MAX_KNOCKOUT_SECONDS: float = 40.0 * 5.0 * 0.008
+## A lethal impact takes 200 of 1000 less, and leaves at least 10 of 1000 (spaz.py, hit_type 'impact').
+const IMPACT_LETHAL_RELIEF_PERCENT: float = 20.0
+const IMPACT_LETHAL_LEFT_PERCENT: float = 1.0
 
 @export var character_config: CharacterConfig = DEFAULT_CHARACTER
 
@@ -17,7 +23,7 @@ var _protection_left: float = 0.0
 ## Seconds since the last hit that added stun; draining waits for stun_decay_delay_seconds.
 var _since_stun: float = 0.0
 
-@onready var _actor: CharacterBody3D = get_parent() as CharacterBody3D
+@onready var _actor: SpazBody = get_parent() as SpazBody
 @onready var _ragdoll: RagdollComponent = get_node_or_null("../Ragdoll") as RagdollComponent
 @onready var _status: StatusComponent = get_node_or_null("../Status") as StatusComponent
 
@@ -40,6 +46,8 @@ func _ready() -> void:
 		_ragdoll.recovered.connect(_on_recovered)
 	EventBus.entity_hit.connect(_on_entity_hit)
 	EventBus.entity_fell_out.connect(_on_entity_fell_out)
+	if _actor.has_signal(&"head_impact"):
+		_actor.head_impact.connect(apply_impact_intensity)
 
 
 ## Match spawners call this (the original's start_invincible). seconds < 0 uses the config value.
@@ -92,6 +100,11 @@ func apply_hit(damage: float, stun_amount: float) -> bool:
 	return true
 
 
+## Full health from the character config.
+func max_health() -> float:
+	return _config.max_health if is_instance_valid(_config) else 0.0
+
+
 func heal(amount: float) -> void:
 	if is_dead or not is_finite(amount) or amount <= 0.0:
 		return
@@ -106,19 +119,28 @@ func kill() -> void:
 
 ## A fast object struck this character's head; relative_speed is in m/s.
 func apply_impact(relative_speed: float) -> bool:
+	return apply_impact_intensity(_config.impact_intensity(relative_speed))
+
+
+## Original _hit_self: an impact of `intensity` (a bomb on the head, or the head slamming into the
+## ground or a wall) costs 5% of health per point and knocks out for 0.146 s per point, up to 1.6 s.
+func apply_impact_intensity(intensity: float) -> bool:
 	if is_dead or not _actor_is_live() or is_invincible():
 		return false
-	var intensity: float = _config.impact_intensity(relative_speed)
-	if intensity <= 0.0:
+	if not is_finite(intensity) or intensity <= 0.0:
 		return false
 	var damage: float = _config.max_health * _config.impact_damage_percent_per_intensity * intensity / 100.0
 	if _usable_status():
 		damage = _status.absorb_damage(damage)
-	current_health -= minf(current_health, damage)
+	if damage >= current_health and current_health > 0.0:
+		# The original rarely lets a fall alone kill: a lethal impact is softened.
+		damage = maxf(damage - _config.max_health * IMPACT_LETHAL_RELIEF_PERCENT / 100.0,
+			current_health - _config.max_health * IMPACT_LETHAL_LEFT_PERCENT / 100.0)
+	current_health -= clampf(damage, 0.0, current_health)
 	if current_health <= 0.0:
 		_die()
 		return true
-	var seconds: float = minf(intensity * _config.impact_knockout_seconds_per_intensity, _config.max_knockout_seconds)
+	var seconds: float = minf(intensity * _config.impact_knockout_seconds_per_intensity, IMPACT_MAX_KNOCKOUT_SECONDS)
 	if seconds >= _config.min_knockout_seconds and _has_ragdoll():
 		_ragdoll.knock_down(seconds)
 	return true

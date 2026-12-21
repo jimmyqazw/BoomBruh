@@ -117,9 +117,9 @@ func run() -> void:
 	get_tree().quit(1 if failed else 0)
 
 func bridge_crossing(arena: Node3D) -> void:
-	var actors: Array[CharacterBody3D] = []
+	var actors: Array[SpazBody] = []
 	for side: float in [-1.0, 1.0]:
-		var actor := PLAYER.instantiate() as CharacterBody3D
+		var actor := PLAYER.instantiate() as SpazBody
 		actor.position = Vector3(side * 4.0, 0.64, side * 0.36)
 		arena.add_child(actor)
 		var control := ScriptedControlSource.new()
@@ -131,22 +131,22 @@ func bridge_crossing(arena: Node3D) -> void:
 		if actors[0].position.x > 3 and actors[1].position.x < -3:
 			break
 	check(actors[0].position.x > 3 and actors[1].position.x < -3 and actors[0].is_on_floor() and actors[1].is_on_floor(), "two lanes across the bridge")
-	for actor: CharacterBody3D in actors:
+	for actor: SpazBody in actors:
 		actor.queue_free()
 	await ticks(3)
 
 func bot_trial(arena: Node3D) -> void:
-	var target := PLAYER.instantiate() as CharacterBody3D
+	var target := PLAYER.instantiate() as SpazBody
 	var anchor := arena.get_node("SpawnPoints/Player1") as Marker3D
 	target.position = Vector3(0, anchor.position.y, 0)
 	arena.add_child(target)
-	var bots: Array[CharacterBody3D] = []
+	var bots: Array[SpazBody] = []
 	for node: Node in arena.get_node("SpawnPoints").get_children().slice(0, 8):
 		var marker := node as Marker3D
 		bots.append(AIBrain.spawn(arena, marker.position, null))
 	await ticks(120)
 	var stable: bool = true
-	for bot: CharacterBody3D in bots:
+	for bot: SpazBody in bots:
 		stable = stable and bot.position.is_finite() and bot.velocity.is_finite() and not bot.get_node("Health").is_dead
 		bot.queue_free()
 	check(stable, "eight live bots with finite motion on " + arena.name)
@@ -154,5 +154,5 @@ func bot_trial(arena: Node3D) -> void:
 	await ticks(3)
 
 func ticks(n: int) -> void:
-	for i: int in n:
+	for i: int in roundi(n * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame

@@ -8,21 +8,23 @@ extends GameMode
 ## Options: hill_radius (1.8).
 
 const HILL_HEIGHT: float = 2.0
-const NEUTRAL_COLOR: Color = Color(0.9, 0.9, 0.9, 0.45)
+const NEUTRAL_COLOR: Color = Color(0.9, 0.9, 0.9)
 
 var centre: Vector3
 var radius: float = 1.8
 var owner_team: int = 0
 var contested: bool = false
 var _second_left: float = 1.0
-var _zone: MeshInstance3D
-var _material: StandardMaterial3D
+var _zone: FloorGlow
 
 
 func setup() -> void:
 	radius = rule.option_float(&"hill_radius", 1.8, 0.5, 20.0)
 	var items: Array[Node3D] = director.anchors(&"ItemPoints")
-	if items.is_empty():
+	var own: Vector3 = director.flag_point()
+	if own.is_finite():
+		centre = own
+	elif items.is_empty():
 		centre = director.arena_centre()
 	else:
 		centre = Vector3.ZERO
@@ -35,28 +37,17 @@ func round_started() -> void:
 	owner_team = 0
 	contested = false
 	_second_left = 1.0
-	_zone = MeshInstance3D.new()
+	_zone = FloorGlow.create(radius, NEUTRAL_COLOR, 0.5, 0.6)
 	_zone.name = "Hill"
-	var mesh: CylinderMesh = CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = 0.05
-	mesh.radial_segments = 32
-	mesh.rings = 1
-	_material = StandardMaterial3D.new()
-	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_material.albedo_color = NEUTRAL_COLOR
-	mesh.material = _material
-	_zone.mesh = mesh
 	add_child(_zone)
-	_zone.global_position = centre + Vector3.DOWN * 0.55
+	_zone.lay(centre + Vector3.DOWN * 0.58)
 
 
 ## Teams with at least one living member inside the hill, each counted once.
 func teams_inside() -> Array[int]:
 	var inside: Array[int] = []
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if not member.alive or actor == null or inside.has(member.team):
 			continue
 		var health: HealthComponent = actor.get_node_or_null("Health") as HealthComponent
@@ -76,9 +67,8 @@ func tick(delta: float) -> void:
 	var inside: Array[int] = teams_inside()
 	contested = inside.size() > 1
 	owner_team = inside[0] if inside.size() == 1 else 0
-	if is_instance_valid(_material):
-		var tint: Color = director.teams.team_color(owner_team) if owner_team != 0 else NEUTRAL_COLOR
-		_material.albedo_color = Color(tint, 0.45)
+	if is_instance_valid(_zone):
+		_zone.set_color(director.teams.team_color(owner_team) if owner_team != 0 else NEUTRAL_COLOR)
 	if owner_team == 0 or director.state != MatchDirector.State.PLAYING:
 		return
 	director.add_score(owner_team, 1)

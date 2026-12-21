@@ -20,7 +20,7 @@ func run() -> void:
 	for scene: PackedScene in [ICE, TURF]:
 		var arena := scene.instantiate() as Node3D
 		add_child(arena)
-		var player := PLAYER.instantiate() as CharacterBody3D
+		var player := PLAYER.instantiate() as SpazBody
 		player.position.y = 0.65
 		arena.add_child(player)
 		await ticks(15)
@@ -67,5 +67,5 @@ func run() -> void:
 	get_tree().quit(1 if failed else 0)
 
 func ticks(count: int) -> void:
-	for index: int in count:
+	for index: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame

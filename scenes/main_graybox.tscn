@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/systems/vfx_pool.gd" id="6_vfx"]
 [ext_resource type="Script" path="res://scripts/systems/audio_manager.gd" id="7_audio"]
 [ext_resource type="Script" path="res://scripts/systems/music_manager.gd" id="8_music"]
+[ext_resource type="Script" path="res://scripts/systems/hit_feedback.gd" id="9_hits"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36, 0.52, 0.72, 1)
@@ -63,6 +64,9 @@ script = ExtResource("7_audio")
 
 [node name="Music" type="Node" parent="."]
 script = ExtResource("8_music")
+
+[node name="HitFeedback" type="Node3D" parent="."]
+script = ExtResource("9_hits")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 

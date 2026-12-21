@@ -45,17 +45,17 @@ func _run() -> void:
 
 
 func _controls() -> void:
-	var actor: CharacterBody3D = _actor(Vector3(0.0, 0.85, 0.0), 2)
+	var actor: SpazBody = _actor(Vector3(0.0, 0.52, 0.0), 2)
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
 	var punch: PunchComponent = actor.get_node("Punch") as PunchComponent
-	await _steps(6)
+	await _steps(12)
 	_tap(&"p1_bomb")
-	await _steps(2)
+	await _steps(4)
 	_check(carry.held_body() == null, "player 1 input does not arm player 2")
 	_tap(&"p2_bomb")
-	await _steps(2)
+	await _steps(4)
 	var bomb: BombBase = carry.held_body() as BombBase
-	_check(_live(bomb) and bomb.freeze and bomb.global_position.is_equal_approx(carry.global_position),
+	_check(_live(bomb) and _at_grip(bomb, carry, 0.2),
 		"bomb button spawns a bomb at the grip")
 	if not _live(bomb):
 		await _reset()
@@ -63,20 +63,19 @@ func _controls() -> void:
 	var start: Vector3 = carry.global_position
 	var fuse_start: float = bomb.get_fuse_time_left()
 	Input.action_press(&"p2_move_right")
-	await _steps(9)
+	await _steps(36)
 	Input.action_release(&"p2_move_right")
-	# Half of what the tuned walk acceleration reaches in 0.15 s, so PO feel changes never fail this.
-	var walk: FeelConfig = MovementComponent.DEFAULT_FEEL
-	var expected: float = 0.5 * minf(0.5 * walk.walk_acceleration * 0.15 * 0.15, walk.walk_speed * 0.15)
-	_check(bomb.global_position.is_equal_approx(carry.global_position)
+	# A quarter of what the walk speed covers in 0.3 s, so PO feel changes never fail this.
+	var expected: float = 0.25 * MovementComponent.DEFAULT_FEEL.walk_speed * 0.3
+	_check(_at_grip(bomb, carry, 0.35)
 		and carry.global_position.distance_to(start) > expected and bomb.get_fuse_time_left() < fuse_start,
 		"bomb follows translation and turning while its fuse counts down")
 	_tap(&"p2_punch")
-	await _steps(2)
-	_check(carry.held_body() == null and not punch.is_punching() and not bomb.freeze
+	await _steps(4)
+	_check(carry.held_body() == null and not punch.is_punching()
 		and bomb.linear_velocity.y > 0.0, "punch button throws a held bomb instead of starting a swing")
 	_tap(&"p2_bomb")
-	await _steps(2)
+	await _steps(4)
 	_check(carry.held_body() == null, "active spawned bomb occupies the player's bomb slot")
 	_tap(&"p2_punch")
 	_check(punch.is_punching(), "empty-handed punch still reaches T-104")
@@ -95,7 +94,9 @@ func _throws() -> void:
 		"running momentum is inherited once")
 	_check(absf(jump.y - neutral.y - 2.97) < 0.25, "jump momentum is inherited once")
 	# The grip is overhead like the original (T-200b), so the spin lever arm is short.
-	_check(left.x < -0.1 and right.x > 0.1 and absf(left.x + right.x) < 0.1,
+	# Measured against the straight throw: an idle character sways a little.
+	var swing: Vector2 = Vector2(left.x - neutral.x, right.x - neutral.x)
+	_check(swing.x < -0.05 and swing.y > 0.05 and absf(swing.x + swing.y) < 0.1,
 		"opposite yaw rates add opposite tangential velocity")
 	_check(_landings.size() == 5 and _landings[1].z < _landings[0].z - 2.0
 		and _landings[2].z < _landings[0].z - 0.5
@@ -107,12 +108,13 @@ func _throws() -> void:
 
 
 func _sample_throw(velocity: Vector3, yaw: float, speed: float, record_landing: bool = false) -> Vector3:
-	var actor: CharacterBody3D = _actor(Vector3(0.0, 1.1, 0.0))
+	var actor: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
 	var movement: MovementComponent = actor.get_node("Movement") as MovementComponent
 	movement.set_physics_process(false)
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
+	await _steps(60)
 	_tap(AUDIT_ACTION)
-	await _steps(2)
+	await _steps(60)
 	var bomb: BombBase = carry.held_body() as BombBase
 	if not _live(bomb):
 		await _reset()
@@ -146,10 +148,10 @@ func _sample_throw(velocity: Vector3, yaw: float, speed: float, record_landing: 
 	actor.velocity = velocity
 	actor.rotation.y = yaw
 	_tap(&"p1_grab")
-	await _steps(2)
+	await _steps(4)
 	var measured: Vector3 = sample[0] if not sample.is_empty() else Vector3(INF, INF, INF)
 	if record_landing:
-		for frame: int in range(165):
+		for frame: int in range(330):
 			if not _live(bomb) or not contacts.is_empty():
 				break
 			await get_tree().physics_frame
@@ -160,94 +162,97 @@ func _sample_throw(velocity: Vector3, yaw: float, speed: float, record_landing: 
 
 
 func _grapple() -> void:
-	var actor: CharacterBody3D = _actor(Vector3(0.0, 0.85, 0.0))
-	var victim: CharacterBody3D = _actor(Vector3(0.0, 0.85, -0.70), 2)
+	var actor: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+	var victim: SpazBody = _actor(Vector3(0.0, 0.52, -0.70), 2)
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
 	var rag: RagdollComponent = victim.get_node("Ragdoll") as RagdollComponent
-	await _steps(5)
+	await _steps(10)
 	(victim.get_node("Health") as HealthComponent).grant_spawn_protection()
 	_tap(&"p1_grab")
-	await _steps(2)
+	await _catch()
 	_check(carry.held_body() == null and not rag.is_ragdolled(), "a spawn-protected opponent cannot be grabbed")
 	(victim.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 	rag.knock_down()
-	await _steps(4)
+	await _cooldown()
 	_tap(&"p1_grab")
-	await _steps(3)
-	var torso: RigidBody3D = rag.get_physics_body()
-	_check(_live(torso) and carry.held_body() == torso and torso.freeze
-		and torso.global_position.is_equal_approx(carry.global_position), "stunned torso follows the grip")
+	await _catch()
+	# The original grabs the head or the torso, whichever the pickup sphere reaches first.
+	var torso: RigidBody3D = carry.held_body() if carry.held_body() in [victim.head(), victim.torso()] else rag.get_physics_body()
+	_check(_live(torso) and carry.held_body() == torso, "stunned head or torso follows the grip")
 	if not _live(torso) or carry.held_body() != torso:
 		await _reset()
 		return
-	var rival: CharacterBody3D = _actor(Vector3(0.30, 0.85, 0.05), 2)
+	var rival: SpazBody = _actor(Vector3(0.30, 0.52, 0.05), 2)
 	var rival_carry: CarryComponent = rival.get_node("Carry") as CarryComponent
 	# Standing players can be grabbed now (T-200b); protect the holder so only the torso is in reach.
 	(actor.get_node("Health") as HealthComponent).grant_spawn_protection()
 	_tap(&"p2_grab")
-	await _steps(3)
+	await _catch()
 	_check(rival_carry.held_body() == null and carry.held_body() == torso, "one target has one holder")
 	rival.queue_free()
-	await _steps(82)
-	_check(rag.is_ragdolled() and not rag.is_recovering() and carry.held_body() == torso,
+	await _steps(164)
+	# The knockout may wear off while held (the original does not know it is held), but with no footing
+	# in the air the balance stays at zero, so it cannot stand.
+	_check(victim.balance == 0.0 and not victim.footing and _at_grip(torso, carry, 0.5) and carry.held_body() == torso,
 		"the suspended character does not stand before release")
 	_tap(&"p1_grab")
-	await _steps(3)
-	_check(carry.held_body() == null and not torso.freeze and torso.linear_velocity.y > 0.0
-		and torso.linear_velocity.is_finite(), "the stunned character is thrown as a live rig")
+	await _steps(6)
+	# Held by the head, the head swings back toward the body; the body as a whole flies up.
+	_check(carry.held_body() == null and victim.torso().linear_velocity.y > 0.0
+		and victim.torso().linear_velocity.is_finite(), "the stunned character is thrown as a live rig")
 	await _reset()
 
 
 func _cleanup_and_collision() -> void:
-	var actor: CharacterBody3D = _actor(Vector3(0.0, 0.85, 0.0))
+	var actor: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
 	var bomb: BombBase = _bomb(Vector3(0.0, 0.40, -0.78))
 	var wall: StaticBody3D = _box(_fixtures, Vector3(0.0, 1.0, -0.60), Vector3(3.0, 2.0, 0.04))
-	await _steps(3)
+	await _steps(6)
 	_tap(&"p1_grab")
 	carry._physics_process(0.5)
-	await _steps(2)
+	await _steps(4)
 	_check(carry.held_body() == null, "thin obstacle prevents a grab during a 0.5 s spike")
 	wall.queue_free()
-	await _steps(2)
+	await _cooldown()
 	_tap(&"p1_grab")
-	await _steps(2)
+	await _catch()
 	_check(carry.held_body() == bomb, "loose bomb can be grabbed once the path is open")
 	EventBus.publish_entity_hit(actor, 1.0, 0.0)
-	await _steps(2)
+	await _steps(4)
 	_check(carry.held_body() == null and not bomb.has_meta(CarryComponent.HOLDER_META),
 		"holder damage drops and unlocks the bomb")
 	bomb.queue_free()
-	await _steps(2)
+	await _steps(4)
 	_tap(AUDIT_ACTION)
-	await _steps(2)
+	await _steps(4)
 	bomb = carry.held_body() as BombBase
 	if _live(bomb):
 		var barrier: StaticBody3D = _box(_fixtures, Vector3(0.4, 1.8, -0.4), Vector3(0.04, 0.9, 0.9))
-		await _steps(2)
+		await _steps(4)
 		actor.position.x += 0.8
 		carry._physics_process(0.5)
-		_check(carry.held_body() == null and bomb.global_position.x < 0.3 and not bomb.freeze,
+		_check(carry.held_body() == null and bomb.global_position.x < 0.4,
 			"carried bomb does not tunnel through a thin obstacle on a lag spike")
 		barrier.queue_free()
 		bomb.queue_free()
-		await _steps(2)
+		await _steps(4)
 	else:
 		_check(false, "carried bomb available for lag spike")
 	for press: int in range(30):
 		_tap(AUDIT_ACTION)
-		await _steps(3)
-	_check(_live(actor) and (carry.held_body() == null or carry.held_body().freeze),
+		await _steps(6)
+	_check(_live(actor) and (carry.held_body() == null or actor.is_holding()),
 		"30 button presses at 0.05 s intervals keep the hold state coherent")
 	await _reset()
 
 	var orphans: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var cleared: bool = true
 	for cycle: int in range(50):
-		actor = _actor(Vector3(0.0, 0.85, 0.0))
+		actor = _actor(Vector3(0.0, 0.52, 0.0))
 		carry = actor.get_node("Carry") as CarryComponent
 		_tap(AUDIT_ACTION)
-		await _steps(2)
+		await _steps(4)
 		bomb = carry.held_body() as BombBase
 		cleared = cleared and _live(bomb)
 		if not _live(bomb):
@@ -256,15 +261,15 @@ func _cleanup_and_collision() -> void:
 		if cycle % 3 == 0:
 			bomb.queue_free()
 			carry.request_throw()
-			await _steps(2)
+			await _steps(4)
 			cleared = cleared and carry.held_body() == null
 		elif cycle % 3 == 1:
 			actor.queue_free()
-			await _steps(2)
-			cleared = cleared and _live(bomb) and not bomb.freeze and not bomb.has_meta(CarryComponent.HOLDER_META)
+			await _steps(4)
+			cleared = cleared and _live(bomb) and not bomb.has_meta(CarryComponent.HOLDER_META)
 		else:
 			bomb.request_explosion()
-			await _steps(3)
+			await _steps(6)
 			cleared = cleared and not is_instance_valid(bomb) and carry.held_body() == null
 		await _reset()
 	_check(cleared and int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == orphans,
@@ -272,11 +277,11 @@ func _cleanup_and_collision() -> void:
 
 
 func _latency() -> void:
-	var actor: CharacterBody3D = _actor(Vector3(0.0, 0.85, 0.0))
+	var actor: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
 	if DisplayServer.get_name() != "headless":
 		_camera()
-	await _steps(60)
+	await _steps(120)
 	_probe = AUDIT.Probe.new()
 	add_child(_probe)
 	var observer: InputObserver = InputObserver.new()
@@ -323,8 +328,8 @@ func _camera() -> void:
 	camera.look_at(Vector3(0.0, 0.8, -0.3))
 
 
-func _actor(at: Vector3, slot: int = 1) -> CharacterBody3D:
-	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+func _actor(at: Vector3, slot: int = 1) -> SpazBody:
+	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	var movement: MovementComponent = actor.get_node("Movement") as MovementComponent
 	movement.player_slot = slot
 	actor.position = at
@@ -365,12 +370,26 @@ func _tap(action: StringName) -> void:
 func _reset() -> void:
 	for child: Node in _fixtures.get_children():
 		child.queue_free()
-	await _steps(2)
+	await _steps(4)
+
+
+## Original pickup: the catch comes a few steps after the press, and grabs have a cooldown.
+func _catch() -> void:
+	await _steps(ceili(CarryComponent.PICKUP_CATCH_DELAY * Engine.physics_ticks_per_second) + 2)
+
+
+func _cooldown() -> void:
+	await _steps(ceili(CarryComponent.PICKUP_COOLDOWN * Engine.physics_ticks_per_second) + 1)
 
 
 func _steps(frames: int) -> void:
 	for frame: int in range(frames):
 		await get_tree().physics_frame
+
+
+## Held bodies hang on a spring, so they swing around the grip.
+func _at_grip(body: RigidBody3D, carry: CarryComponent, slack: float) -> bool:
+	return body.global_position.distance_to(carry.global_position) < slack
 
 
 func _live(node: Variant) -> bool:

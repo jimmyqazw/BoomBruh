@@ -35,17 +35,12 @@ PO_FEEL = os.path.join(ROOT, 'config', 'po_feel.json')
 _BLASTS = ('blast_', 'bt_', 'chain_')
 PO_AFFECTS: dict[str, tuple[str, ...]] = {
     'walk_speed': ('walk_', 'carry_run', 'punch_walk', 'drop_recover'),
-    'walk_acceleration': ('walk_', 'carry_run', 'punch_walk', 'drop_recover', 'air_control'),
     'run_speed': ('run_', 'reverse_', 'turn90_', 'punch_run', 'throw_run', 'drop_recover'),
-    'run_acceleration': ('run_', 'reverse_', 'turn90_', 'punch_run', 'throw_run', 'drop_recover'),
-    'turn_rate': ('reverse_', 'turn90_'),
     'grab_radius': ('grab_',),
     'brake_acceleration': ('walk_slide', 'run_slide'),
-    'turn_damping': (),  # facing only since T-298; sharp turns follow turn_rate
     'gravity': ('gravity', 'jump_', 'run_jump', 'air_control', 'throw_', 'drop_recover', 'fall_',
                 *_BLASTS),
     'jump_height': ('jump_', 'run_jump', 'air_control'),
-    'air_control_ratio': ('air_control', 'run_jump'),
     'throw_speed': ('throw_',),
     'bomb_throw_elevation': ('throw_',),
     'throw_velocity_inherit_ratio': ('throw_',),
@@ -53,7 +48,6 @@ PO_AFFECTS: dict[str, tuple[str, ...]] = {
     'knockout_damage_percent': (*_BLASTS, 'punch_'),
     'max_knockout_seconds': (*_BLASTS, 'punch_'),
     'punch_run_impulse': ('punch_',), 'punch_run_damage': ('punch_',), 'punch_damage': ('punch_',),
-    'ice_traction': ('hockey_run',), 'ice_drive': ('hockey_run',),
 }
 STEP = 1.0 / 60.0
 PCT = 'pp'  # percentage points of max health

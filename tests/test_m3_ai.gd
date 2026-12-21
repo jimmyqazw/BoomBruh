@@ -13,7 +13,7 @@ func _ready() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var target := PLAYER.instantiate() as CharacterBody3D
+	var target := PLAYER.instantiate() as SpazBody
 	target.position = Vector3(3, 0.65, 0)
 	add_child(target)
 	target.set_physics_process(false)
@@ -64,5 +64,5 @@ func run() -> void:
 	get_tree().quit(1 if failures else 0)
 
 func ticks(count: int) -> void:
-	for i: int in count:
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame

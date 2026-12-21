@@ -46,7 +46,7 @@ func _chains() -> void:
 		var start: int = Engine.get_physics_frames()
 		trigger.request_explosion()
 		await _frames(20)
-		var delay: float = float(_blast_frames.back() - start) / 60.0 if _blast_frames.size() >= 2 else -1.0
+		var delay: float = float(_blast_frames.back() - start) / Engine.physics_ticks_per_second if _blast_frames.size() >= 2 else -1.0
 		_check(not is_instance_valid(victim) and delay >= 0.09 and delay <= 0.23,
 			"%s chains 0.1–0.2 s after a nearby blast (%.3f s)" % [scene.resource_path.get_file(), delay])
 		await _clear()
@@ -63,7 +63,7 @@ func _chains() -> void:
 	var all_gone: bool = true
 	for m: BombBase in mines:
 		all_gone = all_gone and not is_instance_valid(m)
-	var span: float = float(_blast_frames.back() - first) / 60.0 if not _blast_frames.is_empty() else 0.0
+	var span: float = float(_blast_frames.back() - first) / Engine.physics_ticks_per_second if not _blast_frames.is_empty() else 0.0
 	_check(all_gone and _blast_frames.size() == 6 and span >= 0.45 and span <= 1.2,
 		"six mines chain one after another (%d blasts over %.2f s)" % [_blast_frames.size(), span])
 	# A chain never lengthens a fuse that is already shorter.
@@ -76,7 +76,7 @@ func _chains() -> void:
 
 
 func _status_combos() -> void:
-	var a: CharacterBody3D = _actor(Vector3.ZERO)
+	var a: SpazBody = _actor(Vector3.ZERO)
 	var status: StatusComponent = _status(a)
 	var health: HealthComponent = a.get_node("Health") as HealthComponent
 	await _frames(2)
@@ -101,7 +101,7 @@ func _status_combos() -> void:
 		"gloves, triple bombs, sticky bombs and mines stack")
 	_check(status.next_bomb_scene() == (_res("land_mines") as PowerupResource).bomb_scene, "mines are used before the bomb type")
 	# Frozen and cursed together: the curse still goes off and kills the carrier.
-	var b: CharacterBody3D = _actor(Vector3(6.0, 0.0, 0.0), 2)
+	var b: SpazBody = _actor(Vector3(6.0, 0.0, 0.0), 2)
 	await _frames(2)
 	_status(b).freeze()
 	_status(b).apply_powerup(_res("curse"))
@@ -113,8 +113,8 @@ func _status_combos() -> void:
 
 
 func _curse_touch() -> void:
-	var cursed: CharacterBody3D = _actor(Vector3(-1.0, 0.0, 0.0))
-	var other: CharacterBody3D = _actor(Vector3(1.0, 0.0, 0.0), 2)
+	var cursed: SpazBody = _actor(Vector3(-1.0, 0.0, 0.0))
+	var other: SpazBody = _actor(Vector3(1.0, 0.0, 0.0), 2)
 	await _frames(2)
 	_status(cursed).apply_powerup(_res("curse"))
 	_press(&"p1_move_right", true)
@@ -126,9 +126,9 @@ func _curse_touch() -> void:
 
 
 func _extremes() -> void:
-	var victims: Array[CharacterBody3D] = []
+	var victims: Array[SpazBody] = []
 	for i: int in range(4):
-		var v: CharacterBody3D = _actor(Vector3(float(i) - 1.5, 0.0, 0.0), 2)
+		var v: SpazBody = _actor(Vector3(float(i) - 1.5, 0.0, 0.0), 2)
 		victims.append(v)
 	await _frames(2)
 	_status(victims[0]).apply_powerup(_res("shield"))
@@ -173,8 +173,8 @@ func _extremes() -> void:
 	_check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == before, "50 chain cycles leave no orphans")
 
 
-func _actor(at: Vector3, slot: int = 1) -> CharacterBody3D:
-	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+func _actor(at: Vector3, slot: int = 1) -> SpazBody:
+	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot
 	actor.position = at + Vector3(0.0, 0.61, 0.0)
 	_fixtures.add_child(actor)
@@ -188,7 +188,7 @@ func _bomb(scene: PackedScene, at: Vector3) -> BombBase:
 	return bomb
 
 
-func _status(actor: CharacterBody3D) -> StatusComponent:
+func _status(actor: SpazBody) -> StatusComponent:
 	return actor.get_node("Status") as StatusComponent
 
 
@@ -214,8 +214,9 @@ func _press(action: StringName, pressed: bool) -> void:
 	Input.flush_buffered_events()
 
 
+## Counts are in 60ths of a second.
 func _frames(count: int) -> void:
-	for i: int in range(count):
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

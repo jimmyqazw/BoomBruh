@@ -9,7 +9,7 @@ const SAMPLES: int = 16
 
 class StartObserver extends Node:
 	var punch: PunchComponent
-	var fist: MeshInstance3D
+	var body: SpazBody
 	var probe: AUDIT.Probe
 
 	func _input(event: InputEvent) -> void:
@@ -18,7 +18,7 @@ class StartObserver extends Node:
 
 	func _acknowledge(event: InputEvent, already_active: bool) -> void:
 		if not already_active and is_instance_valid(punch) and punch.is_inside_tree() \
-				and is_instance_valid(fist) and fist.is_visible_in_tree() \
+				and is_instance_valid(body) and body.is_inside_tree() and body._punch_age < 0.05 \
 				and is_instance_valid(probe) and probe.is_inside_tree() and punch.is_punching():
 			probe.acknowledge_action(event)
 
@@ -29,6 +29,8 @@ var _checks: int = 0
 var _failures: int = 0
 var _focus: Node3D
 var _hits: Array[Vector2] = []
+## Speed of the target's centre of mass right after the hit.
+var _launch: Vector3 = Vector3.ZERO
 var _report: Dictionary = {}
 
 
@@ -45,6 +47,7 @@ func _run() -> void:
 	Input.use_accumulated_input = false
 	Engine.max_fps = 240
 	OS.low_processor_usage_mode = false
+	OS.low_processor_usage_mode_sleep_usec = 1
 	_add_floor()
 	_fixtures = Node3D.new()
 	add_child(_fixtures)
@@ -72,28 +75,52 @@ func _scaling_and_bounds() -> void:
 	# Shape only: the amounts belong to the PO (config/po_feel.json).
 	_check(damages[1] - damages[0] < 0.5 * (damages[2] - damages[0]), "punch damage curve is steep like the original")
 	for index: int in speeds.size():
-		var attacker: CharacterBody3D = _actor(Vector3(0.0, 1.0, 0.0))
-		# Keep the victim standing so the push can be read from its body velocity.
-		var victim: CharacterBody3D = _actor(Vector3(0.0, 1.0, -0.95), 2, true)
-		victim.add_child(_sphere(0.25))
+		var attacker: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+		# Keep the victim standing: a knockdown is checked elsewhere.
+		var victim: SpazBody = _actor(Vector3(0.0, 0.52, -0.8), 2, true)
 		_focus = victim
+		await _steps(60)
 		attacker.velocity = Vector3(speeds[index], 37.0, 0.0)
 		var punch: PunchComponent = attacker.get_node("Punch") as PunchComponent
+		# Spin adds to the speed share (original angular punch momentum); a body still settling has a little.
+		var ratio: float = pow(minf(speeds[index] / feel_values.punch_full_speed, 1.0), feel_values.punch_speed_exponent)
+		ratio = minf(1.0, ratio + PunchComponent.spin_share(attacker.spin_momentum(), feel_values.punch_full_speed))
+		pushes[index] = lerpf(feel_values.punch_base_impulse, feel_values.punch_run_impulse, ratio)
+		stuns[index] = lerpf(feel_values.punch_base_stun, feel_values.punch_run_stun, ratio)
+		damages[index] = lerpf(feel_values.punch_damage, feel_values.punch_run_damage, ratio)
 		var accepted: bool = punch.try_punch()
-		await _steps(3)
+		attacker.velocity = Vector3.ZERO  # The swing keeps the speed it was thrown with.
+		await _steps(6)
 		_check(accepted and _hits.is_empty(), "windup precedes contact")
-		await _steps(12)
+		await _steps(30)
 		_check(_hits.size() == 1 and is_equal_approx(_hits[0].x, damages[index]) and is_equal_approx(_hits[0].y, stuns[index])
-			and is_equal_approx(victim.velocity.length(), pushes[index]) and victim.velocity.z < 0.0,
+			and absf(_launch.length() - pushes[index]) < 0.15 + 0.02 * pushes[index] and _launch.z < 0.0,
 			"one hit at speed %.2f gives %.1f damage, %.1f push and %.1f stun" % [
 				speeds[index], damages[index], pushes[index], stuns[index]])
 		_check(is_equal_approx((victim.get_node("Health") as HealthComponent).current_health, 100.0 - damages[index]),
 			"EventBus reaches the live health component")
 		await _reset()
 
+	# Spinning: original angular momentum while spinning hard is about 1.8; standing still it is 0.
+	var spinner: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+	await _steps(60)
+	var still_share: float = PunchComponent.spin_share(0.0, feel_values.punch_full_speed)
+	var hard_share: float = PunchComponent.spin_share(1.8, feel_values.punch_full_speed)
+	_check(still_share == 0.0 and hard_share > 0.35 and hard_share < 0.8,
+		"a hard spin adds about half a full-speed punch (%.2f)" % hard_share)
+	spinner.set("_spin_momentum", 1.8)
+	var spun: PunchComponent = spinner.get_node("Punch") as PunchComponent
+	spun.try_punch()
+	var spun_damage: float = float(spun.get("_damage"))
+	_check(spun_damage > feel_values.punch_damage + 0.35 * (feel_values.punch_run_damage - feel_values.punch_damage),
+		"a spinning punch hurts far more than a standing one (%.1f vs %.1f)" % [spun_damage, feel_values.punch_damage])
+	_check(PunchComponent.spin_share(-1.0, 5.0) == 0.0 and PunchComponent.spin_share(NAN, 5.0) == 0.0
+		and PunchComponent.spin_share(1.0, 0.0) == 0.0, "spin share rejects bad input")
+	await _reset()
+
 	for extreme: float in [0.0, -500.0, 999999.0]:
-		var attacker: CharacterBody3D = _actor(Vector3(0.0, 1.0, 0.0))
-		var victim: CharacterBody3D = _actor(Vector3(0.0, 1.0, -0.95))
+		var attacker: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+		var victim: SpazBody = _actor(Vector3(0.0, 0.52, -0.8))
 		_focus = victim
 		var punch: PunchComponent = attacker.get_node("Punch") as PunchComponent
 		var feel: FeelConfig = FeelConfig.new()
@@ -101,18 +128,21 @@ func _scaling_and_bounds() -> void:
 		feel.punch_base_impulse = extreme
 		feel.punch_run_impulse = extreme
 		punch.feel_config = feel
+		await _steps(60)
 		punch.try_punch()
-		await _steps(12)
-		_check(_hits.size() == 1 and victim.velocity.is_finite()
-			and is_equal_approx(victim.velocity.length(), clampf(extreme, 0.0, WeaponResource.MAX_IMPULSE)),
-			"extreme push at zero run speed stays bounded")
+		await _steps(36)
+		# The push itself is bounded by MAX_IMPULSE, and the body then obeys the original cap (N:2371).
+		_check(_hits.size() == 1 and _launch.is_finite() and _launch.length() <= WeaponResource.MAX_IMPULSE
+			and (_launch.length() > 10.0 if extreme > 0.0 else _launch.length() < 0.15) and victim.velocity.length() <= victim.config.max_speed * 1.05,
+			"extreme push %s stays bounded (%.2f m/s)" % [extreme, _launch.length()])
 		await _reset()
 
 
 func _input_and_interruptions() -> void:
-	var attacker: CharacterBody3D = _actor(Vector3(0.0, 1.0, 0.0), 2)
-	var victim: CharacterBody3D = _actor(Vector3(0.0, 1.0, -0.95))
+	var attacker: SpazBody = _actor(Vector3(0.0, 0.52, 0.0), 2)
+	var victim: SpazBody = _actor(Vector3(0.0, 0.52, -0.8))
 	_focus = victim
+	await _steps(60)
 	var punch: PunchComponent = attacker.get_node("Punch") as PunchComponent
 	_tap_key(KEY_J)
 	_check(not punch.is_punching(), "player 1 input leaves player 2 idle")
@@ -120,70 +150,72 @@ func _input_and_interruptions() -> void:
 	_check(punch.is_punching(), "player 2 controller tap starts immediately")
 	for index: int in range(30):
 		_tap(&"p2_punch")
-	await _steps(19)
+	await _steps(38)
 	_check(_hits.size() == 1 and not punch.is_punching() and not punch.try_punch(),
 		"30 taps create one hit and the cooldown survives recovery")
-	await _steps(10)
+	await _steps(20)
 	_tap_key(KEY_KP_1)
 	_check(punch.is_punching(), "next keyboard press works after cooldown")
 	(attacker.get_node("Ragdoll") as RagdollComponent).knock_down()
-	await _steps(10)
+	await _steps(20)
 	_check(_hits.size() == 1 and not punch.is_punching(), "knockdown cancels a pending strike")
 	await _reset()
 
-	attacker = _actor(Vector3(0.0, 1.0, 0.0))
-	victim = _actor(Vector3(0.0, 1.0, -1.0))
+	attacker = _actor(Vector3(0.0, 0.52, 0.0))
+	victim = _actor(Vector3(0.0, 0.52, -0.85))
 	_focus = victim
 	punch = attacker.get_node("Punch") as PunchComponent
-	_box(_fixtures, Vector3(0.0, 1.0, -0.48), Vector3(3.0, 2.0, 0.10))
-	await _steps(2)
+	_box(_fixtures, Vector3(0.0, 1.0, -0.42), Vector3(3.0, 2.0, 0.10))
+	await _steps(60)
 	punch.try_punch()
 	punch._physics_process(0.5)
-	await _steps(15)
-	_check(_hits.is_empty() and victim.velocity == Vector3.ZERO, "thin wall blocks a strike through a lag spike")
+	await _steps(30)
+	_check(_hits.is_empty() and victim.global_position.distance_to(Vector3(0.0, 0.5, -0.85)) < 0.25, "thin wall blocks a strike through a lag spike")
 	await _reset()
 
 
 func _targets_and_lifecycle() -> void:
-	var attacker: CharacterBody3D = _actor(Vector3(0.0, 0.82, 0.0))
-	var victim: CharacterBody3D = _actor(Vector3(0.0, 0.82, -0.71))
+	var attacker: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+	var victim: SpazBody = _actor(Vector3(0.0, 0.52, -0.71))
 	_focus = victim
 	var ragdoll: RagdollComponent = victim.get_node("Ragdoll") as RagdollComponent
 	ragdoll.knock_down()
-	await _steps(3)
+	await _steps(6)
 	(attacker.get_node("Punch") as PunchComponent).try_punch()
-	await _steps(12)
+	await _steps(36)
 	var torso: RigidBody3D = ragdoll.get_physics_body()
 	_check(_hits.size() == 1 and is_instance_valid(torso) and torso.linear_velocity.is_finite()
-		and torso.global_position.z < -0.80, "ragdoll limbs resolve to one health hit and the rig receives the push")
+		and _launch.z < -0.5 * MovementComponent.DEFAULT_FEEL.punch_base_impulse, "ragdoll limbs resolve to one health hit and the rig receives the push")
 	await _reset()
 
-	attacker = _actor(Vector3(0.0, 1.0, 0.0))
+	attacker = _actor(Vector3(0.0, 0.52, 0.0))
 	var prop: RigidBody3D = RigidBody3D.new()
-	prop.position = Vector3(0.0, 1.12, -0.63)
+	prop.position = Vector3(0.0, 0.72, -0.63)
 	prop.gravity_scale = 0.0
 	prop.collision_layer = 1 << 4
 	prop.collision_mask = 0
 	prop.add_child(_sphere(0.225))
 	_fixtures.add_child(prop)
 	_focus = prop
+	await _steps(6)
 	(attacker.get_node("Punch") as PunchComponent).try_punch()
-	await _steps(12)
+	await _steps(36)
 	_check(_hits.is_empty() and prop.linear_velocity.z < -0.5 * MovementComponent.DEFAULT_FEEL.punch_base_impulse,
 		"punch bats a bomb-class body away")
 	await _reset()
 
-	attacker = _actor(Vector3(0.0, 1.0, 0.0))
-	victim = _actor(Vector3(0.0, 1.0, -0.95))
+	attacker = _actor(Vector3(0.0, 0.52, 0.0))
+	victim = _actor(Vector3(0.0, 0.52, -0.8))
 	_focus = victim
 	EventBus.entity_hit.connect(_delete_victim, CONNECT_ONE_SHOT)
+	await _steps(30)
 	(attacker.get_node("Punch") as PunchComponent).try_punch()
-	await _steps(14)
+	await _steps(36)
 	_check(_hits.size() == 1 and not is_instance_valid(victim), "subscriber can queue deletion on contact")
 	await _reset()
 	var before: float = Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
 	for cycle: int in range(50):
-		var actor: CharacterBody3D = _actor(Vector3(0.0, 1.0, 0.0))
+		var actor: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
 		(actor.get_node("Punch") as PunchComponent).try_punch()
 		actor.queue_free()
 		await _steps(1)
@@ -192,7 +224,7 @@ func _targets_and_lifecycle() -> void:
 
 
 func _latency() -> void:
-	var actor: CharacterBody3D = _actor(Vector3(0.0, 1.0, 0.0))
+	var actor: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
 	var punch: PunchComponent = actor.get_node("Punch") as PunchComponent
 	var rendered: bool = DisplayServer.get_name() != "headless"
 	if rendered:
@@ -206,11 +238,11 @@ func _latency() -> void:
 		add_child(camera)
 		camera.look_at(Vector3.UP)
 		punch.try_punch()
-		await _steps(65)
+		await _steps(130)
 	var probe: AUDIT.Probe = AUDIT.Probe.new()
 	var observer: StartObserver = StartObserver.new()
 	observer.punch = punch
-	observer.fist = actor.get_node("Visuals/PunchFist") as MeshInstance3D
+	observer.body = actor
 	observer.probe = probe
 	actor.add_child(probe)
 	actor.add_child(observer)
@@ -223,8 +255,8 @@ func _latency() -> void:
 	print("T-104 PUNCH_LATENCY ", JSON.stringify(_report))
 
 
-func _actor(at: Vector3, slot: int = 1, sturdy: bool = false) -> CharacterBody3D:
-	var actor: CharacterBody3D = _scene.instantiate() as CharacterBody3D
+func _actor(at: Vector3, slot: int = 1, sturdy: bool = false) -> SpazBody:
+	var actor: SpazBody = _scene.instantiate() as SpazBody
 	actor.position = at
 	if sturdy:
 		var config: CharacterConfig = HealthComponent.DEFAULT_CHARACTER.duplicate() as CharacterConfig
@@ -262,8 +294,15 @@ func _box(parent: Node3D, at: Vector3, size: Vector3) -> void:
 
 
 func _capture_hit(entity: Node3D, damage: float, stun: float) -> void:
-	if entity == _focus:
-		_hits.append(Vector2(damage, stun))
+	if entity != _focus:
+		return
+	_hits.append(Vector2(damage, stun))
+	var body: SpazBody = entity as SpazBody
+	if body != null:
+		var momentum: Vector3 = Vector3.ZERO
+		for part: RigidBody3D in body.parts:
+			momentum += part.mass * PhysicsServer3D.body_get_direct_state(part.get_rid()).linear_velocity
+		_launch = momentum / body.total_mass()
 
 
 func _delete_victim(entity: Node3D, _damage: float, _stun: float) -> void:
@@ -318,7 +357,8 @@ func _reset() -> void:
 		child.queue_free()
 	_focus = null
 	_hits.clear()
-	await _steps(2)
+	_launch = Vector3.ZERO
+	await _steps(4)
 
 
 func _check(ok: bool, label: String) -> void:

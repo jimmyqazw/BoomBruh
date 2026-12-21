@@ -29,16 +29,16 @@
 | `docs/REVIEW_POLICY.md`     | **分級審查與壓測標準**：`R1`/`R2`/`R3`/`M-GATE`、iPhone XR/XS 平均 50fps 與延遲驗收 | 進入審查階段時**必讀**；僅 PO 核准或補強壓測項時寫入     |
 | `docs/DEV_LOG.md` | **日誌說明與既有紀錄** | 更新日誌規範時修訂說明，既有紀錄原地保留 |
 | `docs/devlog/` | **逐任務開發與除錯日誌** | 開工取最新 5 個檔案，結案前更新本任務檔案 |
-| `tools/spec_lint.py`        | **規範衝突檢查器**：零 Token 靜態檢核跨檔依賴、鎖衝突與格式一致性                     | 修改任一規範檔後、`M-GATE` 或 PO 要求時**必跑**   |
+| `tools/spec_lint.py`        | **規範衝突檢查器**：零 Token 靜態檢核跨檔依賴、鎖衝突與格式一致性                     | 分支合併前、`M-GATE` 或 PO 要求時**必跑**   |
 | `docs/archive/`             | **歷史封存區**：舊 `gaps_M{n}.md`、舊日誌與已廢棄設計規格                     | **預設嚴禁讀取與搜尋**！僅封存寫入或 PO 明確點名時存取    |
 
 ## 3. 環境鎖定、硬體品質紅線與可演化架構
 - **引擎環境**：Godot 4.8（GDScript 標準版）、M1 Apple Silicon 開發、渲染器鎖定 `Mobile`、物理引擎 `Jolt Physics`。
 - **MCP 優先**：操作場景樹、屬性與讀報錯優先使用 `godot-mcp-toolkit`，避免盲目手改 `.tscn` 破壞 UID；3D 建模優先使用 `blender` MCP 執行 `bpy` 腳本。
 - **合法目錄**：`scenes/`、`scripts/`、`config/`、`assets/`、`tests/`、`tools/`、`docs/`（含 `docs/archive/`）。
-- **硬體與延遲品質紅線**：所有實作必須符合 **iPhone XR/XS（A12）平均 50fps 預算**（真機量測窗口平均幀耗時 <= 20ms；M1 開發機平均幀耗時 <= 4.5ms；Draw Calls <= 120、三角面 <= 45,000、RAM <= 350MB）與 **低操控延遲標準**（輸入到動作 <= 16.67ms、端到端 <= 33.33ms）。
+- **硬體與延遲品質紅線**：所有實作必須符合 **iPhone XR/XS（A12）平均 50fps 預算**（真機量測窗口平均幀耗時 <= 20ms；M1 開發機平均幀耗時 <= 4.5ms；Draw Calls <= 120、三角面 <= 45,000、活躍剛體 <= 160、RAM <= 350MB）與 **低操控延遲標準**（輸入到動作 <= 16.67ms、端到端 <= 33.33ms）。
 - **先對標 BombSquad（M0–M8）、後自由演化（M9）**：所有武器、道具、角色、模式與視覺主題必須透過 **Resource 資料驅動**（`FeelConfig`、`WeaponResource`、`PowerupResource`、`CharacterConfig`、`GameModeRule`、`ThemeConfig`）與 **元件化組合**實作，跨系統一律透過 `EventBus` 解耦。M9 任務預設 `BLOCKED`，未獲 PO 明確指令前禁止解鎖。
-- **手感不等 PO**：手感與數值預設採最接近 BombSquad 的值。PO 隨時可在手感調整室儲存微調，記錄於 `config/po_feel.json`，Agent 開工前必讀並照用，不得改回，也不得為此停工詢問。與原版修不到的差異由 Agent 自行記錄後繼續。細則見 `docs/parity/PLAN.md` §4 與 §12。
+- **數值可隨意修改（2026-12-20 雙方同意）**：手感與數值預設採最接近 BombSquad 的值，但 PO、兩位開發者，或 Agent 依開發者指示，都可隨時修改任何數值，包括 `config/po_feel.json` 已記錄的值，也可改回原版，不必另行確認，也不必為此停工詢問。只改數值不必先列入 `Lock Scope`。改動 `config/` 時同步更新 `po_feel.json`（與原版不同就記錄，改回原版就移除），再跑 `spec_lint.py`。手感調整室照常可用。與原版修不到的差異由 Agent 自行記錄後繼續。細則見 `docs/parity/PLAN.md` §4 與 §12。
 
 ## 4. 兩台電腦遠端協作與任務認領（`gaps.md`）
 - **四種狀態**：`TODO`（可領取）｜`IN_PROGRESS`（已鎖定）｜`DONE`（審查通過）｜`BLOCKED`（真正卡關，或 M9 等待 PO 指令）。等待提交、推送、合併，或等 PO 看手感，都不算卡關，禁止因此標記 `BLOCKED`。
@@ -53,12 +53,13 @@
 
 ## 5. 防崩潰編碼護欄、分級審查與衝突檢核
 - **防崩潰底線（全面強型別 GDScript）**：除法與 `normalized()` 前必檢零距離／除零，物理速度與衝力一律 `clamp()` 嚴防 `NaN`/`INF`；跨節點與 `await` 後必檢 `is_instance_valid()` 與 `is_inside_tree()`；禁止非等比縮放 `CollisionShape3D` 及其物理父節點。
-- **分級審查（詳見 `docs/REVIEW_POLICY.md`，未通過禁改 `DONE`）**：
+- **審查時機（PO 2026-12-20）**：每個任務只做快速檢查（語法、場景載入、本任務自己的測試跑一次、符合 DoD）即可改 `DONE`。`R2`／`R3` 項目在分支合併前或每約 5 個任務批次跑一次；只改文件、參數或模型的任務不跑測試。詳見 `docs/REVIEW_POLICY.md` §0。
+- **分級審查項目（詳見 `docs/REVIEW_POLICY.md`）**：
   - **`R1`**：語法零錯、場景載入零紅字、內容符合 DoD。
   - **`R2`**：含 `R1` ＋ `0`/負數/`null`/高頻連點防呆 ＋ 反覆生成銷毀 20 次零孤兒節點（連點 10 次）。
   - **`R3`**：含 `R2` ＋ **極端數值壓測**（推力 `0`/`-500`/`999999`、零距離重疊引爆、受擊當幀銷毀目標，全程無崩潰與 `NaN`）。效能與延遲審查不再逐任務執行。
   - **`M-GATE`**：含 `R3` ＋ 2 局長跑耐久測試 ＋ `perf_audit.gd` ＋ `input_latency_audit.gd` ＋ `spec_lint.py` 全檢 ＋ 當階段封存清理。原版對照只在對照任務執行，回歸測試只跑受影響項目並設單項逾時。
-- **規範衝突檢查（`python3 tools/spec_lint.py`）**：修改任一規範檔後、`M-GATE` 審查、準備標記 `BLOCKED` 前，或 PO 要求時，必須執行並確認 `EXIT 0`（零衝突）。
+- **規範衝突檢查（`python3 tools/spec_lint.py`）**：分支合併前、`M-GATE` 審查、準備標記 `BLOCKED` 前，或 PO 要求時執行一次，確認 `EXIT 0`（零衝突）。
 
 ## 6. 逐任務開發日誌與封存
 - 無論 `PASS`、`FAIL` 或 `BLOCKED`，結案前在開發分支更新 `docs/devlog/YYYY-MM-DD_T-xxx.md`。每個任務 ID 一檔，日期用台灣時間的首次記錄日，重領或複審沿用既有檔案。本任務的獨立日誌是固定交付，無須另列 `Lock Scope`。重大引擎避坑可提煉 1–2 句，先依 §4 取得 `docs/ARCHITECTURE_CORE.md` 的寫入範圍再追加。
@@ -70,6 +71,6 @@
 2. **精準讀檔**。讀 `AGENTS.md`、目前分支的 `gaps.md`、對應的規範與 §6 所列日誌。預設禁讀 `docs/archive/`。
 3. **驗證依賴與上鎖**。按 §4 重查依賴及範圍，由 Agent 將任務列改為 `IN_PROGRESS` 並填寫認領者。多人共用分支時，待人類推送認領後才開工。
 4. **防崩潰實作**。在開發分支及 `Lock Scope` 內開發，遵守資料驅動、效能預算、MCP 獨佔與防禦護欄。
-5. **分級審查與衝突檢查**。跑完對應 `R1`/`R2`/`R3`/`M-GATE` 審查。符合 §5 觸發條件時執行 `python3 tools/spec_lint.py`，確認 `EXIT 0`。
+5. **快速檢查**。依 §5 審查時機做本任務的快速檢查；到批次點或 `M-GATE` 時才跑 `R2`/`R3`/`M-GATE` 項目與 `spec_lint.py`。
 6. **記錄與結案**。更新本任務獨立日誌。審查通過後，Agent 立即在開發分支將任務改為 `DONE`，與成果一起交由人類提交。同分支的後續任務可接著開工，不必等待合併。卡關按 §4 回報根因。
 7. **封存巡檢與回報**。達 §6 封存門檻時，由 Agent 在開發分支完成封存及索引。依第 1 節向 PO 回報，第 4 點附建議的 `git commit` 指令。

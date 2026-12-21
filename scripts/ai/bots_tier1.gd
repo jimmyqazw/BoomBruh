@@ -15,7 +15,7 @@ enum Tactic { BRAWLER, BOMBER, CHARGER }
 const RUSH_BEFORE_THROW: float = 0.7
 const THROW_AFTER_JUMP: float = 0.1
 
-func prepare(actor: CharacterBody3D) -> void:
+func prepare(actor: SpazBody) -> void:
 	var status := actor.get_node("Status") as StatusComponent
 	status.base_bomb_capacity = bomb_capacity
 	if bomb_scene != null:

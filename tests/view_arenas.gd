@@ -1,33 +1,25 @@
 extends Node3D
-## T-504 arena gallery: shows the six arena models on their graybox scenes, with plush characters at the
-## spawn points for scale. Keys: 1-6 or Left/Right pick an arena, G shows the graybox instead of the model,
+## T-504 arena gallery: shows the six arenas, with plush characters at the
+## spawn points for scale. Keys: 1-6 or Left/Right pick an arena, G shows the collision shapes instead of the model,
 ## drag orbits, wheel zooms, R resets to the game camera.
 ## Command line (after --): --shots=DIR saves pictures and quits; --check compares every walkable height
-## of the model with the graybox collision and quits (exit code 1 on a mismatch).
+## of the model with the graybox collision and quits (exit code 1 on a mismatch); --quality=low|medium|high
+## picks the model versions, and F6 changes them.
 
 const ARENAS: Array[String] = ["football", "hockey", "bridgit", "rampage", "shroom", "crag"]
 const TITLES: Dictionary[String, String] = {
-	"football": "足球場：布偶足球墊", "hockey": "冰球場：緞面雪地", "bridgit": "橋：圍巾橋",
-	"rampage": "擂台：雲上床墊", "shroom": "圓盤：番茄針插", "crag": "城堡：枕頭堡壘",
+	"football": "足球場：絨毛球場", "hockey": "冰球場：冰場", "bridgit": "橋：圍巾橋",
+	"rampage": "擂台：懸空皮革床墊", "shroom": "圓盤：絨布針插", "crag": "城堡：靠墊堡壘",
 }
-## The models have their ground at y 0; the graybox ground is at this height (arena_build.py GROUND).
-const GROUND: Dictionary[String, float] = {"rampage": 4.41, "crag": 6.93, "shroom": 1.72}
 const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow"]
-## Background, fog, sun and ambient colours, then sun energy, ambient energy, fog start and end (m).
-const MOODS: Dictionary[String, Array] = {
-	"football": [Color(0.66, 0.84, 0.92), Color(0.72, 0.86, 0.90), Color(1.0, 0.95, 0.84), Color(0.80, 0.86, 1.0), 1.2, 0.5, 40.0, 110.0],
-	"hockey": [Color(0.74, 0.82, 0.95), Color(0.78, 0.85, 0.96), Color(1.0, 0.96, 0.92), Color(0.78, 0.84, 1.0), 1.0, 0.45, 55.0, 150.0],
-	"bridgit": [Color(0.86, 0.68, 0.58), Color(0.86, 0.68, 0.58), Color(1.0, 0.90, 0.76), Color(0.90, 0.80, 0.84), 1.25, 0.6, 38.0, 100.0],
-	"rampage": [Color(0.20, 0.19, 0.42), Color(0.26, 0.24, 0.50), Color(0.94, 0.92, 1.0), Color(0.66, 0.64, 0.98), 1.15, 0.7, 30.0, 75.0],
-	"shroom": [Color(0.78, 0.88, 0.86), Color(0.78, 0.88, 0.86), Color(1.0, 0.95, 0.86), Color(0.84, 0.90, 0.96), 1.15, 0.55, 40.0, 100.0],
-	"crag": [Color(0.30, 0.26, 0.46), Color(0.36, 0.31, 0.54), Color(1.0, 0.90, 0.78), Color(0.72, 0.68, 0.94), 1.2, 0.65, 26.0, 60.0],
-}
 const PITCH: float = 42.6
 const TOLERANCE: float = 0.03
 
 var _index: int = 0
 var _graybox: Node3D
-var _model: Node3D
+var _skin: ModelSkin
+## Height of the ground in this arena.
+var _ground: float = 0.0
 var _cast: Node3D
 var _env: Environment = Environment.new()
 var _sun: DirectionalLight3D = DirectionalLight3D.new()
@@ -66,6 +58,9 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	layer.add_child(_label)
 	add_child(layer)
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--quality="):
+			ModelQuality.level = ModelQuality.from_id(StringName(arg.trim_prefix("--quality=")))
 	_show_arena(0)
 	for arg: String in OS.get_cmdline_user_args():
 		if arg == "--check":
@@ -79,31 +74,19 @@ func _ready() -> void:
 func _show_arena(index: int) -> void:
 	_index = posmod(index, ARENAS.size())
 	var arena: String = ARENAS[_index]
-	for old: Node3D in [_graybox, _model, _cast]:
+	for old: Node3D in [_graybox, _cast]:
 		if is_instance_valid(old):
 			remove_child(old)
 			old.queue_free()
 	_graybox = (load("res://scenes/arenas/arena_%s.tscn" % arena) as PackedScene).instantiate() as Node3D
 	add_child(_graybox)
-	_graybox.visible = false
-	_model = (load("res://assets/models/arenas/arena_%s.glb" % arena) as PackedScene).instantiate() as Node3D
-	_model.position.y = GROUND.get(arena, 0.0)
-	add_child(_model)
-	for scenery: Node in _model.find_children("Backdrop_*", "MeshInstance3D", true, false):
-		(scenery as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # baked occlusion is enough
+	_skin = _graybox.get_node(^"Model") as ModelSkin
+	_ground = _skin.offset.y
 	_cast = Node3D.new()
 	add_child(_cast)
 	_place_cast()
-	var mood: Array = MOODS[arena]
-	_env.background_color = mood[0]
-	_env.fog_light_color = mood[1]
-	_sun.light_color = mood[2]
-	_env.ambient_light_color = mood[3]
-	_sun.light_energy = mood[4]
-	_env.ambient_light_energy = mood[5]
-	_env.fog_depth_begin = mood[6]
-	_env.fog_depth_end = mood[7]
-	_label.text = "%d/6  %s\n1-6 / ←→ 換場地　拖曳旋轉　滾輪縮放　G 灰盒　R 重設" % [_index + 1, TITLES[arena]]
+	ArenaLook.of(arena).apply(_env, _sun)
+	_label.text = "%d/6  %s\n1-6 / ←→ 換場地　拖曳旋轉　滾輪縮放　G 灰盒　F6 畫質（%s）　R 重設" % [_index + 1, TITLES[arena], ["低", "中", "高"][ModelQuality.level]]
 	_reset_view()
 
 
@@ -113,7 +96,7 @@ func _place_cast() -> void:
 		return
 	for i: int in mini(spawns.get_child_count(), 8):
 		var marker: Marker3D = spawns.get_child(i) as Marker3D
-		var doll: Node3D = (load("res://assets/models/characters/%s.glb" % CHARACTERS[i % CHARACTERS.size()]) as PackedScene).instantiate() as Node3D
+		var doll: Node3D = (load(ModelQuality.path("res://assets/models/characters/%s/%s.glb" % [CHARACTERS[i % CHARACTERS.size()], CHARACTERS[i % CHARACTERS.size()]])) as PackedScene).instantiate() as Node3D
 		_cast.add_child(doll)
 		doll.position = marker.position - Vector3(0.0, 0.64, 0.0)
 		doll.rotation_degrees.y = (-90.0 if marker.position.x < 0.0 else 90.0) + (-60.0 if marker.position.x < 0.0 else 60.0)
@@ -123,7 +106,7 @@ func _reset_view() -> void:
 	var focus: Vector2 = _graybox.get_meta("focus_size", Vector2(20.0, 12.0))
 	_yaw = 0.0
 	_pitch = PITCH
-	_target = Vector3(0.0, GROUND.get(ARENAS[_index], 0.0) + (0.4 if ARENAS[_index] != "crag" else 1.0), 0.0)
+	_target = Vector3(0.0, _ground + (0.4 if ARENAS[_index] != "crag" else 1.0), 0.0)
 	var aspect: float = get_viewport().get_visible_rect().size.aspect()
 	var half: float = tan(deg_to_rad(_camera.fov * 0.5))
 	_distance = maxf(focus.x * 0.5 / (half * aspect), focus.y * 0.5 * sin(deg_to_rad(PITCH)) / half) + focus.y * 0.35
@@ -147,9 +130,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_show_arena(_index - 1)
 		elif key.keycode == KEY_R:
 			_reset_view()
+		elif key.keycode == KEY_F6:
+			ModelQuality.level = wrapi(ModelQuality.level + 1, 0, ModelQuality.SUFFIXES.size()) as ModelQuality.Level
+			_show_arena(_index)
 		elif key.keycode == KEY_G:
-			_graybox.visible = not _graybox.visible
-			_model.visible = not _graybox.visible
+			ModelSkin.shapes_only = not ModelSkin.shapes_only
+			ModelSkin.refresh_all(get_tree())
 	var motion: InputEventMouseMotion = event as InputEventMouseMotion
 	if motion != null and motion.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_yaw -= motion.relative.x * 0.3
@@ -199,11 +185,11 @@ func _check_all() -> void:
 		var body: StaticBody3D = StaticBody3D.new()
 		body.collision_layer = 1 << 30
 		body.collision_mask = 0
-		for part: Node in _model.find_children("Arena_*", "MeshInstance3D", true, false):
+		for part: Node in _skin.find_children("Arena_*", "MeshInstance3D", true, false):
 			var shape: CollisionShape3D = CollisionShape3D.new()
 			shape.shape = (part as MeshInstance3D).mesh.create_trimesh_shape()
 			body.add_child(shape)
-		_model.add_child(body)
+		_skin.get_child(0).add_child(body)
 		for frame: int in 4:
 			await get_tree().physics_frame
 		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -219,7 +205,7 @@ func _check_all() -> void:
 				var ground: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 0x3FFFFFFF & ~2))
 				var look: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1 << 30))
 				if ground.is_empty():
-					if not look.is_empty() and (look["position"] as Vector3).y > GROUND.get(ARENAS[i], 0.0) - 0.05:
+					if not look.is_empty() and (look["position"] as Vector3).y > _ground - 0.05:
 						extra += 1
 					continue
 				if ARENAS[i] == "hockey" and (ground["position"] as Vector3).y > 1.2:

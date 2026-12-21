@@ -1,25 +1,18 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/components/model_skin.gd" id="skin"]
+
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_ball"]
-friction = 0.5
+friction = 0.3
 bounce = 0.5
 
-[sub_resource type="SphereShape3D" id="SphereShape3D_ball"]
-radius = 0.3
-
-[sub_resource type="SphereMesh" id="SphereMesh_ball"]
-radius = 0.3
-height = 0.6
-radial_segments = 16
-rings = 8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ball"]
-albedo_color = Color(0.95, 0.9, 0.8, 1)
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_ball"]
+points = PackedVector3Array(-0.38, 0, 0, 0.38, 0, 0, -0.3496, 0.05139, 0, -0.3496, 0.04157, 0.0302, -0.3496, 0.01588, 0.04887, -0.3496, -0.01588, 0.04887, -0.3496, -0.04157, 0.0302, -0.3496, -0.05139, 6.293e-18, -0.3496, -0.04157, -0.0302, -0.3496, -0.01588, -0.04887, -0.3496, 0.01588, -0.04887, -0.3496, 0.04157, -0.0302, -0.266, 0.1342, 0, -0.266, 0.1086, 0.07889, -0.266, 0.04147, 0.1276, -0.266, -0.04147, 0.1276, -0.266, -0.1086, 0.07889, -0.266, -0.1342, 1.644e-17, -0.266, -0.1086, -0.07889, -0.266, -0.04147, -0.1276, -0.266, 0.04147, -0.1276, -0.266, 0.1086, -0.07889, -0.1444, 0.203, 0, -0.1444, 0.1642, 0.1193, -0.1444, 0.06274, 0.1931, -0.1444, -0.06274, 0.1931, -0.1444, -0.1642, 0.1193, -0.1444, -0.203, 2.486e-17, -0.1444, -0.1642, -0.1193, -0.1444, -0.06274, -0.1931, -0.1444, 0.06274, -0.1931, -0.1444, 0.1642, -0.1193, 0, 0.23, 0, 0, 0.1861, 0.1352, 0, 0.07107, 0.2187, 0, -0.07107, 0.2187, 0, -0.1861, 0.1352, 0, -0.23, 2.817e-17, 0, -0.1861, -0.1352, 0, -0.07107, -0.2187, 0, 0.07107, -0.2187, 0, 0.1861, -0.1352, 0.1444, 0.203, 0, 0.1444, 0.1642, 0.1193, 0.1444, 0.06274, 0.1931, 0.1444, -0.06274, 0.1931, 0.1444, -0.1642, 0.1193, 0.1444, -0.203, 2.486e-17, 0.1444, -0.1642, -0.1193, 0.1444, -0.06274, -0.1931, 0.1444, 0.06274, -0.1931, 0.1444, 0.1642, -0.1193, 0.266, 0.1342, 0, 0.266, 0.1086, 0.07889, 0.266, 0.04147, 0.1276, 0.266, -0.04147, 0.1276, 0.266, -0.1086, 0.07889, 0.266, -0.1342, 1.644e-17, 0.266, -0.1086, -0.07889, 0.266, -0.04147, -0.1276, 0.266, 0.04147, -0.1276, 0.266, 0.1086, -0.07889, 0.3496, 0.05139, 0, 0.3496, 0.04157, 0.0302, 0.3496, 0.01588, 0.04887, 0.3496, -0.01588, 0.04887, 0.3496, -0.04157, 0.0302, 0.3496, -0.05139, 6.293e-18, 0.3496, -0.04157, -0.0302, 0.3496, -0.01588, -0.04887, 0.3496, 0.01588, -0.04887, 0.3496, 0.04157, -0.0302)
 
 [node name="SportBall" type="RigidBody3D" groups=["sport_ball"]]
 collision_layer = 16
-collision_mask = 1
-mass = 1.0
+collision_mask = 5
+mass = 0.5
 physics_material_override = SubResource("PhysicsMaterial_ball")
 continuous_cd = true
 contact_monitor = true
@@ -28,8 +21,8 @@ linear_damp = 0.2
 angular_damp = 0.5
 
 [node name="Collision" type="CollisionShape3D" parent="."]
-shape = SubResource("SphereShape3D_ball")
+shape = SubResource("ConvexPolygonShape3D_ball")
 
-[node name="Mesh" type="MeshInstance3D" parent="."]
-mesh = SubResource("SphereMesh_ball")
-surface_material_override/0 = SubResource("StandardMaterial3D_ball")
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("skin")
+path = "res://assets/models/items/sport_ball/sport_ball.glb"

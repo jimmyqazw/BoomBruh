@@ -132,8 +132,8 @@ func _merge_and_flood() -> void:
 	_check(_pool.active_count(VfxPool.Kind.EXPLOSION) == 0 and _pool.idle_count(VfxPool.Kind.EXPLOSION) == 10, "all back in the pool")
 
 
-func _player(at: Vector3) -> CharacterBody3D:
-	var player := PLAYER.instantiate() as CharacterBody3D
+func _player(at: Vector3) -> SpazBody:
+	var player := PLAYER.instantiate() as SpazBody
 	_arena.add_child(player)
 	player.global_position = at
 	return player

@@ -7,6 +7,12 @@ func _ready() -> void:
 
 
 func _on_body_entered(body: Node3D) -> void:
+	# A character is out when its head is (DESIGN_ACTIVE §1.6).
+	var character: SpazBody = SpazBody.of(body)
+	if character != null:
+		if body != character.head():
+			return
+		body = character
 	# Let subscribers change collision state after Jolt flushes its queries.
 	_publish_fall.call_deferred(weakref(body))
 

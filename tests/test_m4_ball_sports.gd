@@ -40,7 +40,8 @@ func _football() -> void:
 		"ball placed in the middle")
 	_check(is_equal_approx(mode.ball.physics_material_override.bounce, 0.5) and is_equal_approx(mode.ball.linear_damp, 0.2),
 		"ball bounce and damping come from the rule")
-	var one: CharacterBody3D = _actor(director, 1)
+	var one: SpazBody = _actor(director, 1)
+	await _body_pushes(mode, one, 1.0, 0.8)
 	_check(await _grab(one, mode.ball), "P1 picks up the ball")
 	var first: RigidBody3D = mode.ball
 	var bursts: int = _bursts
@@ -89,10 +90,11 @@ func _hockey() -> void:
 	var director: MatchDirector = await _start(rule, [1, 2])
 	var mode: BallSportsMode = director.mode as BallSportsMode
 	_check(mode.ball_live() and mode.ball.get_node("Collision").shape is CylinderShape3D, "a puck on the ice")
-	var one: CharacterBody3D = _actor(director, 1)
+	var one: SpazBody = _actor(director, 1)
 	_check(not await _grab(one, mode.ball), "the puck cannot be picked up")
 	EventBus.publish_entity_hit(mode.ball, 0.0, 0.0, one, &"punch")
 	_check(mode.last_toucher == director.teams.member(1), "a hit on the puck marks the last toucher")
+	await _body_pushes(mode, one, 1.5, 2.5)
 	_ends.clear()
 	_shoot(mode.ball, _goal(mode, 2).global_position, 7.0)
 	await _seconds(2.5)
@@ -101,6 +103,32 @@ func _hockey() -> void:
 	_check(_ends == [[1]], "first goal wins hockey (%s)" % str(_ends))
 	director.queue_free()
 	await _frames(2)
+
+
+## Running into the ball or puck sends it off, and it goes on after the runner lets go.
+func _body_pushes(mode: BallSportsMode, actor: SpazBody, seconds: float, least: float) -> void:
+	var movement: MovementComponent = actor.get_node("Movement") as MovementComponent
+	var before: ControlSource = movement.control
+	var control: ScriptedControlSource = ScriptedControlSource.new()
+	movement.control = control
+	mode.ball.global_position = Vector3(-4.0, 0.3, 0.0)
+	mode.ball.global_basis = Basis.IDENTITY
+	mode.ball.linear_velocity = Vector3.ZERO
+	mode.ball.angular_velocity = Vector3.ZERO
+	actor.global_position = Vector3(-7.5, 0.7, 0.0)
+	actor.velocity = Vector3.ZERO
+	control.set_run(1.0)
+	control.set_move(Vector2.RIGHT)
+	for i: int in 40:
+		await _seconds(0.1)
+		if mode.ball.global_position.x > -3.8:
+			break
+	await _seconds(0.5)
+	control.release_all()
+	await _seconds(seconds)
+	var slid: float = mode.ball.global_position.x + 4.0
+	_check(slid > least, "a running body pushes it along (%.1f m)" % slid)
+	movement.control = before
 
 
 func _fuzz() -> void:
@@ -171,20 +199,20 @@ func _shoot(ball: RigidBody3D, at: Vector3, speed: float = 9.0) -> void:
 	ball.linear_velocity = to.normalized() * speed + Vector3.UP * 1.0
 
 
-func _grab(actor: CharacterBody3D, body: RigidBody3D) -> bool:
+func _grab(actor: SpazBody, body: RigidBody3D) -> bool:
 	var at: Vector3 = body.global_position
 	actor.global_position = Vector3(at.x - 0.45, maxf(at.y, 0.7), at.z)
 	actor.velocity = Vector3.ZERO
 	actor.global_basis = Basis.looking_at(Vector3.RIGHT, Vector3.UP)
 	await _frames(2)
 	(actor.get_node("Movement") as MovementComponent).control.press(ControlSource.GRAB)
-	await _frames(4)
+	await _frames(4 + ceili(CarryComponent.PICKUP_CATCH_DELAY * Engine.physics_ticks_per_second) + 1)
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
 	return is_instance_valid(body) and carry.held_body() == body
 
 
 ## Moves a carrier in steps (the held ball follows) until it reaches `to`.
-func _walk(actor: CharacterBody3D, to: Vector3) -> void:
+func _walk(actor: SpazBody, to: Vector3) -> void:
 	for i: int in 120:
 		var offset: Vector3 = Vector3(to.x - actor.global_position.x, 0.0, to.z - actor.global_position.z)
 		if offset.length() < 0.2:
@@ -225,13 +253,13 @@ func _start(rule: GameModeRule, team_of: Array[int]) -> MatchDirector:
 	director.start()
 	await _frames(5)
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 	return director
 
 
-func _actor(director: MatchDirector, id: int) -> CharacterBody3D:
+func _actor(director: MatchDirector, id: int) -> SpazBody:
 	var member: TeamManager.Member = director.teams.member(id)
 	return member.actor() if member != null and member.alive else null
 

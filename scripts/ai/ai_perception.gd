@@ -24,7 +24,7 @@ static func aim(offset: Vector2, velocity: Vector2, lead: float) -> Vector2:
 		return Vector2.ZERO
 	return offset + velocity.limit_length(120.0) * offset.length() * 0.3 * clampf(lead, 0.0, 1.0)
 
-func nearby(actor: CharacterBody3D, radius: float, mask: int) -> Array[Dictionary]:
+func nearby(actor: SpazBody, radius: float, mask: int) -> Array[Dictionary]:
 	_sphere.radius = radius
 	_query.transform = Transform3D(Basis.IDENTITY, actor.global_position)
 	_query.collision_mask = mask
@@ -32,12 +32,12 @@ func nearby(actor: CharacterBody3D, radius: float, mask: int) -> Array[Dictionar
 
 ## Inside a match (TeamManager sets the `team` meta) bots go for anyone on another team, bots
 ## included; outside one they only go for non-bots, as before (T-498).
-func target(actor: CharacterBody3D) -> CharacterBody3D:
-	var best: CharacterBody3D
+func target(actor: SpazBody) -> SpazBody:
+	var best: SpazBody
 	var closest: float = INF
 	var team: Variant = actor.get_meta(TEAM_META) if actor.has_meta(TEAM_META) else null
 	for hit: Dictionary in nearby(actor, 64.0, 4):
-		var other := hit.collider as CharacterBody3D
+		var other: SpazBody = SpazBody.of(hit.collider)
 		if not live(other) or other == actor:
 			continue
 		if team == null:
@@ -55,7 +55,7 @@ func target(actor: CharacterBody3D) -> CharacterBody3D:
 			best = other
 	return best
 
-func threat(actor: CharacterBody3D, held: RigidBody3D) -> BombBase:
+func threat(actor: SpazBody, held: RigidBody3D) -> BombBase:
 	var nearest: BombBase
 	var margin: float = INF
 	for hit: Dictionary in nearby(actor, 8.0, 16):
@@ -75,7 +75,7 @@ static func blast_position(bomb: BombBase) -> Vector3:
 	return bomb.global_position + Vector3(velocity.x, 0, velocity.y) * horizon
 
 ## Probe the entire corridor, including intermediate footing and chest-height walls.
-func safe(actor: CharacterBody3D, heading: Vector2, length: float) -> bool:
+func safe(actor: SpazBody, heading: Vector2, length: float) -> bool:
 	if heading.is_zero_approx() or not heading.is_finite() or not is_finite(length) or length > 16.0:
 		return false
 	var direction := Vector3(heading.x, 0, heading.y).normalized()

@@ -13,9 +13,9 @@ team_mode = true
 options = {
 "ball_angular_damp": 0.5,
 "ball_bounce": 0.5,
-"ball_friction": 0.5,
+"ball_friction": 0.3,
 "ball_linear_damp": 0.2,
-"ball_mass": 1.0,
+"ball_mass": 0.5,
 "ball_scene": "res://scenes/items/sport_ball.tscn",
 "grabbable": true,
 "idle_reset_seconds": 20.0,

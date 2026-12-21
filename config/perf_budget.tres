@@ -5,7 +5,7 @@ data = {
 "shared_limits": {
 "draw_calls": 120,
 "visible_triangles": 45000,
-"active_bodies": 80,
+"active_bodies": 160,
 "active_particles": 400,
 "memory_bytes": 350000000
 },

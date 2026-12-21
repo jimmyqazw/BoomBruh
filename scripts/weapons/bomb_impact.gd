@@ -43,7 +43,7 @@ func _physics_process(delta: float) -> void:
 func _on_impact_contact(body: Node) -> void:
 	if freeze or has_meta(&"bombgame_carry_owner") or _age < MIN_AGE or not is_instance_valid(body):
 		return
-	if is_instance_valid(thrower) and body == thrower:
+	if is_instance_valid(thrower) and (body == thrower or SpazBody.of(body) == thrower):
 		return
 	if body is BombImpact:
 		var other: BombImpact = body

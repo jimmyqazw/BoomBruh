@@ -13,8 +13,8 @@ const MIN_DIRECTION_DISTANCE_SQUARED: float = 0.0001
 @export var explosion_impulse: float = 25.0
 @export var impulse_falloff_power: float = 1.3
 ## The original game halves horizontal blast push and boosts the vertical part.
-@export var horizontal_scale: float = 0.5
-@export var vertical_scale: float = 1.08
+@export var horizontal_scale: float = 0.45
+@export var vertical_scale: float = 1.45
 ## Added to the vertical part of the unit direction before vertical_scale.
 @export_range(0.0, 1.0) var upward_lift: float = 0.15
 ## Damage at the centre in health points. Falls off as (1 - (d/R)^power)^shape.

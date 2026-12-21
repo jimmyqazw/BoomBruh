@@ -34,9 +34,9 @@ func _koth() -> void:
 	var mode: KothMode = director.mode as KothMode
 	var c: Vector3 = mode.centre
 	_check(Vector2(c.x, c.z).length() < 0.5, "hill in the middle of the field")
-	var one: CharacterBody3D = _actor(director, 1)
-	var two: CharacterBody3D = _actor(director, 2)
-	var three: CharacterBody3D = _actor(director, 3)
+	var one: SpazBody = _actor(director, 1)
+	var two: SpazBody = _actor(director, 2)
+	var three: SpazBody = _actor(director, 3)
 	_place(two, Vector3(-8, 0, 5))
 	_place(three, Vector3(8, 0, 5))
 	_place(one, c + Vector3(1.7, 0, 0))
@@ -137,8 +137,8 @@ func _meteor() -> void:
 	director = await _start(_rule("meteor"), [0, 0])
 	_unprotect(director)
 	_ends.clear()
-	var a: CharacterBody3D = _actor(director, 1)
-	var b: CharacterBody3D = _actor(director, 2)
+	var a: SpazBody = _actor(director, 1)
+	var b: SpazBody = _actor(director, 2)
 	EventBus.publish_entity_fell_out(a)
 	EventBus.publish_entity_fell_out(b)
 	await _seconds(0.7)
@@ -176,7 +176,7 @@ func _use(scene: PackedScene) -> void:
 	await _frames(2)
 
 
-func _place(actor: CharacterBody3D, at: Vector3) -> void:
+func _place(actor: SpazBody, at: Vector3) -> void:
 	if actor != null:
 		actor.global_position = Vector3(at.x, 0.7, at.z)
 		actor.velocity = Vector3.ZERO
@@ -198,24 +198,25 @@ func _start(rule: GameModeRule, team_of: Array[int]) -> MatchDirector:
 	return director
 
 
-func _actor(director: MatchDirector, id: int) -> CharacterBody3D:
+func _actor(director: MatchDirector, id: int) -> SpazBody:
 	var member: TeamManager.Member = director.teams.member(id)
 	return member.actor() if member != null and member.alive else null
 
 
 func _unprotect(director: MatchDirector) -> void:
 	for member: TeamManager.Member in director.teams.members:
-		var actor: CharacterBody3D = member.actor()
+		var actor: SpazBody = member.actor()
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(0.0)
 
 
 func _seconds(s: float) -> void:
-	await _frames(roundi(s * Engine.physics_ticks_per_second))
+	await _frames(roundi(s * 60.0))
 
 
+## Counts are in 60ths of a second.
 func _frames(n: int) -> void:
-	for i: int in n:
+	for i: int in roundi(n * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

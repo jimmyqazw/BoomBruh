@@ -52,9 +52,9 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------------- ice
 func _ice() -> void:
-	var near: CharacterBody3D = _actor(Vector3(1.0, 0.0, 0.0))
-	var far: CharacterBody3D = _actor(Vector3(2.6, 0.0, 3.0), 2)
-	var shielded: CharacterBody3D = _actor(Vector3(-1.0, 0.0, 0.0), 2)
+	var near: SpazBody = _actor(Vector3(1.0, 0.0, 0.0))
+	var far: SpazBody = _actor(Vector3(2.6, 0.0, 3.0), 2)
+	var shielded: SpazBody = _actor(Vector3(-1.0, 0.0, 0.0), 2)
 	await _frames(2)
 	_status(shielded).apply_powerup(load("res://config/powerups/shield.tres") as PowerupResource)
 	var ice: BombBase = _bomb(ICE, Vector3(0.0, 0.3, 0.0))
@@ -73,12 +73,12 @@ func _ice() -> void:
 	basic.collision_layer = 0
 	basic.collision_mask = 0
 	basic.request_explosion()
-	await _frames(20)
+	# Pieces fly until they land; give them half a second.
+	await _frames(30)
 	var health: HealthComponent = near.get_node("Health") as HealthComponent
 	var spread: float = 0.0
-	for part: Node in rig.get_children():
-		if part is RigidBody3D:
-			spread = maxf(spread, (part as RigidBody3D).global_position.distance_to(rig.get_physics_body().global_position))
+	for part: RigidBody3D in near.parts:
+		spread = maxf(spread, part.global_position.distance_to(rig.get_physics_body().global_position))
 	_check(health.is_dead and spread > 0.8, "frozen character shatters and the pieces scatter (spread %.2f m)" % spread)
 	await _clear()
 
@@ -91,22 +91,23 @@ func _sticky() -> void:
 	var rest: Vector3 = bomb.global_position
 	await _frames(20)
 	_check(bomb.is_stuck() and bomb.global_position.distance_to(rest) < 0.01, "sticky bomb sticks to the floor")
-	var runner: CharacterBody3D = _actor(Vector3(0.0, 0.0, 5.0))
+	var runner: SpazBody = _actor(Vector3(0.0, 0.0, 5.0))
 	await _frames(2)
 	var stuck: BombSticky = _bomb(STICKY, runner.global_position + Vector3(-1.2, 0.2, 0.0)) as BombSticky
 	stuck.gravity_scale = 0.0
 	stuck.linear_velocity = Vector3(8.0, 0.0, 0.0)
 	await _frames(15)
-	_check(stuck.stuck_target() == runner, "sticky bomb sticks to a character")
-	var gap: Vector3 = stuck.global_position - runner.global_position
+	_check(SpazBody.of(stuck.stuck_target()) == runner, "sticky bomb sticks to a character")
+	var part: Node3D = stuck.stuck_target()
+	var gap: Vector3 = part.to_local(stuck.global_position) if part != null else Vector3.INF
 	runner.global_position += Vector3(0.0, 0.0, 2.0)
 	await _frames(2)
-	_check((stuck.global_position - runner.global_position).distance_to(gap) < 0.05, "sticky bomb rides along with the character")
+	_check(part != null and part.to_local(stuck.global_position).distance_to(gap) < 0.05 and stuck.global_position.z > 6.0, "sticky bomb rides along with the character")
 	runner.queue_free()
 	await _frames(3)
 	_check(is_instance_valid(stuck) and not stuck.is_stuck() and not stuck.freeze, "target destroyed: the bomb drops off safely")
 	# Thrower immunity for 0.25 s.
-	var thrower: CharacterBody3D = _actor(Vector3(6.0, 0.0, 0.0))
+	var thrower: SpazBody = _actor(Vector3(6.0, 0.0, 0.0))
 	await _frames(2)
 	var carry: CarryComponent = thrower.get_node("Carry") as CarryComponent
 	carry.bomb_scene = STICKY
@@ -124,7 +125,7 @@ func _sticky() -> void:
 
 # ------------------------------------------------------------------- impact
 func _impact() -> void:
-	var thrower: CharacterBody3D = _actor(Vector3.ZERO)
+	var thrower: SpazBody = _actor(Vector3.ZERO)
 	await _frames(2)
 	var carry: CarryComponent = thrower.get_node("Carry") as CarryComponent
 	carry.bomb_scene = IMPACT
@@ -146,7 +147,7 @@ func _impact() -> void:
 	var resting: BombImpact = _bomb(IMPACT, Vector3(8.0, 1.0, 0.0)) as BombImpact
 	await _frames(40)
 	_check(not is_instance_valid(resting), "an old impact bomb hitting the floor explodes")
-	var puncher: CharacterBody3D = _actor(Vector3(10.0, 0.0, 0.0), 2)
+	var puncher: SpazBody = _actor(Vector3(10.0, 0.0, 0.0), 2)
 	puncher.rotation.y = -PI * 0.5
 	var target: BombImpact = _bomb(IMPACT, Vector3(10.55, 0.75, 0.0)) as BombImpact
 	target.freeze = true
@@ -176,7 +177,7 @@ func _mine() -> void:
 	await _frames(20)
 	_check(is_instance_valid(mine), "another mine landing on it does not trigger it")
 	other.queue_free()
-	var walker: CharacterBody3D = _actor(Vector3(-1.5, 0.0, 0.0))
+	var walker: SpazBody = _actor(Vector3(-1.5, 0.0, 0.0))
 	await _frames(2)
 	_press(&"p1_move_right", true)
 	_blasts.clear()
@@ -201,9 +202,32 @@ func _mine() -> void:
 
 
 # ------------------------------------------------------------------- stress
+## One blast pushes every part on its own but costs health once.
+func _one_hit_per_body() -> void:
+	var actor: SpazBody = _actor(Vector3(-20.0, 0.0, 0.0))
+	await _frames(30)
+	var bomb: BombBase = _bomb(BASIC, actor.global_position + Vector3(0.6, -0.2, 0.0))
+	bomb.collision_layer = 0
+	bomb.collision_mask = 0
+	var hits: Array[float] = []
+	var count := func(entity: Node3D, damage: float, _stun: float) -> void:
+		if entity == actor:
+			hits.append(damage)
+	EventBus.entity_hit.connect(count)
+	bomb.request_explosion()
+	await _frames(1)
+	EventBus.entity_hit.disconnect(count)
+	var pushed: int = 0
+	for part: RigidBody3D in actor.parts:
+		pushed += int(part.linear_velocity.length() > 2.0)
+	_check(hits.size() == 1 and pushed == actor.parts.size(), "one blast: every part pushed, one hit (%d parts, %d hits)" % [pushed, hits.size()])
+	await _clear()
+
+
 func _stress() -> void:
+	await _one_hit_per_body()
 	var scenes: Array[PackedScene] = [ICE, STICKY, IMPACT, MINE, BASIC]
-	var victims: Array[CharacterBody3D] = []
+	var victims: Array[SpazBody] = []
 	for i: int in range(6):
 		victims.append(_actor(Vector3(float(i) * 0.4 - 1.0, 0.0, 0.5), 2))
 	await _frames(2)
@@ -217,12 +241,12 @@ func _stress() -> void:
 		b.request_explosion()
 	await _frames(30)
 	var finite: bool = true
-	for v: CharacterBody3D in victims:
+	for v: SpazBody in victims:
 		if is_instance_valid(v):
 			finite = finite and v.global_position.is_finite() and v.velocity.is_finite()
 	_check(finite, "100 mixed bombs exploding in one frame stay finite")
 	var zero: BombBase = _bomb(ICE, Vector3(20.0, 0.61, 0.0))
-	var on_top: CharacterBody3D = _actor(Vector3(20.0, 0.0, 0.0))
+	var on_top: SpazBody = _actor(Vector3(20.0, 0.0, 0.0))
 	await _frames(1)
 	zero.request_explosion()
 	await _frames(5)
@@ -239,8 +263,8 @@ func _stress() -> void:
 
 
 # ------------------------------------------------------------------ helpers
-func _actor(at: Vector3, slot: int = 1) -> CharacterBody3D:
-	var actor: CharacterBody3D = PLAYER.instantiate() as CharacterBody3D
+func _actor(at: Vector3, slot: int = 1) -> SpazBody:
+	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot
 	actor.position = at + Vector3(0.0, 0.61, 0.0)
 	actor.rotation.y = -PI * 0.5
@@ -255,7 +279,7 @@ func _bomb(scene: PackedScene, at: Vector3) -> BombBase:
 	return bomb
 
 
-func _status(actor: CharacterBody3D) -> StatusComponent:
+func _status(actor: SpazBody) -> StatusComponent:
 	return actor.get_node("Status") as StatusComponent
 
 
@@ -279,8 +303,9 @@ func _tap(action: StringName) -> void:
 	_press(action, false)
 
 
+## Counts are in 60ths of a second.
 func _frames(count: int) -> void:
-	for i: int in range(count):
+	for i: int in roundi(count * Engine.physics_ticks_per_second / 60.0):
 		await get_tree().physics_frame
 
 

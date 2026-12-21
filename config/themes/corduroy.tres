@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ThemeConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/theme_config.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/materials/patterns/corduroy.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+theme_id = &"corduroy"
+display_name = "燈芯絨"
+order = 2
+recolor = true
+primary_color = Color(0.39, 0.33, 0.19, 1)
+secondary_color = Color(0.8, 0.66, 0.44, 1)
+rim_light_energy = 0.4
+pattern = ExtResource("2")
+pattern_strength = 0.65
+pattern_bump = 0.9
+pattern_tiles = 4.0
+roughness = 0.95
+specular = 0.25
+metallic = 0.0
+rim_color = Color(0.95, 0.85, 0.62, 1)
+rim_power = 2.5

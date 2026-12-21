@@ -1,0 +1,136 @@
+{
+	"plush_penguin": {
+		"hip": 0.085,
+		"leg_split": 0.16,
+		"crotch": [
+			0.05,
+			0.035
+		],
+		"high": {
+			"paint": "sources/plush_penguin/textures/plush_penguin_basecolor_2048.jpg"
+		}
+	},
+	"teddy_bear": {
+		"instep": null,
+		"hip": 0.1,
+		"leg_split": 0.2,
+		"leg_radius": 0.085,
+		"medium": {
+			"rounding": 0
+		},
+		"high": {
+			"rounding": 0
+		}
+	},
+	"plush_cat": {
+		"head_size": 0.92,
+		"hip": 0.085,
+		"leg_split": 0.16,
+		"limit": 1995,
+		"source_tris": 1500,
+		"round": 6,
+		"loose_share": 0.35,
+		"shoulder_smooth": 24,
+		"crotch": [
+			0.03,
+			0.045
+		],
+		"plain_arms": true,
+		"ball": [
+			45
+		],
+		"high": {
+			"paint": "sources/plush_cat/textures/plush_cat_basecolor_2048.jpg"
+		}
+	},
+	"plush_raccoon": {
+		"head_size": 0.92,
+		"hip": 0.085,
+		"leg_split": 0.16,
+		"limit": 1995,
+		"source_tris": 1500,
+		"round": 6,
+		"loose_share": 0.35,
+		"shoulder_smooth": 24,
+		"crotch": [
+			0.03,
+			0.045
+		],
+		"plain_arms": true,
+		"ball": [
+			45
+		],
+		"high": {
+			"paint": "sources/plush_raccoon/textures/plush_raccoon_basecolor_2048.jpg"
+		}
+	},
+	"plush_dog": {
+		"hip": 0.085,
+		"leg_split": 0.16,
+		"crotch": [
+			0.03,
+			0.045
+		],
+		"high": {
+			"paint": "sources/plush_dog/textures/plush_dog_basecolor_2048.jpg"
+		}
+	},
+	"plush_cow": {
+		"hip": 0.085,
+		"leg_split": 0.16,
+		"crotch": [
+			0.03,
+			0.045
+		],
+		"high": {
+			"paint": "sources/plush_cow/textures/plush_cow_basecolor_2048.jpg"
+		}
+	},
+	"tabby_cat": {
+		"segments": {
+			"tripo_part_0": "Head",
+			"tripo_part_1": "Body",
+			"tripo_part_2": "Arm_R",
+			"tripo_part_5": "Arm_L",
+			"tripo_part_6": "Foot_R",
+			"tripo_part_3": "Foot_L",
+			"tripo_part_4": "Tail"
+		},
+		"scale": 1.28,
+		"neck": 0.72,
+		"instep": null,
+		"hip": 0.085,
+		"leg_split": 0.2,
+		"shoulder_smooth": 0,
+		"body_width": 0.8,
+		"source_tris": 1525,
+		"hip_rise": 0.04,
+		"leg_low": 0.09
+	},
+	"chubby_penguin": {
+		"segments": {
+			"tripo_part_1": "Head",
+			"tripo_part_0": "Body",
+			"tripo_part_2": "Arm_R",
+			"tripo_part_5": "Arm_L",
+			"tripo_part_3": "Foot_R",
+			"tripo_part_6": "Foot_L"
+		},
+		"scale": 1.2,
+		"neck": 0.72,
+		"instep": null,
+		"hip": 0.2,
+		"leg_split": 0.12,
+		"shoulder_smooth": 0,
+		"body_width": 0.86,
+		"source_tris": 1525,
+		"head_most": 1.0,
+		"shares": {
+			"Head": 0.45,
+			"Body": 0.27,
+			"Arm": 0.07,
+			"Foot": 0.055
+		},
+		"leg_low": 0.09
+	}
+}

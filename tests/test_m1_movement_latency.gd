@@ -9,7 +9,7 @@ const SAMPLE_COUNT: int = 120
 
 
 class MovementObserver extends Node:
-	var player: CharacterBody3D
+	var player: SpazBody
 	var probe: LATENCY_AUDIT.Probe
 	var measure_frames: bool
 	var pending: Array[InputEvent] = []
@@ -17,37 +17,42 @@ class MovementObserver extends Node:
 	var motion_samples: int = 0
 	var frame_samples: int = 0
 	var max_frame_usec: int = -1
-	var last_x: float
+	var last_tick: int = 0
 
 	func _ready() -> void:
-		process_physics_priority = 10
-		last_x = player.position.x
+		process_priority = 100
 		if measure_frames:
 			RenderingServer.frame_post_draw.connect(_on_post_draw)
 
+	## Each press starts from a ball at rest, so a spin seen afterwards comes from this press.
 	func _input(event: InputEvent) -> void:
-		if event.has_meta(LATENCY_AUDIT.Probe.INJECTED_AT) and event.is_action_pressed(ACTION):
-			pending.append(event)
-			_acknowledge_drive.call_deferred(event)
-
-	func _acknowledge_drive(event: InputEvent) -> void:
+		if not event.has_meta(LATENCY_AUDIT.Probe.INJECTED_AT) or not event.is_action_pressed(ACTION):
+			return
 		if not is_instance_valid(player) or not player.is_inside_tree():
 			return
-		if is_instance_valid(probe) and probe.is_inside_tree() and player.velocity.x > 0.0:
-			probe.acknowledge_action(event)
+		var ball: RID = player.parts[SpazBody.Part.ROLLER].get_rid()
+		PhysicsServer3D.body_set_state(ball, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+		player.velocity = Vector3.ZERO
+		player._direction = Vector2.ZERO
+		pending.append(event)
+		last_tick = Engine.get_physics_frames()
 
-	func _physics_process(_delta: float) -> void:
-		if not is_instance_valid(player) or not player.is_inside_tree():
+	## Reads the state the solver just wrote: the ball rolls right (spin about -Z) and drives the body.
+	func _process(_delta: float) -> void:
+		if pending.is_empty() or not is_instance_valid(player) or not player.is_inside_tree() \
+				or Engine.get_physics_frames() == last_tick:
 			return
-		if player.position.x > last_x and player.velocity.x > 0.0:
-			motion_samples += pending.size()
+		var ball: RID = player.parts[SpazBody.Part.ROLLER].get_rid()
+		var spin: Vector3 = PhysicsServer3D.body_get_state(ball, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+		if spin.z > -0.2:
+			return
+		motion_samples += pending.size()
+		for event: InputEvent in pending:
+			if is_instance_valid(probe) and probe.is_inside_tree():
+				probe.acknowledge_action(event)
 			if measure_frames:
-				for event: InputEvent in pending:
-					awaiting_draw.append(int(event.get_meta(LATENCY_AUDIT.Probe.INJECTED_AT)))
-			pending.clear()
-		last_x = player.position.x
-		# Reset the horizontal speed for each measured movement onset.
-		player.velocity.x = 0.0
+				awaiting_draw.append(int(event.get_meta(LATENCY_AUDIT.Probe.INJECTED_AT)))
+		pending.clear()
 
 	func _on_post_draw() -> void:
 		var now: int = Time.get_ticks_usec()
@@ -74,17 +79,19 @@ func _run() -> void:
 	surface.position.y = -0.5
 	floor.add_child(surface)
 	root.add_child(floor)
-	var player: CharacterBody3D = player_scene.instantiate() as CharacterBody3D
+	var player: SpazBody = player_scene.instantiate() as SpazBody
 	player.position = Vector3(-3.0, 1.0, 0.0)
 	root.add_child(player)
 
 	Engine.max_fps = 240
 	OS.low_processor_usage_mode = false
+	# Headless sleeps 6.9 ms every frame even so, which a real window does not.
+	OS.low_processor_usage_mode_sleep_usec = 1
 	Input.use_accumulated_input = false
 	var rendered: bool = DisplayServer.get_name() != "headless"
 	if rendered:
 		_add_preview_camera()
-	for frame: int in range(60):
+	for frame: int in range(120):
 		await physics_frame
 		if not is_instance_valid(player) or not player.is_inside_tree():
 			_fail("Player was removed during warmup.")

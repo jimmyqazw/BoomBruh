@@ -52,16 +52,13 @@ func chain_detonate() -> bool:
 
 
 func _on_body_entered(body: Node) -> void:
-	var character: CharacterBody3D = body as CharacterBody3D
-	if _exploded or freeze or not is_instance_valid(character) or not character.is_inside_tree():
-		return
+	var character: SpazBody = SpazBody.of(body)
+	if _exploded or freeze or character == null or body != character.head():
+		return  # Only the head counts; rolling into feet does not hurt.
 	var health: HealthComponent = character.get_node_or_null("Health") as HealthComponent
 	if not is_instance_valid(health):
 		return
-	# Only the upper body counts; rolling into feet does not hurt.
-	if global_position.y < character.global_position.y:
-		return
-	var relative: Vector3 = _bounded_velocity(_previous_velocity) - _bounded_velocity(character.velocity)
+	var relative: Vector3 = _bounded_velocity(_previous_velocity) - _bounded_velocity(character.head_velocity)
 	health.apply_impact(relative.length())
 
 
@@ -166,7 +163,9 @@ func _explode() -> void:
 		var candidate: Variant = overlap.get("collider")
 		if not is_instance_valid(candidate) or not (candidate is Node3D):
 			continue
-		var target: Node3D = candidate
+		var target: Node3D = SpazBody.of(candidate)
+		if target == null:
+			target = candidate
 		if not target.is_inside_tree() or target.is_queued_for_deletion():
 			continue
 		if target is BombBase and not (target as BombBase)._can_explode():
@@ -179,46 +178,32 @@ func _explode() -> void:
 
 func _apply_blast(target: Node3D, origin: Vector3, data: WeaponResource) -> void:
 	var target_position: Vector3 = target.global_position
+	if target is SpazBody:
+		(target as SpazBody).apply_weapon_blast(data, origin, _character_kick)
 	var distance: float = origin.distance_to(target_position)
 	if not is_finite(distance) or distance >= data.explosion_radius:
 		return
 	var falloff: float = clampf(1.0 - distance / data.explosion_radius, 0.0, 1.0)
 	var damage_falloff: float = data.damage_falloff(distance)
-	var impulse: Vector3 = data.calculate_explosion_impulse(origin, target_position)
-	if not impulse.is_zero_approx():
-		_apply_impulse(target, impulse)
+	if target is RigidBody3D:
+		_apply_impulse(target as RigidBody3D, data.calculate_explosion_impulse(origin, target_position))
 	var damage: float = maxf(0.0, data.damage) if is_finite(data.damage) else 0.0
 	var stun: float = maxf(0.0, data.stun_amount) if is_finite(data.stun_amount) else 0.0
 	var cause: Node3D = source if is_instance_valid(source) and source != target else null
 	EventBus.publish_entity_hit(target, damage * damage_falloff, stun * falloff, cause, data.weapon_id)
 
 
-func _apply_impulse(target: Node3D, impulse: Vector3) -> void:
+## Loose bodies: the push is a speed, the same for light and heavy ones (rigid_body.cc:909).
+func _apply_impulse(rigid: RigidBody3D, push: Vector3) -> void:
 	# Write a bounded velocity so same-step blasts also share a speed ceiling.
-	if target is RigidBody3D:
-		var rigid: RigidBody3D = target
-		if not rigid.freeze and is_finite(rigid.mass) and rigid.mass > 0.0:
-			rigid.sleeping = false
-			var kick: Vector3 = impulse / rigid.mass
-			if rigid.get_parent() is RagdollComponent:
-				kick = _character_kick(kick)
-			rigid.linear_velocity = _after_impulse(rigid.linear_velocity, kick, 1.0)
-	elif target is CharacterBody3D:
-		var character: CharacterBody3D = target
-		character.velocity = _after_impulse(character.velocity, _character_kick(impulse), 1.0)
-	elif target is PhysicalBone3D:
-		var bone: PhysicalBone3D = target
-		if bone.is_simulating_physics() and is_finite(bone.mass) and bone.mass > 0.0:
-			bone.linear_velocity = _after_impulse(bone.linear_velocity, impulse, bone.mass)
+	if not rigid.freeze and not push.is_zero_approx():
+		rigid.sleeping = false
+		rigid.linear_velocity = _bounded_velocity(_bounded_velocity(rigid.linear_velocity) + push)
 
 
-## Speed change a character keeps from this blast. Bomb types override it (land mine cap).
+## Speed change one body part takes from this blast. Bomb types override it (land mine cap).
 func _character_kick(kick: Vector3) -> Vector3:
 	return kick if kick.is_finite() else Vector3.ZERO
-
-
-static func _after_impulse(velocity: Vector3, impulse: Vector3, body_mass: float) -> Vector3:
-	return _bounded_velocity(_bounded_velocity(velocity) + impulse / maxf(body_mass, 0.001))
 
 
 static func _bounded_velocity(velocity: Vector3) -> Vector3:

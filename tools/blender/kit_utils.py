@@ -3,44 +3,50 @@ checker for the .glb files in assets/models/ that runs without Blender.
 
 Check every model (plain Python 3, no Blender needed; exit code 1 if any model fails):
     python -I tools/blender/kit_utils.py check assets/models
-    python -I tools/blender/kit_utils.py check assets/models/characters/bear.glb
+    python -I tools/blender/kit_utils.py check assets/models/characters/teddy_bear/teddy_bear.glb
 
 Use from a Blender script (blender -b --python your_script.py):
     import sys; sys.path.insert(0, 'tools/blender'); import kit_utils as kit
     kit.export_glb('assets/models/bombs/bomb_basic.glb')   # cleans, applies, sets the origin, exports, checks
 
-What is checked (the category is the folder under assets/models/):
+What is checked (the category is the folder under assets/models/; a model may sit in a folder of its own name inside it):
   - name: lower-case snake_case file name, in a known category folder.
   - no cameras or lights in the file; every node has scale (1, 1, 1).
-  - triangle budget: characters <= 3,000, arenas <= 15,000.
+  - triangle budget: characters <= 3,000, arenas <= 15,000, items <= 1,500, weapons <= 1,000.
   - origin: arenas keep their graybox .tscn coordinates (ground at y 0, to line up with the
     collision shapes); characters and item boxes stand on the floor centred on (0, 0, 0); bombs and balls
     are centred on (0, 0, 0): the centre of the round body when a fuse sticks up. Tolerance 2 cm (5 %
     of the size for arenas).
   - bombs (bomb_*, not the land mine): body diameter 0.60 m (+-3 %).
   - characters (BLENDER_PIPELINE.md section 2):
-      height 1.18 m (+-2 %);
-      option A: one skinned mesh, the six main bones by exact name, Torso the root, secondary bones
-        named <main bone>_<name> under their main bone, <= 16 bones, at most 4 weights a vertex;
-      option B: six mesh nodes with the six names;
-      option C: one skinned mesh with exactly the eight bones of MAIN8 (arms with elbows), Body the root;
-      left / right: Hand_L and Foot_L on -X, Hand_R and Foot_R on +X;
-      front: the toes point to -Z (Blender -Y), judged from the lowest part of each foot.
+      height 1.18 m at the skull, ears and horns up to 30 % above;
+      exactly the 13 rigid parts by name, no skin or armature, one shared material;
+      every part closed, its origin at its rigid body (PARTS below, +-3 cm), left on -X;
+      front: the feet sit toward -Z (Blender -Y).
 """
 import json, math, os, re, struct, sys
 
-MAIN = ['Head', 'Torso', 'Hand_L', 'Hand_R', 'Foot_L', 'Foot_R']
-# option C: bone -> parent
-MAIN8 = {'Body': None, 'Head': 'Body', 'UpperArm_L': 'Body', 'LowerArm_L': 'UpperArm_L', 'UpperArm_R': 'Body',
-         'LowerArm_R': 'UpperArm_R', 'Leg_L': 'Body', 'Leg_R': 'Body'}
+# Rigid parts and where their bodies stand (Godot axes, soles at y 0); same numbers as ragdoll_parts.py.
+PARTS = {'Head': (0, 0.95, 0), 'Torso': (0, 0.497, 0), 'Pelvis': (0, 0.374, 0.004)}
+for _side, _sign in (('_L', -1), ('_R', 1)):
+    PARTS.update({'UpperArm' + _side: (0.161 * _sign, 0.504, 0.03), 'LowerArm' + _side: (0.153 * _sign, 0.385, -0.013),
+                  'UpperLeg' + _side: (0.095 * _sign, 0.28, 0.0), 'LowerLeg' + _side: (0.088 * _sign, 0.125, 0.0),
+                  'Foot' + _side: (0.085 * _sign, 0.075, -0.08)})
 CATEGORIES = {
     # folder: (origin rule, triangle limit or None)
     'characters': ('floor', 3000),
     'arenas': ('scene', 15000),   # kept in the arena .tscn's coordinates: ground at y 0
-    'items': ('floor', None),
-    'weapons': ('centre', None),
+    'items': ('floor', 1500),
+    'weapons': ('centre', 1000),
     'bombs': ('centre', None),
 }
+# Finer versions for faster phones stand beside the model as <name>_medium.glb and <name>_high.glb.
+# The limits above are those of the plain file, the low version every phone can run.
+TIER_LIMITS = {'medium': 2, 'high': 4}
+def tier_of(name):
+    """('teddy_bear', 4) for 'teddy_bear_high': the model's own name and how many times the limit it may use."""
+    base, _, tier = name.rpartition('_')
+    return (base, TIER_LIMITS[tier]) if base and tier in TIER_LIMITS else (name, 1)
 CENTRED_NAMES = re.compile(r'(^|_)(bomb|ball|puck)(_|$)')   # thrown things: origin at the centre
 POLE_NAMES = re.compile(r'(^|_)flag(_|$)')   # flags: origin at the foot of the pole, not the middle of pole + cloth
 CHAR_HEIGHT = 1.18
@@ -138,11 +144,17 @@ class Report:
 def check_glb(path, category=None):
     r = Report(path)
     name = os.path.splitext(os.path.basename(path))[0]
-    category = category or os.path.basename(os.path.dirname(os.path.abspath(path)))
+    if category is None:
+        # The category folder, or the one above it when the model has a folder of its own
+        # (assets/models/characters/teddy_bear/teddy_bear.glb).
+        folder = os.path.dirname(os.path.abspath(path))
+        above = os.path.basename(os.path.dirname(folder))
+        category = above if os.path.basename(folder) == tier_of(name)[0] and above in CATEGORIES else os.path.basename(folder)
     if not re.fullmatch(r'[a-z0-9]+(_[a-z0-9]+)*', name): r.error(f'file name "{name}" is not snake_case')
     if category not in CATEGORIES:
         r.error(f'folder "{category}" is not a model category ({", ".join(CATEGORIES)})'); return r
     origin_rule, tri_limit = CATEGORIES[category]
+    if tri_limit: tri_limit *= tier_of(name)[1]
     if origin_rule == 'floor' and CENTRED_NAMES.search(name): origin_rule = 'centre'
     if origin_rule == 'floor' and POLE_NAMES.search(name): origin_rule = 'pole'
     try:
@@ -187,7 +199,8 @@ def check_glb(path, category=None):
     elif origin_rule in ('floor', 'pole'):
         if origin_rule == 'pole': r.note('flag: origin at the foot of the pole')
         if abs(oy) > tol: r.error(f'bottom is at y {oy:+.3f}, should stand on y 0')
-        if abs(ox) > tol or abs(oz) > tol: r.error(f'not centred on the origin (centre x {ox:+.3f} z {oz:+.3f})')
+        # A character's tail or snout shifts the middle of its bounds; check_character holds each part to its body.
+        if category != 'characters' and (abs(ox) > tol or abs(oz) > tol): r.error(f'not centred on the origin (centre x {ox:+.3f} z {oz:+.3f})')
     else:
         if max(abs(ox), abs(oy), abs(oz)) > tol: r.error(f'not centred on the origin (centre {ox:+.3f} {oy:+.3f} {oz:+.3f})')
     if name.startswith('bomb_') and 'mine' not in name:
@@ -200,79 +213,43 @@ def check_glb(path, category=None):
 
 def check_character(r, js, binc, wm, parent, mesh_pts, size):
     nodes = js['nodes']
-    if abs(size[1] - CHAR_HEIGHT) > CHAR_HEIGHT * 0.02: r.error(f'height {size[1]:.3f} m, should be {CHAR_HEIGHT}')
-    by_name = {n.get('name'): i for i, n in enumerate(nodes)}
-    skinned = [i for i, n in enumerate(nodes) if 'skin' in n]
-    feet = {}   # side -> foot vertices
-    pos_of = lambda i: apply(wm[i], (0, 0, 0))
-    if skinned:
-        if len(skinned) > 1: r.error(f'{len(skinned)} skinned meshes, option A wants one')
-        skin = js['skins'][nodes[skinned[0]]['skin']]
-        joints = skin['joints']; names = [nodes[j].get('name') for j in joints]
-        jset = set(joints)
-        eight = 'Body' in names and 'Torso' not in names
-        hand, foot = ('LowerArm_', 'Leg_') if eight else ('Hand_', 'Foot_')
-        r.note(f'option {"C" if eight else "A"}: {len(names)} bones')
-        missing = [b for b in (MAIN8 if eight else MAIN) if b not in names]
-        if missing: r.error('missing main bones: ' + ', '.join(missing)); return
-        if eight:
-            extra = [n for n in names if n not in MAIN8]
-            if extra: r.error('option C allows only its eight bones, extra: ' + ', '.join(map(str, extra)))
-            for b, up in MAIN8.items():
-                k = parent.get(by_name[b]); k = k if k in jset else None
-                if (nodes[k].get('name') if k is not None else None) != up: r.error(f'the parent of {b} should be {up}')
-        else:
-            if len(names) > 16: r.error(f'{len(names)} bones, the limit is 16')
-            if parent.get(by_name['Torso']) in jset: r.error('Torso is not the root bone')
-        for j, nm in zip(joints, names):
-            if eight or nm in MAIN: continue
-            main = nm.split('_')[0] if nm.split('_')[0] in ('Head', 'Torso') else '_'.join(nm.split('_')[:2])
-            if main not in MAIN: r.error(f'bone "{nm}" is not named <main bone>_<name>'); continue
-            k = parent.get(j)
-            while k is not None and nodes[k].get('name') != main: k = parent.get(k)
-            if k is None: r.error(f'bone "{nm}" is not under {main}')
-        # weights
-        prim = js['meshes'][nodes[skinned[0]]['mesh']]['primitives']
-        over = sum(1 for p in prim if 'JOINTS_1' in p['attributes'])
-        if over: r.error('vertices use more than 4 bones (JOINTS_1 present)')
-        verts = mesh_pts[skinned[0]]
-        jw = []
-        for p in prim:
-            jw += list(zip(accessor(js, binc, p['attributes']['JOINTS_0']), accessor(js, binc, p['attributes']['WEIGHTS_0'])))
-        for side in ('L', 'R'):
-            k = names.index(foot + side)
-            feet[side] = [v for v, (jj, ww) in zip(verts, jw) if max(range(4), key=lambda q: ww[q]) is not None
-                          and jj[max(range(4), key=lambda q: ww[q])] == k]
-        side_pos = {nm: pos_of(by_name[nm]) for nm in (hand + 'L', hand + 'R', foot + 'L', foot + 'R')}
-        # a bone's head is its node origin; for hands use the bone that ends the arm when there is one
-        for nm in ('Hand_L', 'Hand_R'):
-            tip = by_name.get(nm + '_Tip')
-            if tip is not None: side_pos[nm] = pos_of(tip)
-    else:
-        missing = [b for b in MAIN if b not in by_name or 'mesh' not in nodes[by_name[b]]]
-        if missing: r.error('option B: missing part meshes: ' + ', '.join(missing)); return
-        r.note('option B: six parts')
-        for side in ('L', 'R'): feet[side] = mesh_pts[by_name['Foot_' + side]]
-        side_pos = {nm: tuple(sum(v[k] for v in mesh_pts[by_name[nm]]) / len(mesh_pts[by_name[nm]]) for k in range(3))
-                    for nm in ('Hand_L', 'Hand_R', 'Foot_L', 'Foot_R')}
-    for nm, p in side_pos.items():
-        want = -1 if nm.endswith('_L') else 1
-        if p[0] * want <= 0: r.error(f'{nm} is on the {"+" if p[0] > 0 else "-"}X side, the character\'s left is -X')
-    # front: the lowest 25 % of each foot (the toes) reaches further forward than the foot's middle
-    votes = []
-    for side, vs in feet.items():
-        if len(vs) < 8: continue
-        ys = sorted(v[1] for v in vs); cut = ys[len(ys) // 4]
-        low = [v for v in vs if v[1] <= cut]
-        front = min(v[2] for v in low); back = max(v[2] for v in low)
-        mid = sum(v[2] for v in vs) / len(vs)
-        if 'Leg_' + side in side_pos: mid = side_pos['Leg_' + side][2]     # option C: the leg bone, because dense claws pull the average forward
-        votes.append((mid - front) - (back - mid))     # > 0: the sole reaches further to -Z
-    if votes:
-        s = sum(votes) / len(votes)
-        if s < -0.005: r.error('the toes point to +Z: the front should face -Z (Blender -Y); turn it 180 degrees')
-        elif s < 0.005: r.note('front: the feet are too symmetric to tell which way they point; check a render')
-        else: r.note('front: toes point to -Z')
+    # The skull reaches CHAR_HEIGHT, the top of the head body; ears and horns may stand above it.
+    if not CHAR_HEIGHT * 0.99 <= size[1] <= CHAR_HEIGHT * 1.3: r.error(f'height {size[1]:.3f} m, should be {CHAR_HEIGHT} plus ears')
+    if js.get('skins') or any('skin' in n for n in nodes): r.error('characters are rigid parts: no skin or armature')
+    by_name = {n.get('name'): i for i, n in enumerate(nodes) if 'mesh' in n}
+    missing = [p for p in PARTS if p not in by_name]
+    extra = [n for n in by_name if n not in PARTS]
+    if missing: r.error('missing parts: ' + ', '.join(missing))
+    if extra: r.error('unknown parts: ' + ', '.join(map(str, extra)))
+    used = {p.get('material') for i in by_name.values() for p in js['meshes'][nodes[i]['mesh']]['primitives']}
+    if len(used) != 1: r.error(f'{len(used)} materials, all parts should share one')
+    if missing: return
+    for name, i in by_name.items():
+        if name not in PARTS: continue
+        at = apply(wm[i], (0, 0, 0))
+        want = PARTS[name]
+        off = math.dist(at, want)
+        if off > 0.03: r.error(f'{name}: origin {off:.3f} m away from its rigid body {want}')
+        holes = open_edges(js, binc, nodes[i]['mesh'])
+        if holes: r.error(f'{name} is not closed: {holes} open edges')
+    r.note(f'{len(by_name)} rigid parts')
+    ahead = sum(sum(v[2] for v in mesh_pts[by_name['Foot_' + s]]) / len(mesh_pts[by_name['Foot_' + s]]) for s in 'LR') / 2
+    if ahead > 0: r.error('the feet sit behind the body: the front should face -Z (Blender -Y)')
+
+
+def open_edges(js, binc, mesh):
+    """Edges used by an odd number of triangles, after joining vertices at the same place."""
+    count = {}
+    for prim in js['meshes'][mesh]['primitives']:
+        pts = [tuple(round(c, 4) for c in p) for p in accessor(js, binc, prim['attributes']['POSITION'])]
+        idx = [v[0] if isinstance(v, (tuple, list)) else v for v in accessor(js, binc, prim['indices'])]
+        for t in range(0, len(idx), 3):
+            tri = [pts[k] for k in idx[t:t + 3]]
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                if tri[a] != tri[b]:
+                    key = (min(tri[a], tri[b]), max(tri[a], tri[b]))
+                    count[key] = count.get(key, 0) + 1
+    return sum(n % 2 for n in count.values())
 
 
 def check_paths(paths):

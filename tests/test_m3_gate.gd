@@ -63,7 +63,7 @@ func _refill(bots: Array) -> int:
 	var added: int = 0
 	var index: int = bots.size()
 	while bots.size() < BOT_COUNT:
-		var bot: CharacterBody3D = _spawn_bot(load(BOTS[index % BOTS.size()]) as BotProfile)
+		var bot: SpazBody = _spawn_bot(load(BOTS[index % BOTS.size()]) as BotProfile)
 		index += 1
 		if bot == null:
 			break
@@ -129,7 +129,7 @@ func _map_brawl(id: StringName, lap: int) -> void:
 	await _frames(20)
 	var bots: Array = []
 	for i: int in BOT_COUNT:
-		var bot: CharacterBody3D = _spawn_bot(load(BOTS[i]) as BotProfile)
+		var bot: SpazBody = _spawn_bot(load(BOTS[i]) as BotProfile)
 		if bot != null:
 			bots.append(bot)
 	var label: String = "%s lap %d" % [id, lap + 1]
@@ -138,7 +138,7 @@ func _map_brawl(id: StringName, lap: int) -> void:
 	var last: Dictionary = {}
 	var travel: Dictionary = {}
 	for i: int in bots.size():  # all alive right after spawning
-		last[i] = (bots[i] as CharacterBody3D).global_position
+		last[i] = (bots[i] as SpazBody).global_position
 		travel[i] = 0.0
 	var finite: bool = true
 	var frames: int = roundi(SECONDS_PER_MAP * Engine.physics_ticks_per_second)
@@ -147,16 +147,16 @@ func _map_brawl(id: StringName, lap: int) -> void:
 		if frame % 6 != 0:
 			continue
 		for node: Node in get_tree().get_nodes_in_group(&"ai_bots"):
-			var body: CharacterBody3D = node as CharacterBody3D
+			var body: SpazBody = node as SpazBody
 			if body != null and is_instance_valid(body) and not (body.global_position.is_finite() and body.velocity.is_finite()):
 				finite = false
 		for i: int in bots.size():
 			if _alive(bots[i]):
-				var bot: CharacterBody3D = bots[i]
+				var bot: SpazBody = bots[i]
 				travel[i] += Vector2(bot.global_position.x - last[i].x, bot.global_position.z - last[i].z).length()
 				last[i] = bot.global_position
 		for slot: int in [1, 2]:
-			var player: CharacterBody3D = _match().get_actor(slot) if _match() != null else null
+			var player: SpazBody = _match().get_actor(slot) if _match() != null else null
 			if player != null and is_instance_valid(player) and not player.global_position.is_finite():
 				finite = false
 	var stuck: int = 0
@@ -181,13 +181,13 @@ func _decoupling() -> void:
 	custom.health_multiplier = 1.5
 	custom.run_min_distance = 6.0
 	var bombs_before: int = _bombs
-	var bot: CharacterBody3D = _spawn_bot(custom)
+	var bot: SpazBody = _spawn_bot(custom)
 	_check(bot != null, "a run-time bot profile spawns")
 	await _frames(roundi(12.0 * Engine.physics_ticks_per_second))
 	_check(_bombs > bombs_before, "the run-time profile throws its own bombs (%d)" % (_bombs - bombs_before))
 
 
-func _spawn_bot(profile: BotProfile) -> CharacterBody3D:
+func _spawn_bot(profile: BotProfile) -> SpazBody:
 	if profile == null or not is_instance_valid(_playable.arena):
 		return null
 	for kind: ArenaRegistry.Kind in [ArenaRegistry.Kind.FREE_FOR_ALL, ArenaRegistry.Kind.WAVE, ArenaRegistry.Kind.ITEM]:

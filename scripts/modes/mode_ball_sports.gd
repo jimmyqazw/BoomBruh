@@ -112,7 +112,7 @@ func tick(delta: float) -> void:
 		return
 	if _scored:
 		return
-	var holder: CharacterBody3D = _holder()
+	var holder: SpazBody = _holder()
 	if holder != null:
 		_touched_by(holder)
 	if director.out_of_bounds(ball.global_position):
@@ -204,14 +204,14 @@ func _inside(goal: GoalZone, point: Vector3) -> bool:
 	return absf(local.x) <= half.x and absf(local.y) <= half.y and absf(local.z) <= half.z
 
 
-func _holder() -> CharacterBody3D:
+func _holder() -> SpazBody:
 	if not ball_live() or not ball.has_meta(CarryComponent.HOLDER_META):
 		return null
 	var ref: WeakRef = ball.get_meta(CarryComponent.HOLDER_META) as WeakRef
 	var carry: CarryComponent = ref.get_ref() as CarryComponent if ref != null else null
 	if carry == null or not carry.is_inside_tree() or carry.held_body() != ball:
 		return null
-	return carry.get_parent() as CharacterBody3D
+	return carry.get_parent() as SpazBody
 
 
 func _on_ball_contact(body: Node) -> void:

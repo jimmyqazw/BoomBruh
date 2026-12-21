@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ThemeConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/theme_config.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/materials/patterns/leather.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+theme_id = &"leather"
+display_name = "皮革"
+order = 4
+recolor = true
+primary_color = Color(0.36, 0.19, 0.1, 1)
+secondary_color = Color(0.66, 0.45, 0.26, 1)
+rim_light_energy = 0.12
+pattern = ExtResource("2")
+pattern_strength = 0.55
+pattern_bump = 0.35
+pattern_tiles = 4.0
+roughness = 0.48
+specular = 0.5
+metallic = 0.0
+rim_color = Color(1, 0.9, 0.78, 1)
+rim_power = 4.0

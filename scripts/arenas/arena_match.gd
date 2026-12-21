@@ -1,5 +1,5 @@
 extends ArenaRegistry
-## Play the normal two-seat deathmatch on the selected arena. Page Up/Down changes maps.
+## Play the normal two-seat deathmatch on the selected arena. B changes maps (Shift+B back).
 const MATCH := preload("res://scenes/main_graybox.tscn")
 @export var starting_arena: StringName = &"shroom"
 
@@ -14,23 +14,25 @@ func _ready() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.keycode not in [KEY_PAGEUP, KEY_PAGEDOWN]:
+	if key == null or not key.pressed or key.echo or key.keycode != KEY_B:
 		return
 	var ids: Array[StringName] = MAPS.keys()
-	var step: int = 1 if key.keycode == KEY_PAGEDOWN else -1
+	var step: int = -1 if key.shift_pressed else 1
 	switch_arena(ids[posmod(ids.find(active_id) + step, ids.size())])
 	get_viewport().set_input_as_handled()
 
-func _start_match(_id: StringName, map: Node3D) -> void:
+func _start_match(id: StringName, map: Node3D) -> void:
 	var match_loop := MATCH.instantiate() as GrayboxLoop
 	match_loop.get_node("Arena").free()
 	match_loop.spawn_points = map.get_node("SpawnPoints")
 	match_loop.spawn_registry = self
 	var drops := match_loop.get_node("PowerupSpawner") as PowerupSpawner
 	drops.spawn_registry = self
-	# Full arenas occupy more of the shadow atlas than the original training platform.
-	var sun := match_loop.get_node("Sun") as DirectionalLight3D
-	sun.shadow_enabled = false
+	var look: ArenaLook = ArenaLook.of(id)
+	if look != null:
+		var world := match_loop.get_node("WorldEnvironment") as WorldEnvironment
+		world.environment = world.environment.duplicate() as Environment
+		look.apply(world.environment, match_loop.get_node("Sun") as DirectionalLight3D)
 	var camera := match_loop.get_node("Camera") as Camera3D
 	var size: Vector2 = map.get_meta(&"focus_size")
 	var marker := map.get_node("SpawnPoints/Player1") as Marker3D

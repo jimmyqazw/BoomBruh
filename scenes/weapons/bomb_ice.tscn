@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/weapons/bomb_ice.gd" id="1_pg1xw"]
 [ext_resource type="Resource" path="res://config/weapons/ice_bomb.tres" id="2_weapon"]
+[ext_resource type="Script" path="res://scripts/components/model_skin.gd" id="skin"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_68yce"]
 friction = 0.65
@@ -9,27 +10,6 @@ bounce = 0.45
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_32iun"]
 radius = 0.3
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_m22oa"]
-albedo_color = Color(0.55, 0.8, 1, 1)
-
-[sub_resource type="SphereMesh" id="SphereMesh_eu7r1"]
-material = SubResource("StandardMaterial3D_m22oa")
-radius = 0.3
-height = 0.6
-radial_segments = 12
-rings = 4
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sx8mg"]
-shading_mode = 0
-albedo_color = Color(1, 0.47, 0.16, 1)
-
-[sub_resource type="SphereMesh" id="SphereMesh_4qcx7"]
-material = SubResource("StandardMaterial3D_sx8mg")
-radius = 0.046
-height = 0.092
-radial_segments = 8
-rings = 3
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_c06n1"]
 radius = 2.0
@@ -45,13 +25,6 @@ weapon = ExtResource("2_weapon")
 [node name="Collision" type="CollisionShape3D" parent="."]
 shape = SubResource("SphereShape3D_32iun")
 
-[node name="BodyMesh" type="MeshInstance3D" parent="."]
-mesh = SubResource("SphereMesh_eu7r1")
-
-[node name="FuseMarker" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, 0)
-mesh = SubResource("SphereMesh_4qcx7")
-
 [node name="Blast" type="Area3D" parent="."]
 collision_layer = 32
 collision_mask = 92
@@ -60,3 +33,7 @@ monitorable = false
 
 [node name="Collision" type="CollisionShape3D" parent="Blast"]
 shape = SubResource("SphereShape3D_c06n1")
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("skin")
+path = "res://assets/models/weapons/bomb_ice/bomb_ice.glb"
