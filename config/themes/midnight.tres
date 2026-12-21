@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ThemeConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/theme_config.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/materials/patterns/velvet.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+theme_id = &"midnight"
+display_name = "午夜霓光"
+order = 8
+recolor = true
+primary_color = Color(0.1, 0.11, 0.15, 1)
+secondary_color = Color(0.27, 0.45, 0.5, 1)
+rim_light_energy = 1.5
+pattern = ExtResource("2")
+pattern_strength = 0.4
+pattern_bump = 0.2
+pattern_tiles = 3.0
+roughness = 0.6
+specular = 0.5
+metallic = 0.0
+rim_color = Color(0.2, 0.85, 1, 1)
+rim_power = 2.6

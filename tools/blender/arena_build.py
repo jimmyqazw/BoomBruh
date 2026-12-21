@@ -4,8 +4,11 @@ the collision shapes that stay in scenes/arenas/<arena>.tscn (only the meshes ar
 blender -b --factory-startup --python tools/blender/arena_build.py -- <arena>|all [--quality low|medium|high] [--out FILE.glb]
 arenas: football hockey bridgit rampage shroom crag
 
-The look is our own: the plush characters live in a sewing-box world, so everything is fabric, yarn, cushions,
-buttons and thread, with the characters' terry cloth and dashed stitches. Only the walkable shapes come from the graybox.
+The look is our own, built round the realistic teddy bear: clean, true materials (combed plush, corduroy, leather,
+herringbone wool, knitwear, wooden boards) with the characters' dashed stitches. PO 2026-12-21: not cute, not bright, but
+not dirty either, so no stains, no mended holes and no muddle of small patches; one object is one material in one rich
+colour, and light and dark come from the pile and the folds. The walked-on surfaces keep a middle tone, so that dark
+characters and the black bomb stand out. Only the walkable shapes come from the graybox.
 Geometry is built in Godot coordinates (x right, y up, z toward the camera) and turned into Blender's at the end.
 Rules: every walkable surface is exactly the graybox top; anything without collision stands outside the
 reachable area, across a visible gap or below the ground. Two meshes are exported: Arena_* (what the
@@ -29,7 +32,8 @@ GROUND = {'rampage': 4.41, 'crag': 6.93, 'shroom': 1.72}
 QUALITY = opt('--quality', 'low')
 FINE = {'low': dict(round=1, bevel=0, pixels=1), 'medium': dict(round=1.5, bevel=1, pixels=1), 'high': dict(round=2.2, bevel=2, pixels=2)}[QUALITY]
 def more(n): return math.ceil(n * FINE['round'] - 1e-9)
-TEAM1, TEAM2 = (.80, .27, .22), (.20, .38, .78)          # west, east
+RED, BLUE = (.60, .17, .14), (.15, .29, .52)
+TEAM1, TEAM2 = BLUE, RED          # west, east: the match gives team 1 (blue) the west side, like the original
 
 # ---- textures (numpy, all generated here) -------------------------------------------------------------
 IMAGES = {}
@@ -60,28 +64,54 @@ def band(n, f0, f1, seed):
     a = np.fft.ifft2(np.fft.fft2(rng.normal(size=(n, n))) * np.exp(-((f - (f0 + f1) / 2) / ((f1 - f0) / 2)) ** 2)).real
     return np.clip(.5 + a / (4 * a.std()), 0, 1)
 
+def fur(n, seed, curl=.65, hair=(120, 230), length=34, tufts=(14, 30)):
+    """Tileable short plush 0..1: hairs combed one way, swirling round small tufts. Fine noise is smeared along the
+    direction the hair lies in, which draws real strands instead of blotches. Also returns the tufts."""
+    grain = band(n, *hair, seed); tuft = band(n, *tufts, seed + 1); lay = 1.1 + curl * 3.2 * (tuft - .5) + 1.6 * (fbm(n, n, 1.7, seed + 2) - .5)
+    dx, dy = np.cos(lay), np.sin(lay); x, y = (a.astype(np.float64) for a in np.meshgrid(np.arange(n), np.arange(n))); out = np.zeros((n, n)); total = 0
+    steps = round(length * n / 1024)
+    for i in range(steps):
+        a, b = np.round(y).astype(int) % n, np.round(x).astype(int) % n; w = 1 - .8 * i / steps; out += grain[a, b] * w; total += w; x += dx[a, b]; y += dy[a, b]
+    lo, hi = np.percentile(out, (1, 99)); return np.clip((out - lo) / (hi - lo), 0, 1), tuft
+
+def natural(c):
+    """Dyed cloth and leather rather than new plastic: a little less saturated, a little deeper."""
+    g = .3 * c[0] + .59 * c[1] + .11 * c[2]; return [(x * .80 + g * .20) * .90 for x in c]
+
+def warm(lum):
+    """Light passing through fibres: the shaded roots are warmer and richer than the tips."""
+    lum = np.clip(lum, .02, 1); return np.dstack([lum ** .90, lum, lum ** 1.10])
+
 def tex_terry():
-    """The characters' own fabric: short curly loops (drawn as the zero lines of band noise)."""
-    n = 1024 * FINE['pixels']; a = band(n, 44, 66, 41); loop = 1 - np.clip(np.abs(a - .5) * 5, 0, 1); soft = fbm(n, n, 1.8, 42)
-    lum = .74 + .20 * loop + .08 * (soft - .5)
-    return np.dstack([lum] * 3), normal_map(loop * .6 + soft * .3, 2.6)
+    """Teddy-bear plush."""
+    n = 1024 * FINE['pixels']; f, tuft = fur(n, 41)
+    return warm(.60 + .30 * f + .16 * (tuft - .5)), normal_map(f * .5 + tuft * .9, 2.2)
 
 def tex_patch():
-    """Quilt patches, a 2 x 2 atlas (plain, dots, stripes, gingham): puffed, hemmed with a dashed stitch."""
+    """Upholstery, a 2 x 2 atlas (plush, corduroy, leather, herringbone wool): each a clean panel with a stitched seam round it."""
     n = 512 * FINE['pixels']; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
     edge = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)); along = np.where(np.minimum(u, 1 - u) < np.minimum(v, 1 - v), v, u)
-    dash = (np.abs(edge - .075) < .0075) * ((along * 17) % 1 < .62); groove = np.exp(-((edge - .075) / .022) ** 2)
-    loop = np.tile(1 - np.clip(np.abs(band(n // 2, 22, 34, 43) - .5) * 5, 0, 1), (2, 2)); big = fbm(n, n, 1.9, 44)
-    cell = lambda a, k: np.abs((a * k) % 1 - .5)
-    dots = np.maximum(np.hypot(cell(u, 5), cell(v, 5)), 0) < .21; dots |= np.hypot(cell(u + .1, 5), cell(v + .1, 5)) < .0
-    stripes = cell(u + v, 5) < .16; ging = .5 * ((u * 5) % 1 < .5) + .5 * ((v * 5) % 1 < .5)
-    quads = []
-    for pat in (0 * u, .20 * dots, .17 * stripes, .20 * ging):
-        lum = .70 + pat + .09 * loop + .06 * (big - .5) - .20 * np.clip(1 - edge / .02, 0, 1) - .10 * groove
-        quads.append(np.where(dash, .99, lum))
-    h = smooth(0, .16, edge) * .9 - groove * .35 + dash * .25 + loop * .05 + big * .25
+    dash = (np.abs(edge - .07) < .0060) * ((along * 19) % 1 < .62); groove = np.exp(-((edge - .07) / .016) ** 2)
+    f, tuft = fur(n, 43, hair=(80, 150), length=40); fine = band(n, 90, 170, 46)
+    rib = np.abs(np.sin(math.pi * u * 15)) ** .7; pores = np.clip(np.abs(band(n, 34, 60, 47) - .5) * 6, 0, 1); crease = fbm(n, n, 1.5, 48)
+    zig = (v * 34 + np.abs((u * 7) % 1 - .5) * 9) % 1; twill = np.sin(math.pi * zig) ** .8
+    kinds = ((.62 + .28 * f + .12 * (tuft - .5), f * .10 + tuft * .16), (.56 + .28 * rib + .12 * (fine - .5), rib * .22 + fine * .03),
+             (.72 + .09 * pores + .025 * (crease - .5), pores * .035 + crease * .05), (.62 + .20 * twill + .12 * (fine - .5), twill * .09 + fine * .03))
+    quads, bumps = [], []
+    for lum, h in kinds:
+        lum = lum * (1 - .22 * groove) * (1 - .22 * np.clip(1 - edge / .012, 0, 1)); quads.append(np.where(dash, .98, lum)); bumps.append(smooth(0, .10, edge) * .5 - groove * .22 + dash * .12 + h)
     tile = lambda q: np.vstack([np.hstack(q[:2]), np.hstack(q[2:])])
-    return np.dstack([tile(quads)] * 3), normal_map(tile([h] * 4), 9)
+    return warm(tile(quads)), normal_map(tile(bumps), 8)
+
+def tex_wood():
+    """Oiled floorboards along u: eight boards with staggered ends, long grain and fine pores."""
+    n = 1024 * FINE['pixels']; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n); B_ = 8; rng = np.random.default_rng(61)
+    k = np.floor(v * B_).astype(int); y = (v * B_) % 1; wave = fbm(n, n, 1.7, 62, (9, 1)); pore = fbm(n, n, .7, 63, (40, 1)); shade, cutx = rng.uniform(-1, 1, B_), rng.uniform(0, 1, B_)
+    for i in range(B_): m = slice(i * n // B_, (i + 1) * n // B_); q = rng.integers(n); wave[m], pore[m] = np.roll(wave[m], q, 1), np.roll(pore[m], q, 1)
+    ring = .5 + .5 * np.sin(2 * math.pi * (wave * 7 + y * 1.2)); end = np.abs((u - cutx[k] + .5) % 1 - .5) * B_ / 1.0
+    gap = np.maximum(np.clip(1 - np.minimum(y, 1 - y) / .022, 0, 1), np.clip(1 - end / .022, 0, 1))
+    lum = (.74 + .07 * shade[k] + .13 * (ring - .5) + .13 * (pore - .5)) * (1 - .62 * gap)
+    lum = np.clip(lum, .02, 1); return np.dstack([lum ** .85, lum, lum ** 1.18]), normal_map(-gap * .8 + pore * .08 + ring * .05, 2.5)
 
 def tex_knit():
     """Stocking stitch: columns of V's."""
@@ -89,15 +119,15 @@ def tex_knit():
     x = (u * cols) % 1; half = np.abs(x - .5) * 2; s = (v * rows - half * .75) % 1
     side = np.sin(np.pi * np.clip(half, 0, 1)) ** .5; strand = np.sin(np.pi * s) ** .7 * side
     twist = .5 + .5 * np.sin(2 * np.pi * (s * 3 + half * 2.0))
-    lum = .52 + .40 * strand + .07 * twist * strand + .05 * (fbm(n, n, .8, 45) - .5)
-    return np.dstack([lum] * 3), normal_map(strand + .12 * twist, 5)
+    lum = .54 + .34 * strand + .08 * twist * strand + .12 * (band(n, 150, 280, 45) - .5)
+    return warm(lum), normal_map(strand + .12 * twist, 5)
 
 def tex_yarn():
     n = 512 * FINE['pixels']; u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
     t = v * 9 + .10 * np.sin(2 * np.pi * u); strand = np.abs(np.sin(np.pi * t)) ** .6
     twist = .5 + .5 * np.sin(2 * np.pi * (u * 16 + (t % 1) * 1.2))
-    lum = .48 + .40 * strand + .12 * twist * strand
-    return np.dstack([lum] * 3), normal_map(strand + .2 * twist, 4)
+    lum = .50 + .34 * strand + .12 * twist * strand + .10 * (band(n, 90, 170, 49) - .5)
+    return warm(lum), normal_map(strand + .2 * twist, 4)
 
 class Paint:
     """Embroider a rectangle of playing surface in metres (Godot x, z), far side (-z) at the top of the image."""
@@ -105,24 +135,27 @@ class Paint:
         w, h = w * FINE['pixels'], h * FINE['pixels']
         s.x, s.z = np.meshgrid((np.arange(w) + .5) / w * lx - lx / 2, lz / 2 - (np.arange(h) + .5) / h * lz)
         s.rgb = np.ones((h, w, 3)) * np.array(base); s.px = lx / w; s.h = np.zeros((h, w))
-    def put(s, d, col, alpha=1.0, satin=True):
+    def put(s, d, col, alpha=1.0, satin=True, at=(slice(None), slice(None))):
         """Fill where the distance d (m) is negative, as satin stitch (fine slanted threads, dark outline)."""
         m = np.clip(.5 - d / (1.5 * s.px), 0, 1) * alpha; k = 1.0
         if satin:
-            line = np.clip(1 - np.abs(d) / .035, 0, 1) * .30 * alpha; s.rgb = s.rgb * (1 - line[..., None])
-            k = (.90 + .10 * np.sin(2 * np.pi * (s.x * .8 + s.z) / .075))[..., None]
-        s.rgb = s.rgb * (1 - m[..., None]) + np.array(col) * k * m[..., None]
+            line = np.clip(1 - np.abs(d) / .035, 0, 1) * .30 * alpha; s.rgb[at] = s.rgb[at] * (1 - line[..., None])
+            k = (.90 + .10 * np.sin(2 * np.pi * (s.x[at] * .8 + s.z[at]) / .075))[..., None]
+        s.rgb[at] = s.rgb[at] * (1 - m[..., None]) + np.array(col) * k * m[..., None]
     def rect(s, x0, x1, z0, z1, col, **k): s.put(np.maximum(np.maximum(x0 - s.x, s.x - x1), np.maximum(z0 - s.z, s.z - z1)), col, **k)
     def ring(s, cx, cz, r, w, col, **k): s.put(np.abs(np.hypot(s.x - cx, s.z - cz) - r) - w / 2, col, **k)
     def disc(s, cx, cz, r, col, **k): s.put(np.hypot(s.x - cx, s.z - cz) - r, col, **k)
     def oval(s, cx, cz, rx, rz, col, **k): s.put((np.hypot((s.x - cx) / rx, (s.z - cz) / rz) - 1) * min(rx, rz), col, **k)
     def line(s, a, b, w, col, **k):
-        dx, dz = b[0] - a[0], b[1] - a[1]; t = np.clip(((s.x - a[0]) * dx + (s.z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1)
-        s.put(np.hypot(s.x - a[0] - t * dx, s.z - a[1] - t * dz) - w / 2, col, **k)
-    def heart(s, cx, cz, r, col, **k):
-        x, y = np.abs(s.x - cx) / r, -(s.z - cz) / r + .1
-        d = np.where(x + y > 1, np.hypot(x - .5, y - .5) - .7071, np.maximum((x - y - 1) * .7071, np.where(y > x, -1., (x + np.abs(y)) * .7071 - .7071)))
-        s.put(d * r, col, **k)
+        far = w / 2 + .05 + 2 * s.px; xs, zs = s.x[0], s.z[:, 0]     # x grows along a row, z falls down the rows
+        i0, i1 = np.searchsorted(xs, (min(a[0], b[0]) - far, max(a[0], b[0]) + far)); j0, j1 = np.searchsorted(-zs, (-max(a[1], b[1]) - far, -min(a[1], b[1]) + far)); at = (slice(j0, j1), slice(i0, i1))
+        if i0 == i1 or j0 == j1: return
+        dx, dz = b[0] - a[0], b[1] - a[1]; x, z = s.x[at], s.z[at]; t = np.clip(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1)
+        s.put(np.hypot(x - a[0] - t * dx, z - a[1] - t * dz) - w / 2, col, at=at, **k)
+    def bomb(s, cx, cz, r, col, **k):
+        s.put(np.hypot(s.x - cx, s.z - cz) - r, col, **k); s.line((cx + .55 * r, cz - .75 * r), (cx + .78 * r, cz - 1.06 * r), .46 * r, col, **k)
+        s.line((cx + .7 * r, cz - 1.0 * r), (cx + 1.35 * r, cz - 1.40 * r), .17 * r, col, **k)
+    def cross(s, cx, cz, r, w, col): s.line((cx - r, cz - r), (cx + r, cz + r), w, col, satin=False); s.line((cx - r, cz + r), (cx + r, cz - r), w, col, satin=False)
     def stitches(s, pts, col, step=.34, w=.045):
         """Running stitch along a polyline."""
         for a, b in zip(pts, pts[1:]):
@@ -130,71 +163,67 @@ class Paint:
             for i in range(n):
                 p, q = (i + .2) / n, (i + .8) / n
                 s.line((a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p), (a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q), w, col, satin=False)
-    def cloth(s, seed, amount=.16):
-        h, w = s.x.shape; n = 512 * FINE['pixels']; loop = 1 - np.clip(np.abs(band(n, 60, 90, seed) - .5) * 5, 0, 1); loop = np.tile(loop, (h // n + 1, w // n + 1))[:h, :w]
-        return s.rgb * (1 - amount / 2 + amount * loop + .10 * (fbm(w, h, 1.8, seed + 1) - .5))[..., None]
+    def pile(s, seed, amount=.34, relief=1.0):
+        """The finished picture as short plush: strands in the colour, and the tufts lit from the far left."""
+        h, w = s.x.shape; n = 1024 * FINE['pixels']; f, tuft = fur(n, seed, .5, (210, 360), 16, (22, 60)); b = f * .30 + tuft * .28; lit = np.clip((np.roll(b, 2, 1) - np.roll(b, -2, 1) + np.roll(b, 2, 0) - np.roll(b, -2, 0)) * -relief, -.12, .12)
+        lum = np.tile(1 + amount * (f - .55) + lit, (h // n + 1, w // n + 1))[:h, :w, None]; return s.rgb * lum
 
-CREAM = (.96, .91, .80)
+CREAM, INK = (.82, .77, .66), (.15, .13, .13)
 def tex_field():
-    """Felt pitch: appliqued strips, satin-stitched lines, a paw print in the middle, hearts in the end zones."""
-    p = Paint(26, 11.4, (.42, .66, .46))
-    for i in range(11):
-        if i % 2 == 0: p.rect(-11 + 2 * i, -9 + 2 * i, -9, 9, (.50, .73, .50), satin=False)
-        if i: p.stitches([(-11 + 2 * i, -5.6), (-11 + 2 * i, 5.6)], (.30, .50, .34), w=.035)
-    for s, c, c2 in ((-1, TEAM1, (.95, .62, .55)), (1, TEAM2, (.58, .74, .96))):
+    """Pitch of combed plush: mown stripes are the same green brushed the other way, lines and emblem in cream pile."""
+    p = Paint(26, 11.4, (.30, .39, .22))
+    for i in range(0, 11, 2): p.rect(-11 + 2 * i, -9 + 2 * i, -9, 9, (.345, .44, .255), satin=False)
+    for s, c, c2 in ((-1, natural(TEAM1), (.12, .19, .33)), (1, natural(TEAM2), (.36, .12, .10))):
         p.rect(min(s * 11, s * 14), max(s * 11, s * 14), -9, 9, c, satin=False)
-        for i in range(-4, 5):
-            for k in (-1, 1): p.heart(s * 12 + k * .42, i * 1.18 + k * .28, .24, c2)
+        for i in range(-3, 4): p.line((s * 11.2, i * 1.7 + .55), (s * 12.0, i * 1.7 - .25), .42, c2, satin=False); p.line((s * 12.0, i * 1.7 - .25), (s * 12.7, i * 1.7 + .45), .42, c2, satin=False)
         p.stitches([(s * 12.8, -5.5), (s * 12.8, 5.5)], CREAM)
-    for x in (-11, -6.5, 0, 6.5, 11): p.rect(x - .07, x + .07, -5.5, 5.5, CREAM)
+    for x in (-11, -6.5, 0, 6.5, 11): p.rect(x - .06, x + .06, -5.5, 5.5, CREAM, satin=False)
     p.stitches([(-12.8, -5.5), (12.8, -5.5)], CREAM); p.stitches([(-12.8, 5.5), (12.8, 5.5)], CREAM)
-    p.disc(0, 0, 1.95, CREAM); p.disc(0, 0, 1.78, (.95, .72, .46)); paw = (.50, .32, .22)
-    p.oval(0, .50, .78, .62, paw)
-    for x, z, r in ((-.95, -.12, .27), (-.38, -.72, .31), (.38, -.72, .31), (.95, -.12, .27)): p.oval(x, z, r * .88, r * 1.15, paw)
-    return p.cloth(51), None
+    a = np.arctan2(p.x, p.z); r = np.hypot(p.x, p.z); p.put(r - 1.9, CREAM); p.put(np.maximum(np.abs(r - 1.70) - .025, (np.abs((a * 40 / 2 / math.pi) % 1 - .5) - .32) * .3), (.50, .33, .20), satin=False)
+    p.bomb(-.18, .26, .74, INK); return p.pile(51), None
 
 def tex_ice():
-    """Pale blue satin with embroidered rink lines and a snowflake."""
-    p = Paint(34, 16, (.66, .82, .93)); red, blue, white = (.86, .36, .40), (.34, .50, .84), (.97, .98, 1.0)
-    for i in range(-13, 14):                                          # diamond quilting
-        for k in (-1, 1): d = np.abs((p.x + k * p.z * 1.0) - i * 2.0) * .7071 - .014; p.put(d, (.52, .70, .85), alpha=.55, satin=False)
+    """Clean polished ice: one cool tone with a few hairline skate marks, rink lines under the surface."""
+    p = Paint(34, 16, (.53, .60, .64)); red, blue, white = (.54, .18, .17), (.17, .29, .48), (.83, .85, .85)
     for s in (-1, 1):
         d = np.maximum(np.hypot(p.x - s * 12.5, p.z) - 2.7, (p.x - s * 12.5) * s)
-        p.put(d, (.95, .68, .68) if s < 0 else (.55, .68, .95), satin=False); p.put(np.abs(d) - .06, white)
-        p.rect(s * 12.75 - .215, s * 12.75 + .215, -1.5, 1.5, TEAM1 if s < 0 else TEAM2)
-        p.rect(s * 5.6 - .15, s * 5.6 + .15, -8, 8, blue)
+        p.put(d, (.40, .50, .61) if s < 0 else (.56, .46, .47), satin=False); p.put(np.abs(d) - .06, white, satin=False)
+        p.rect(s * 12.75 - .215, s * 12.75 + .215, -1.5, 1.5, natural(TEAM1 if s < 0 else TEAM2), satin=False)
+        p.rect(s * 5.6 - .15, s * 5.6 + .15, -8, 8, blue, satin=False)
         for z in (-4.6, 4.6):
-            p.ring(s * 9.0, z, 1.8, .11, red); p.heart(s * 9.0, z, .34, red); p.disc(s * 3.5, z, .2, red)
-    p.rect(-.15, .15, -8, 8, red); p.stitches([(0, -8), (0, 8)], white, step=.5, w=.08)
-    p.disc(0, 0, 2.5, white); p.disc(0, 0, 2.28, (.40, .60, .88))
+            p.ring(s * 9.0, z, 1.8, .11, red, satin=False); p.cross(s * 9.0, z, .24, .10, red); p.disc(s * 3.5, z, .2, red, satin=False)
+    p.rect(-.15, .15, -8, 8, red, satin=False); p.stitches([(0, -8), (0, 8)], white, step=.5, w=.08)
+    p.disc(0, 0, 2.5, white, satin=False); p.disc(0, 0, 2.28, (.18, .29, .43), satin=False)
     for i in range(6):
-        a = i * math.pi / 3; c, s_ = math.cos(a), math.sin(a); p.line((0, 0), (1.95 * c, 1.95 * s_), .16, white)
-        for r in (.9, 1.42):
-            for k in (-1, 1): b = a + k * math.pi / 3; p.line((r * c, r * s_), (r * c + .46 * math.cos(b), r * s_ + .46 * math.sin(b)), .13, white)
-    return p.cloth(53, .08), None
+        a = i * math.pi / 3; c, s_ = math.cos(a), math.sin(a); p.line((0, 0), (1.95 * c, 1.95 * s_), .13, white, satin=False)
+        for k in (-1, 1): b = a + k * math.pi / 3; p.line((1.2 * c, 1.2 * s_), (1.2 * c + .5 * math.cos(b), 1.2 * s_ + .5 * math.sin(b)), .11, white, satin=False)
+    rng = random.Random(4)
+    for _ in range(90):
+        x, z, a, l = rng.uniform(-16, 16), rng.uniform(-7.5, 7.5), rng.uniform(0, 3.14), rng.uniform(.8, 3.0); p.line((x, z), (x + l * math.cos(a), z + l * math.sin(a)), .018, (.92, .95, .96), alpha=.28, satin=False)
+    h, w = p.x.shape; return p.rgb * (1 + .07 * (fbm(w, h, 1.9, 54) - .5))[..., None], None
 
 SHROOM_R, LOBES = .78, 12      # the rim sits at this fraction of the half texture; the rolled edge uses the rest
 def tex_cushion():
-    """Top of the tomato pincushion: twelve gathered segments, thread over each seam, a felt leaf in the middle."""
+    """Top of a plush pincushion: twelve gathered segments, thread over each seam, a leather patch and a button in the middle."""
     n = 1024 * FINE['pixels']; u, v = np.meshgrid((np.arange(n) + .5) / n * 2 - 1, (np.arange(n) + .5) / n * 2 - 1)
     r = np.hypot(u, v) / SHROOM_R; a = np.arctan2(v, u); seg = (a / (2 * math.pi) * LOBES) % 1; off = np.abs(seg - .5)          # .5 on a seam
     d = (.5 - off) * 2 * math.pi / LOBES * np.maximum(r, .02)
-    puff = 1 - np.exp(-d / .045); seam = np.exp(-(d / .008) ** 2); loop = 1 - np.clip(np.abs(band(n, 120, 180, 55) - .5) * 5, 0, 1)
+    puff = 1 - np.exp(-d / .045); seam = np.exp(-(d / .008) ** 2); f, tuft = fur(n, 55, .5, (170, 300), 18, (30, 60))
     pleat = .5 + .5 * np.cos(seg * 2 * math.pi * 5); pleat *= smooth(.75, 1.15, r)
-    lum = .74 + .20 * puff + .09 * loop - .07 * pleat + .06 * (fbm(n, n, 1.8, 56) - .5)
-    rgb = np.array([.90, .33, .27]) * lum[..., None]
-    thread = np.clip(1 - np.abs(d) / .0075, 0, 1) * (((r * 26) % 1) < .7) * (r > .3); rgb = rgb * (1 - .45 * seam[..., None]); rgb = rgb * (1 - thread[..., None]) + np.array([.98, .80, .45]) * thread[..., None]
-    petal = .15 + .20 * np.abs(np.cos(a * 3)) ** .8; leaf = np.clip((petal - r) / .012, 0, 1)[..., None]; vein = np.exp(-(np.abs(np.sin(a * 3)) * r / .008) ** 2)
-    edge = np.exp(-((petal - .022 - r) / .004) ** 2) * ((a * 22) % 1 < .6)
-    green = np.array([.36, .62, .34]) * (.82 + .2 * loop - .22 * vein)[..., None]; green = green * (1 - edge[..., None]) + np.array([.85, .92, .62]) * edge[..., None]
-    rgb = rgb * (1 - leaf) + green * leaf
+    lum = .62 + .20 * puff + .26 * f + .10 * (tuft - .5) - .07 * pleat
+    rgb = np.array([.50, .175, .145]) * warm(lum)
+    thread = np.clip(1 - np.abs(d) / .0075, 0, 1) * (((r * 26) % 1) < .7) * (r > .3); rgb = rgb * (1 - .45 * seam[..., None]); rgb = rgb * (1 - thread[..., None]) + np.array([.84, .74, .55]) * thread[..., None]
+    hem = .27 + 0 * a; leaf = np.clip((hem - r) / .006, 0, 1)[..., None]; rim = np.exp(-((r - hem) / .012) ** 2)[..., None]
+    edge = (np.abs(r - .235) < .0045) * ((a * 32 / 2 / math.pi) % 1 < .62); rgb = rgb * (1 - .45 * rim)
+    grain = np.clip(np.abs(band(n, 70, 120, 57) - .5) * 6, 0, 1); cloth = np.array([.50, .34, .21]) * (.88 + .12 * grain)[..., None]; cloth = np.where(edge[..., None], np.array([.84, .74, .55]), cloth)
+    rgb = rgb * (1 - leaf) + cloth * leaf
     btn = np.clip((.075 - r) / .006, 0, 1)[..., None]; hole = np.minimum(np.hypot(np.abs(u) - .02, np.abs(v) - .02), 1) < .010
-    rgb = rgb * (1 - btn) + np.array([.97, .84, .50]) * (1 - .6 * hole[..., None]) * btn
-    return rgb, normal_map(puff * .7 - seam * .3 + loop * .04 - pleat * .25 + leaf[..., 0] * .15, 7)
+    rgb = rgb * (1 - btn) + np.array([.20, .15, .13]) * (1 - .6 * hole[..., None]) * btn
+    return rgb, normal_map((puff * .7 - seam * .3 - pleat * .25) * (1 - leaf[..., 0]) + f * .05 + tuft * .10 + leaf[..., 0] * .85, 7)
 
 # name: (texture function or None, roughness)
-MATERIALS = {'terry': (tex_terry, .95), 'patch': (tex_patch, .9), 'knit': (tex_knit, .95), 'yarn': (tex_yarn, .9), 'plastic': (None, .35),
-             'field': (tex_field, .95), 'satin': (tex_ice, .30), 'cushion': (tex_cushion, .85)}
+MATERIALS = {'terry': (tex_terry, .95), 'patch': (tex_patch, .9), 'knit': (tex_knit, .95), 'yarn': (tex_yarn, .9), 'plastic': (None, .35), 'wood': (tex_wood, .55),
+             'field': (tex_field, .95), 'satin': (tex_ice, .22), 'cushion': (tex_cushion, .85)}
 
 def material(name):
     if name in bpy.data.materials: return bpy.data.materials[name]
@@ -237,7 +266,7 @@ class Group:
         for bf, n, fi in made:
             for li, l in enumerate(bf.loops):
                 c = tint(l.vert.co, l.vert.normal if shade == 'round' else n) if callable(tint) else tint
-                l[s.col] = (*[max(0, x) ** 2.2 for x in c], ao(l.vert.co, n) if callable(ao) else ao)
+                l[s.col] = (*[max(0, x) ** 2.2 for x in (c if mat in ('field', 'satin', 'cushion') else natural(c))], ao(l.vert.co, n) if callable(ao) else ao)
                 if uv: l[s.uv].uv = uv[fi][li] if isinstance(uv, list) else uv(l.vert.co, n)
 G = B = None       # the arena group and the backdrop group of the current build
 R = random.Random(7)
@@ -247,7 +276,7 @@ def box_uv(p, n, k=1.3):
     i = max(range(3), key=lambda j: abs(n[j])); a, b = [p[j] for j in range(3) if j != i]; return (a / k, b / k)
 def uv_knit(p, n):
     i = max(range(3), key=lambda j: abs(n[j])); return (p.z / 1.2, p.x / 1.2) if i == 1 else (p.x / 1.2, p.y / 1.2) if i == 2 else (p.z / 1.2, p.y / 1.2)
-UV = {'terry': box_uv, 'knit': uv_knit, 'yarn': lambda p, n: box_uv(p, n, .9), 'plastic': None}
+UV = {'terry': box_uv, 'knit': uv_knit, 'yarn': lambda p, n: box_uv(p, n, .9), 'plastic': None, 'wood': lambda p, n: box_uv(p, n, 3.2)}
 
 def vary(c, a=.05):
     k = 1 + R.uniform(-a, a); w = R.uniform(-a, a) * .4; return (c[0] * (k + w), c[1] * k, c[2] * (k - w))
@@ -348,34 +377,45 @@ def sheet(g, x0, x1, z0, z1, y, mat):
     """Flat ground with one texture stretched over it (far side at the top of the image)."""
     g.add([(x0, y, z0), (x0, y, z1), (x1, y, z1), (x1, y, z0)], [[0, 1, 2, 3]], mat, (1, 1, 1), lambda p, n: ((p.x - x0) / (x1 - x0), (z1 - p.z) / (z1 - z0)))
 
-def quilt(g, x0, x1, z0, z1, nx, nz, cols, h=None, bulge=0., skip=None, ao=.8):
+def quilt(g, x0, x1, z0, z1, nx, nz, cols, h=None, bulge=0., skip=None, ao=.8, q=None):
     """Patchwork of nx x nz cells. h(x, z) gives the height; bulge raises each patch's middle."""
-    h = h or (lambda x, z: 0.); dx, dz = (x1 - x0) / nx, (z1 - z0) / nz; last = None
+    h = h or (lambda x, z: 0.); dx, dz = (x1 - x0) / nx, (z1 - z0) / nz
     for k in range(nz):
         for i in range(nx):
             a, b, c, d = x0 + dx * i, x0 + dx * (i + 1), z0 + dz * k, z0 + dz * (k + 1)
             if skip and skip(a, b, c, d): continue
-            q = R.randrange(4); col = R.choice([x for x in cols if x != last]); last = col; vs = [(a, h(a, c), c), (a, h(a, d), d), (b, h(b, d), d), (b, h(b, c), c)]
-            uv = [patch_uv(*t, q) for t in ((0, 1), (0, 0), (1, 0), (1, 1))]
+            kind = R.randrange(4) if q is None else q; col = cols[(i + k) % len(cols)]; vs = [(a, h(a, c), c), (a, h(a, d), d), (b, h(b, d), d), (b, h(b, c), c)]
+            uv = [patch_uv(*t, kind) for t in ((0, 1), (0, 0), (1, 0), (1, 1))]
             if bulge and QUALITY != 'low':                            # the finer versions swell in a curve instead of a point
                 k2 = {'medium': 2, 'high': 4}[QUALITY]; pt, tx = [], []
                 for w in range(k2 + 1):
                     for e in range(k2 + 1):
                         u, v = e / k2, w / k2; y = (vs[0][1] * (1 - u) + vs[3][1] * u) * (1 - v) + (vs[1][1] * (1 - u) + vs[2][1] * u) * v
-                        pt.append((a + dx * u, y + bulge * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2), c + dz * v)); tx.append(patch_uv(u, 1 - v, q))
+                        pt.append((a + dx * u, y + bulge * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2), c + dz * v)); tx.append(patch_uv(u, 1 - v, kind))
                 fs = [[w * (k2 + 1) + e, (w + 1) * (k2 + 1) + e, (w + 1) * (k2 + 1) + e + 1, w * (k2 + 1) + e + 1] for w in range(k2) for e in range(k2)]
-                g.add(pt, fs, 'patch', vary(col), [[tx[i] for i in f] for f in fs], True, ao=ao)
+                g.add(pt, fs, 'patch', vary(col, .025), [[tx[i] for i in f] for f in fs], True, ao=ao)
             elif bulge:
-                mx, mz = (a + b) / 2, (c + d) / 2; vs.append((mx, sum(v[1] for v in vs) / 4 + bulge, mz)); m = patch_uv(.5, .5, q)
-                g.add(vs, [[e, (e + 1) % 4, 4] for e in range(4)], 'patch', vary(col), [[uv[e], uv[(e + 1) % 4], m] for e in range(4)], True, ao=ao)
-            else: g.add(vs, [[0, 1, 2, 3]], 'patch', vary(col), [uv], False, ao=ao)
+                mx, mz = (a + b) / 2, (c + d) / 2; vs.append((mx, sum(v[1] for v in vs) / 4 + bulge, mz)); m = patch_uv(.5, .5, kind)
+                g.add(vs, [[e, (e + 1) % 4, 4] for e in range(4)], 'patch', vary(col, .025), [[uv[e], uv[(e + 1) % 4], m] for e in range(4)], True, ao=ao)
+            else: g.add(vs, [[0, 1, 2, 3]], 'patch', vary(col, .025), [uv], False, ao=ao)
+
+def ground(g, x0, x1, z0, z1, nx, nz, col, mat, h, skip=None):
+    """One unbroken floor or rug under everything (a grid, so that it can rise toward the back)."""
+    pts = [(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * k / nz) for k in range(nz + 1) for i in range(nx + 1)]; w = nx + 1; faces = []
+    for k in range(nz):
+        for i in range(nx):
+            a = k * w + i
+            if not (skip and skip(pts[a][0], pts[a + 1][0], pts[a][1], pts[a + w][1])): faces.append([a, a + w, a + w + 1, a + 1])
+    used = sorted({i for f in faces for i in f}); new = {o: k for k, o in enumerate(used)}; size = {'wood': 6.5, 'terry': 3.0}[mat]
+    g.add([(pts[i][0], h(*pts[i]), pts[i][1]) for i in used], [[new[i] for i in f] for f in faces], mat, col, lambda p, n: (p.x / size, p.z / size), 'round', ao=.62)
 
 # ---- props -------------------------------------------------------------------------------------------
-CORAL, BUTTER, MINT, SKY, LILAC, PEACH = (.90, .48, .44), (.95, .78, .42), (.50, .76, .64), (.46, .68, .88), (.68, .58, .84), (.95, .68, .50)
-CANDY = [CORAL, BUTTER, MINT, SKY, LILAC, PEACH]
+RUST, OCHRE, MOSS, SLATE, PLUM, CLAY = (.60, .21, .15), (.74, .52, .24), (.36, .47, .26), (.28, .41, .55), (.45, .26, .38), (.64, .38, .22)
+BURLAP, SOOT, BONE, STEEL, WOOD = (.76, .58, .38), (.36, .23, .16), (.86, .79, .66), (.66, .68, .71), (.68, .45, .26)      # camel, chocolate, ivory
+CLOTHS = [RUST, OCHRE, MOSS, SLATE, PLUM, CLAY]
 
-def cloud(g, c, s, col=(.97, .96, .98), flat=.7):
-    """Cotton cloud: a few overlapping tufts."""
+def stuffing(g, c, s, col=(.58, .56, .54), flat=.7):
+    """Grey wadding spilling out: a few overlapping tufts."""
     c = Vector(c); ball(g, c, (s, s * flat, s * .8), col, n=10, m=6)
     for dx, dy, k in ((-.95, -.15, .66), (.95, -.1, .72), (-.4, .3, .62), (.5, .32, .58)): ball(g, c + Vector((dx * s, dy * s, R.uniform(-.2, .25) * s)), (k * s, k * s * flat * 1.1, k * s * .8), col, n=8, m=5)
 
@@ -405,50 +445,35 @@ def button(g, c, r, col, rot=None):
         for z in (-1, 1): o = c + m @ Vector((x * r * .22, t * .63, z * r * .22)); g.add([o + m @ Vector((r * .1 * math.cos(-i * math.pi / 3), 0, r * .1 * math.sin(-i * math.pi / 3))) for i in range(6)], [[0, 1, 2, 3, 4, 5]], 'plastic', [x_ * .35 for x_ in col])
 
 def spool(g, c, r, h, col, n=14):
-    """Thread spool: pale wooden ends, wound thread between."""
-    t = h * .10; c = Vector(c); end = (.86, .72, .54)
-    lathe(g, c, [(1e-4, 0), (r, 0), (r, t), (r * .74, t * 1.5)], end, n, 'plastic', shade=False)
+    """Thread spool: turned wooden ends, wound thread between."""
+    t = h * .10; c = Vector(c); end = WOOD
+    lathe(g, c, [(1e-4, 0), (r, 0), (r, t), (r * .74, t * 1.5)], end, n, 'wood', uv=lambda p, _: ((p.x + p.y * .4) / 5, p.z / 40 + .06), shade=False)
     lathe(g, c, [(r * .78, t * 1.2), (r * .90, h * .3), (r * .90, h * .7), (r * .78, h - t * 1.2)], col, n, 'yarn', uv=lambda p, _: ((p.x + p.z) / .9, p.y / .9))
-    lathe(g, c, [(r * .74, h - t * 1.5), (r, h - t), (r, h), (1e-4, h)], end, n, 'plastic', shade=False)
+    lathe(g, c, [(r * .74, h - t * 1.5), (r, h - t), (r, h), (1e-4, h)], end, n, 'wood', uv=lambda p, _: ((p.x + p.y * .4) / 5, p.z / 40 + .06), shade=False)
     lathe(g, c, [(r * .72, h + .01), (r * .68, h + .05), (r * .24, h + .05)], [min(1, x * 1.05) for x in col], n, 'terry', shade=False); lathe(g, c, [(r * .24, h + .05), (1e-4, h + .04)], (.16, .12, .12), n, 'plastic', shade=False)
 
-def star(g, c, r, col, rot=None, mat='terry', pts=5, inner=.52):
-    """Stuffed star: flat outline, domed on both sides."""
-    m = rot or Matrix.Identity(3); c = Vector(c); n = pts * 2
-    v = [c + m @ Vector((math.sin(math.pi * i / pts) * r * (1 if i % 2 == 0 else inner), math.cos(math.pi * i / pts) * r * (1 if i % 2 == 0 else inner), 0)) for i in range(n)] + [c + m @ Vector((0, 0, r * .3)), c + m @ Vector((0, 0, -r * .3))]
-    g.add(v, [[(i + 1) % n, i, n] for i in range(n)] + [[i, (i + 1) % n, n + 1] for i in range(n)], mat, col, UV[mat], 'round')
+def needle(g, c, h, lean=(0, 0), r=None, head=None):
+    """A steel sewing needle stuck in the ground, its eye at the top; with head a pin with a round glass head."""
+    c = Vector(c); d = Vector((lean[0], 1, lean[1])).normalized(); r = r or h * .022; t = c + d * h; bar(g, c, t, r * .75, STEEL, 6, r2=r)
+    if head: ball(g, t, (r * 4.5,) * 3, head, 'plastic', 9, 6); return
+    side = Vector((r * 1.1, 0, 0)); e = h * .13
+    for k in (-1, 1): bar(g, t + side * k * .9, t + d * e + side * k * .9, r * .55, STEEL, 4)
+    ball(g, t + d * e, (r * 1.7, r * 1.2, r * .8), STEEL, 'plastic', 6, 4); ball(g, t, (r * 1.7, r * 1.2, r * .8), STEEL, 'plastic', 6, 4)
 
-def tree(g, c, h, col, kind=0):
-    """Plush trees: a lollipop of terry cloth, or a stack of knitted cones with a bobble."""
-    c = Vector(c); bar(g, c, c + Vector((0, h * .5, 0)), h * .06, (.72, .52, .38), 6, 'terry')
-    if kind == 0: ball(g, c + Vector((0, h * .68, 0)), (h * .30, h * .33, h * .30), col, n=12, m=7)
-    else:
-        for y, w in ((.22, .34), (.46, .27), (.68, .19)): lathe(g, c, [(1e-4, h * y), (h * w, h * (y + .02)), (h * w * .92, h * (y + .08)), (h * w * .35, h * (y + .27)), (1e-4, h * (y + .32))], col, 8, 'knit')
-        ball(g, c + Vector((0, h * 1.02, 0)), (h * .06,) * 3, (.97, .95, .92), n=6, m=4)
-
-def buddy(g, c, r, kind, col, belly=(.98, .90, .78), look=0., seated=True):
-    """A big plush head and shoulders watching the match: the characters' own look (terry, button eyes). seated: show the belly."""
-    c = Vector(c); m = Matrix.Rotation(look, 3, 'Y'); at = lambda x, y, z: c + m @ Vector((x * r, y * r, z * r)); dark = (.10, .08, .09)
-    ball(g, at(0, -1.25, -.1), (r * .95, r * .95, r * .8), col, n=10, m=5); ball(g, at(0, 0, 0), (r, r * .92, r * .92), col, n=12, m=7)
-    if seated: ball(g, at(0, -1.2, .28), (r * .62, r * .66, r * .52), belly, n=8, m=5)
-    ball(g, at(0, -.24, .72), (r * .42, r * .30, r * .32), belly if kind != 'penguin' else (.96, .66, .22), n=8, m=5)
-    for s in (-1, 1):
-        if kind in ('bear', 'cow'): ball(g, at(s * .78, .70 if kind == 'bear' else .42, -.05), (r * (.30 if kind == 'bear' else .40), r * (.30 if kind == 'bear' else .18), r * .16), col, n=7, m=4)
-        if kind == 'bunny': ball(g, at(s * .38, 1.45, -.1), (r * .20, r * .72, r * .14), col, n=8, m=6, rot=Matrix.Rotation(-s * .16, 3, 'Z')); ball(g, at(s * .38, 1.42, .0), (r * .11, r * .52, r * .10), (.96, .70, .70), n=8, m=5, rot=Matrix.Rotation(-s * .16, 3, 'Z'))
-        if kind == 'cat': lathe(g, at(s * .60, .58, -.05), [(r * .34, 0), (r * .2, r * .3), (1e-4, r * .58)], col, 6)
-        if kind == 'dog': ball(g, at(s * .98, .05, -.02), (r * .20, r * .56, r * .30), [x * .78 for x in col], n=8, m=6, rot=Matrix.Rotation(s * .22, 3, 'Z'))
-        ball(g, at(s * .34, .16, .82), (r * .15, r * .17, r * .10), (.97, .97, .97), 'plastic', 7, 4); ball(g, at(s * .31, .14, .90), (r * .075, r * .09, r * .06), dark, 'plastic', 6, 3)
-    if kind != 'penguin': ball(g, at(0, -.10, 1.02), (r * .13, r * .09, r * .08), (.35, .20, .16), 'plastic', 8, 4)
+def pine(g, c, h, col):
+    """A stack of knitted cones on a stick."""
+    c = Vector(c); bar(g, c, c + Vector((0, h * .5, 0)), h * .05, WOOD, 6, 'terry')
+    for y, w in ((.22, .30), (.46, .24), (.68, .17)): lathe(g, c, [(1e-4, h * y), (h * w, h * (y + .02)), (h * w * .92, h * (y + .08)), (h * w * .35, h * (y + .27)), (1e-4, h * (y + .32))], col, 8, 'knit')
 
 def bunting(a, b, sag, n, cols, w=.42, drop=.85):
-    """A string of fabric pennants from a to b."""
+    """A string of faded pennants from a to b."""
     a, b = Vector(a), Vector(b); pt = lambda t: a.lerp(b, t) - Vector((0, sag * (1 - (2 * t - 1) ** 2), 0)); side = (b - a).normalized() * w
     for i in range(n):
-        p, q = pt(i / n), pt((i + 1) / n); bar(B, p, q, .025, (.95, .92, .85), 3); m = (p + q) / 2; d = Vector((0, -drop, 0)); c = cols[i % len(cols)]; u = [patch_uv(*t, i % 4) for t in ((0, 1), (.5, 0), (1, 1))]
+        p, q = pt(i / n), pt((i + 1) / n); bar(B, p, q, .025, BONE, 3); m = (p + q) / 2; d = Vector((0, -drop, 0)); c = cols[i % len(cols)]; u = [patch_uv(*t, i % 4) for t in ((0, 1), (.5, 0), (1, 1))]
         B.add([m - side, m + d, m + side], [[0, 1, 2], [2, 1, 0]], 'patch', c, [u, u[::-1]], False, ao=.9)
 
-def stands(hx, hz, gap, colors, ground, deep, k=1.):
-    """Giant cushions piled round a pitch of half size hx, hz, across a dark trench, on a quilted meadow. k: cushion size."""
+def stands(hx, hz, gap, colors, floor, mat, deep, k=1.):
+    """Stuffed sacks piled round a pitch of half size hx, hz, across a dark trench, on one floor. k: cushion size."""
     ox, oz = hx + gap, hz + gap
     for s in (-1, 1):                                                # trench walls: fabric going down into the dark
         for a, b in (((-ox, s * oz), (ox, s * oz)), ((s * ox, -oz), (s * ox, oz))):
@@ -466,9 +491,9 @@ def stands(hx, hz, gap, colors, ground, deep, k=1.):
         row(m, (s * (ox + .95 * k), 0, -oz - .2), (s * (ox + .95 * k), 0, oz + .6), -.45, (d, 1.15 * k, 1.9 * k), turn=math.pi / 2)
         row(2, (s * (ox + 1.5 * k), 0, -oz - .4), (s * (ox + 1.5 * k), 0, -oz - .4 + 2 * d), -.45 + .9 * k, (d, 1.1 * k, 1.8 * k), turn=math.pi / 2)
     row(n, (-ox - .4, 0, oz + .85 * k), (ox + .4, 0, oz + .85 * k), -.95, (w * 1.03, .95, 1.7 * k))                # low in front: never hides the pitch
-    ix, iz = ox + .02, oz + .02; cx, cz = ix / 5, iz / 2.5            # patch lines run along the edge of the hole
-    hill = lambda x, z: -.62 + max(0, -z - oz - 6.2) * .22 + max(0, abs(x) - ox - 4.9) * .12 + .6 * math.sin(x * .33 + 1) * math.sin(z * .4) * min(1, max(0, (max(abs(x) - ix, abs(z) - iz) - 1) / 4))
-    quilt(B, -ix - 6 * cx, ix + 6 * cx, -iz - 6 * cz, iz + 3 * cz, 22, 14, ground, hill, 0, skip=lambda a, b, c, d: a > -ix - .1 and b < ix + .1 and c > -iz - .1 and d < iz + .1)
+    ix, iz = ox + .02, oz + .02; cx, cz = ix / 5, iz / 2.5
+    hill = lambda x, z: -.62 + max(0, -z - oz - 6.2) * .22 + max(0, abs(x) - ox - 4.9) * .12 + (.6 if mat == 'terry' else 0) * math.sin(x * .33 + 1) * math.sin(z * .4) * min(1, max(0, (max(abs(x) - ix, abs(z) - iz) - 1) / 4))
+    ground(B, -ix - 6 * cx, ix + 6 * cx, -iz - 6 * cz, iz + 3 * cz, 22, 14, floor, mat, hill, skip=lambda a, b, c, d: a > -ix - .1 and b < ix + .1 and c > -iz - .1 and d < iz + .1)
     return hill
 
 # ---- arenas -------------------------------------------------------------------------------------------
@@ -476,29 +501,29 @@ def football():
     """Pitch 26 x 11.4 (top y 0, 1 m thick, no walls: the edges drop). A felt play mat among cushions."""
     sheet(G, -13, 13, -5.7, 5.7, 0, 'field'); n = 13
     for s in (-1, 1):                                                # mat edge: a padded hem just under the felt
-        for i in range(n): slab(G, (-13 + 26 * (i + .5) / n, -.50, s * 5.55), (26 / n - .01, .985, .3), MINT if i % 2 else (.40, .64, .50), 'patch', r=.06, seg=1, q=0)
-        for i in range(5): slab(G, (s * 12.85, -.50, -5.4 + 10.8 * (i + .5) / 5), (.3, .985, 2.15), TEAM1 if s < 0 else TEAM2, 'patch', r=.06, seg=1, q=1)
-    hill = stands(13, 5.7, 1.1, [CORAL, BUTTER, SKY, PEACH, LILAC], [(.56, .74, .44), (.64, .80, .48), (.48, .68, .46), (.74, .82, .50)], (.34, .26, .44))
-    for x, k, c in ((-10.4, 'bear', (.78, .50, .32)), (-5.0, 'bunny', (.93, .88, .86)), (.4, 'cat', (.62, .62, .72)), (5.6, 'penguin', (.34, .38, .50)), (10.8, 'dog', (.92, .70, .44))):
-        buddy(B, (x, 1.95, -10.6), 1.25, k, c, look=-x * .03, seated=False)
-    for i, (x, z) in enumerate(((-20, -13), (-16, -17), (-10, -19), (-3, -20), (5, -19), (12, -18), (18, -15), (22, -10), (-23, -7), (-24, 1), (23, 2))): tree(B, (x, hill(x, z) - .2, z), R.uniform(4.2, 6.2), [(.46, .70, .46), (.95, .62, .58), (.96, .78, .44)][i % 3])
+        for i in range(n): slab(G, (-13 + 26 * (i + .5) / n, -.50, s * 5.55), (26 / n - .01, .985, .3), (.30, .42, .22), 'patch', r=.06, seg=1, q=0, var=.02)
+        for i in range(5): slab(G, (s * 12.85, -.50, -5.4 + 10.8 * (i + .5) / 5), (.3, .985, 2.15), TEAM1 if s < 0 else TEAM2, 'patch', r=.06, seg=1, q=0)
+    hill = stands(13, 5.7, 1.1, [BURLAP, SOOT, CLAY, BONE, (.50, .30, .19)], (.50, .34, .23), 'wood', (.24, .16, .12))
+    for x, z, r, h, c in ((-10.6, -11.4, 1.7, 4.6, RUST), (-6.6, -12.2, 1.4, 3.4, SOOT), (.2, -12, 1.8, 5.0, BURLAP), (6.4, -12.2, 1.5, 3.8, SLATE), (11.2, -11.4, 1.7, 4.4, OCHRE)): spool(B, (x, hill(x, z) - .1, z), r, h, c, 12)
+    for x, z, h, l in ((-3.4, -11.6, 6.5, (.12, -.1)), (3.6, -12.4, 7.2, (-.16, -.1)), (-16.5, -12.5, 7, (.1, 0)), (17, -12, 6.6, (-.14, 0))): needle(B, (x, hill(x, z) - .5, z), h, l)
+    for i, (x, z) in enumerate(((-20, -13), (-16, -17), (-10, -19), (-3, -20), (5, -19), (12, -18), (18, -15), (22, -10), (-23, -7), (-24, 1), (23, 2))): pine(B, (x, hill(x, z) - .2, z), R.uniform(4.6, 7), [(.23, .36, .22), (.30, .38, .21), (.18, .31, .25)][i % 3])
 
 def hockey():
     """Satin ice 34 x 16 inside boards 0.2 thick and 0.7 high; goals are solid 1.5 x 1.3 x 3.75 boxes."""
-    sheet(G, -17, 17, -8, 8, 0, 'satin'); white = (.97, .96, .95)
+    sheet(G, -17, 17, -8, 8, 0, 'satin'); white = (.84, .83, .80)
     for s in (-1, 1):                                                # boards: a striped knitted scarf
         n = 16
-        for i in range(n): slab(G, (-17.2 + 34.4 * (i + .5) / n, .35, s * 8.1), (34.4 / n - .005, .7, .2), ((.86, .38, .40), white)[i % 2] if i < n / 2 else (white, (.36, .52, .84))[i % 2], 'knit', r=.03, var=0)
+        for i in range(n): slab(G, (-17.2 + 34.4 * (i + .5) / n, .35, s * 8.1), (34.4 / n - .005, .7, .2), (TEAM1, white)[i % 2] if i < n / 2 else (white, TEAM2)[i % 2], 'knit', r=.03, var=0)
         for i in range(8): slab(G, (s * 17.1, .35, -8 + 16 * (i + .5) / 8), (.2, .7, 2 - .005), (TEAM1 if s < 0 else TEAM2) if i % 2 else white, 'knit', r=.03, var=0)
     for s, col in ((-1, TEAM1), (1, TEAM2)):
         f, b = s * 12.42, s * 13.92; w, h = 1.875, 1.3                 # goal: mouth at f, back at b; padded posts, yarn net
         for z in (-w + .08, w - .08):
             for i in range(5): bar(G, (f, h * i / 5, z), (f, h * (i + 1) / 5, z), .095, white if i % 2 else col, 6, 'terry')
             bar(G, (b, 0, z), (b, h, z), .06, white, 5, 'terry'); bar(G, (f, h - .06, z), (b, h - .06, z), .06, white, 5, 'terry'); bar(G, (f, .06, z), (b, .06, z), .06, white, 5, 'terry')
-            ball(G, (f, h, z), (.15, .15, .15), BUTTER, n=8, m=5)
+            ball(G, (f, h, z), (.15, .15, .15), OCHRE, n=8, m=5)
         for i in range(9): bar(G, (f, h - .05, -w + 2 * w * i / 9), (f, h - .05, -w + 2 * w * (i + 1) / 9), .095, white if i % 2 else col, 6, 'terry')
         for y in (h - .06, .06): bar(G, (b, y, -w), (b, y, w), .06, white, 5, 'terry')
-        net, r, N = (.95, .93, .90), .024, 10
+        net, r, N = (.88, .86, .80), .024, 10
         for i in range(1, N): z = -w + 2 * w * i / N; bar(G, (b, 0, z), (b, h - .05, z), r, net, 3, thread=True); bar(G, (f, h - .05, z), (b, h - .05, z), r, net, 3, thread=True)
         for i in range(1, 4): bar(G, (b, h * i / 4, -w), (b, h * i / 4, w), r, net, 3, thread=True)
         for i in range(1, 5):
@@ -506,57 +531,53 @@ def hockey():
             for z in (-w + .08, w - .08): bar(G, (x, 0, z), (x, h - .05, z), r, net, 3, thread=True)
         for i in range(1, 4):
             for z in (-w + .08, w - .08): bar(G, (f, h * i / 4, z), (b, h * i / 4, z), r, net, 3, thread=True)
-    hill = stands(17.2, 8.2, .9, [(.90, .94, .99), SKY, (.95, .72, .76), LILAC, (.78, .90, .94)], [(.84, .90, .97), (.62, .77, .92), (.72, .74, .92), (.90, .94, .99)], (.24, .30, .50), 1.4)
-    for x, k, c, hat in ((-14.4, 'penguin', (.36, .42, .58), CORAL), (-7.2, 'bear', (.96, .95, .94), SKY), (0, 'bunny', (.80, .84, .94), None), (7.2, 'cat', (.95, .78, .62), MINT), (14.4, 'penguin', (.36, .42, .58), LILAC)):
-        y, z, r = 2.75, -13.9, 1.75; buddy(B, (x, y, z), r, k, c, look=-x * .022, seated=False)
-        if hat: lathe(B, (x, y, z), [(r * a, r * b) for a, b in ((.84, .57), (.88, .78), (.72, 1.14), (.4, 1.42), (1e-4, 1.54))], hat, 9, 'knit')
-    for i, (x, z) in enumerate(((-26.5, -15), (-19, -21), (-5, -23), (9, -23), (24, -17))): tree(B, (x, hill(x, z) - .2, z), R.uniform(6, 8), [(.30, .62, .60), (.90, .93, .98), (.42, .54, .84)][i % 3], 1)
+    hill = stands(17.2, 8.2, .9, [(.62, .67, .72), (.24, .32, .44), BONE, SLATE, (.50, .33, .22)], (.50, .56, .63), 'terry', (.18, .24, .34), 1.4)
+    for x, r, h, c in ((-14.4, 2.0, 5.6, SLATE), (-7.2, 1.7, 4.4, BONE), (0, 2.1, 6.0, RED), (7.2, 1.7, 4.6, PLUM), (14.4, 2.0, 5.4, (.24, .32, .44))): spool(B, (x, hill(x, -15) - .1, -15), r, h, c, 12)
+    for x, h, l in ((-10.8, 8.5, (.1, -.12)), (3.4, 9.2, (-.12, -.1)), (10.9, 8, (.14, -.1))): needle(B, (x, hill(x, -15) - .5, -15), h, l)
+    for i, (x, z) in enumerate(((-26.5, -15), (-19, -21), (-5, -23), (9, -23), (24, -17))): pine(B, (x, hill(x, z) - .2, z), R.uniform(6, 8), [(.22, .38, .36), (.66, .70, .73), (.22, .30, .44)][i % 3])
 
 def bridgit():
     """Two decks 5.5 x 8 (x 4.5..10) joined by a span 9 x 2.4, tops at y 0. Stacks of folded jumpers and a knitted scarf."""
-    cols = [CORAL, (.97, .92, .82), (.36, .62, .66)]; n = 14
+    cols = [RED, BONE, (.26, .28, .34)]; n = 14
     for i in range(n): slab(G, (-4.5 + 9 * (i + .5) / n, -.18, 0), (9 / n - .004, .36, 2.4), cols[i % 3], 'knit', r=.03, var=0)
     for s in (-1, 1):                                                # two giant needles carry the scarf
-        bar(G, (-5.1, -.60, s * .8), (5.1, -.60, s * .8), .16, (.93, .80, .58), 8, 'plastic')
+        bar(G, (-5.1, -.60, s * .8), (5.1, -.60, s * .8), .16, STEEL, 8, 'plastic')
         for i in range(27): x = -4.25 + 8.5 * i / 26; bar(G, (x, -.20, s * 1.19), (x + R.uniform(-.05, .05), -.95 - R.uniform(0, .15), s * 1.27), .05, cols[int((x + 4.5) / 9 * n) % 3], 3, 'yarn', r2=.075)
-    for s, pal in ((-1, [(.93, .58, .42), BUTTER, CORAL, (.97, .90, .78)]), (1, [(.40, .64, .72), LILAC, MINT, (.97, .90, .78)])):
+    for s, pal in ((-1, [(.70, .60, .46), OCHRE, RUST, CLAY]), (1, [(.36, .47, .58), PLUM, MOSS, BONE])):
         x, y = s * 7.25, 0.
         slab(G, (x, -.25, 0), (5.5, .5, 8), pal[0], 'knit', r=.07, seg=2); y = -.5
         for i, h in enumerate((.5, .85, .8, .95, .8, 1.0, .9, 1.0, .95, 1.0, 1.1)):                 # the pile keeps going down, a little untidy
             slab(G, (x + R.uniform(-.10, .10), y - h / 2, R.uniform(-.1, .1)), (5.4 + .06 * i, h - .02, 7.85 + .04 * i), pal[(i + 1) % 4], 'knit' if i % 3 else 'patch', r=.28, seg=2 if i < 5 else 1, rot=Matrix.Rotation(R.uniform(-.05, .05) if i else 0, 3, 'Y')); y -= h
-    hill = lambda x, z: -9.8 + max(0, -z - 8) * .5 + max(0, abs(x) - 15) * .4 + .5 * math.sin(x * .4) * math.cos(z * .5)
-    quilt(B, -35, 35, -32, 13, 18, 11, [(.80, .60, .58), (.88, .72, .56), (.66, .58, .72), (.56, .68, .70), (.90, .80, .66)], hill, .45)
-    for x, z, r, c in ((-14, -11.5, 3.2, CORAL), (-7.4, -16, 3.6, BUTTER), (.2, -12, 2.7, MINT), (7.2, -16.5, 3.7, LILAC), (14.5, -12, 3.2, SKY), (-20.5, -18, 3.8, SKY), (21, -18.5, 3.8, PEACH), (-1.6, -22, 3.5, PEACH), (-15.5, 1.5, 1.9, MINT), (16, .5, 2.0, CORAL)):
+    hill = lambda x, z: -9.8 + max(0, -z - 8) * .5
+    ground(B, -35, 35, -32, 13, 14, 11, (.47, .32, .22), 'wood', hill)
+    for x, z, r, c in ((-14, -11.5, 3.2, RUST), (-7.4, -16, 3.6, OCHRE), (.2, -12, 2.7, MOSS), (7.2, -16.5, 3.7, PLUM), (14.5, -12, 3.2, SLATE), (-20.5, -18, 3.8, SLATE), (21, -18.5, 3.8, CLAY), (-1.6, -22, 3.5, CLAY), (-15.5, 1.5, 1.9, MOSS), (16, .5, 2.0, RUST)):
         yarn_ball(B, (x, hill(x, z) + r * .9, z), r, c, hill if r < 2.6 else None)
         if r > 3:
-            for k in (-1, 1): d = Vector((k * .55, 1, -.15)).normalized(); o = Vector((x, hill(x, z) + r * .9, z)); bar(B, o + d * r * .6, o + d * r * 1.75, r * .05, (.93, .80, .58), 6, 'plastic'); ball(B, o + d * r * 1.8, (r * .12,) * 3, CORAL if k > 0 else SKY, 'plastic', 8, 5)
-    for x, z, r, c in ((-2.6, -6, 1.2, SKY), (2.5, -6.5, 1.4, CORAL), (-12.2, -5.5, 1.1, BUTTER), (12.4, -6, 1.2, MINT), (2.2, 3.5, 1.1, BUTTER), (-2.4, 4.5, 1.0, LILAC)): button(B, (x, hill(x, z) + .85, z), r, c, Matrix.Rotation(.35, 3, 'X'))
+            for k in (-1, 1): d = Vector((k * .55, 1, -.15)).normalized(); o = Vector((x, hill(x, z) + r * .9, z)); bar(B, o + d * r * .6, o + d * r * 1.75, r * .05, STEEL, 6, 'plastic'); ball(B, o + d * r * 1.8, (r * .12,) * 3, SOOT, 'plastic', 8, 5)
+    for x, z, r, c in ((-2.6, -6, 1.2, SLATE), (2.5, -6.5, 1.4, RUST), (-12.2, -5.5, 1.1, OCHRE), (12.4, -6, 1.2, MOSS), (2.2, 3.5, 1.1, OCHRE), (-2.4, 4.5, 1.0, PLUM)): button(B, (x, hill(x, z) + .85, z), r, c, Matrix.Rotation(.35, 3, 'X'))
 
 def rampage():
-    """One terrace 15.6 x 0.6 x 4.25, top y 4.41: a quilted mattress riding on clouds through a night sky."""
-    top = 4.41; pal = [(.60, .56, .86), (.94, .72, .78), (.97, .90, .74), (.52, .70, .88), (.74, .64, .88)]
-    quilt(G, -7.68, 7.68, -2.0, 2.0, 12, 3, pal, lambda x, z: top)
+    """One terrace 15.6 x 0.6 x 4.25, top y 4.41: a tufted leather mattress on clean cotton wadding, hung in a dark blue room."""
+    top = 4.41; pal = [(.72, .59, .45)]
+    quilt(G, -7.68, 7.68, -2.0, 2.0, 12, 3, pal, lambda x, z: top, q=2)
     for s in (-1, 1):                                                # rolled hem, flush with the top
-        for i in range(6): slab(G, (-7.8 + 15.6 * (i + .5) / 6, top - .3, s * 2.0), (2.59, .598, .25), (.42, .40, .72), 'terry', r=.07, var=.02)
-        slab(G, (s * 7.67, top - .3, 0), (.26, .598, 3.75), (.42, .40, .72), 'terry', r=.07, var=.02)
-        for i in range(13): ball(G, (-7.5 + 15 * i / 12, top - .72, s * 2.08), (.14, .16, .14), BUTTER, n=7, m=5)      # bobble trim
-    slab(G, (0, top - .85, 0), (14.6, .55, 3.7), (.97, .90, .74), 'terry', r=.25, seg=3)
+        for i in range(6): slab(G, (-7.8 + 15.6 * (i + .5) / 6, top - .3, s * 2.0), (2.59, .598, .25), (.36, .23, .16), 'terry', r=.07, var=.02)
+        slab(G, (s * 7.67, top - .3, 0), (.26, .598, 3.75), (.36, .23, .16), 'terry', r=.07, var=.02)
+        for i in range(13): ball(G, (-7.5 + 15 * i / 12, top - .72, s * 2.08), (.12, .12, .12), STEEL, 'plastic', n=7, m=5)      # upholstery nails
+    slab(G, (0, top - .85, 0), (14.6, .55, 3.7), BURLAP, 'terry', r=.25, seg=3)
     R.seed(8)
-    for x, y, z, s in ((-5.6, 2.6, .3, 1.6), (-2.0, 2.3, .6, 1.9), (1.9, 2.4, .5, 1.8), (5.5, 2.6, .2, 1.65), (0, 1.1, -.3, 1.7), (-3.8, 1.5, -.5, 1.4), (3.8, 1.5, -.5, 1.4)): cloud(G, (x, y, z), s, (.93, .92, .99))
-    for x, y, z, s in ((-11.5, 1.2, -5, 2.0), (11.8, -.4, -4.5, 2.2), (-7, -2.5, -8.5, 2.6), (3.5, -1.6, -8, 2.4), (14, 1.0, -11, 2.8), (-15, -3.5, -12, 3.2), (-1.5, -5.5, -13, 3.2), (8.8, -6, -12, 3.0), (-11, -6, 0, 2.2), (11, -6, 1, 2.4), (-4, 1.4, -13, 2.4)): cloud(B, (x, y, z), s, (.70, .68, .90) if z < -10 else (.82, .80, .96))
-    tilt = Matrix.Rotation(-.55, 3, 'X')
+    for x, y, z, s in ((-5.6, 2.6, .3, 1.6), (-2.0, 2.3, .6, 1.9), (1.9, 2.4, .5, 1.8), (5.5, 2.6, .2, 1.65), (0, 1.1, -.3, 1.7), (-3.8, 1.5, -.5, 1.4), (3.8, 1.5, -.5, 1.4)): stuffing(G, (x, y, z), s, (.80, .77, .72))
+    for x, y, z, s in ((-11.5, 1.2, -5, 2.0), (11.8, -.4, -4.5, 2.2), (-7, -2.5, -8.5, 2.6), (3.5, -1.6, -8, 2.4), (14, 1.0, -11, 2.8), (-15, -3.5, -12, 3.2), (-1.5, -5.5, -13, 3.2), (8.8, -6, -12, 3.0), (-11, -6, 0, 2.2), (11, -6, 1, 2.4), (-4, 1.4, -13, 2.4)): stuffing(B, (x, y, z), s, (.31, .34, .42) if z < -10 else (.46, .49, .56))
     for i, (x, y, z, r) in enumerate(((-9.2, 3.2, -6, .8), (-4.6, 2.9, -7, 1.0), (.4, 3.3, -6.5, .7), (5.0, 2.6, -6.6, .9), (-13, 5, -9, 1.1), (8.0, .9, -6.5, .65), (-9.5, -1, -5, .6), (-1.6, .6, -6.5, .6), (14.5, 4.5, -8, .9), (2.6, 4.2, -11, 1.0), (-7.5, 3.6, -12, .9), (-12.5, -2.6, -3, .7), (13, -2.8, -3, .75))):
-        star(B, (x, y, z), r, (BUTTER, (.98, .90, .70), PEACH)[i % 3], tilt @ Matrix.Rotation(R.uniform(-.4, .4), 3, 'Z')); bar(B, (x, y + r * .8, z - r * .4), (x, y + 14, z - 2), .02, (.80, .78, .95), 3)
-    quilt(B, -34, 34, -34, 10, 14, 9, [(.30, .29, .58), (.26, .28, .54), (.34, .30, .60), (.28, .33, .62)], lambda x, z: -13 + max(0, -z - 4) * .25, .6)
-    # a sleepy crescent moon
-    c, n = Vector((9.4, 2.6, -8.5)), more(16); rim = []
-    for i in range(n + 1): u = -1 + 2 * i / n; a = 1.95 * u; y = 2.32 * math.sin(u * math.pi / 2); rim.append((Vector((math.cos(a) * 2.5, math.sin(a) * 2.5, 0)), Vector((-.925 + 1.75 * (1 - (y / 2.32) ** 2), y, 0))))
-    vs = []
-    for o, q in rim: mid = (o + q) / 2; th = (o - q).length * .30; vs += [c + tilt @ o, c + tilt @ (mid + Vector((0, 0, th))), c + tilt @ q, c + tilt @ (mid - Vector((0, 0, th)))]
-    B.add(vs, [[4 * i + k, 4 * i + 4 + k, 4 * i + 4 + (k + 1) % 4, 4 * i + (k + 1) % 4] for i in range(n) for k in range(4)], 'terry', (.99, .88, .56), UV['terry'], 'round')
+        k = r * .8
+        if i % 3 == 2: bar(B, (x, y - 2.6 * k, z), (x, y + k, z), .02, STEEL, 6, r2=.075)                                      # needles and odd buttons on threads
+        else: button(B, (x, y, z), k, (OCHRE, BONE, RUST, SLATE)[i % 4], Matrix.Rotation(R.uniform(-.4, .4), 3, 'Y') @ Matrix.Rotation(.95, 3, 'X'))
+        bar(B, (x, y + k * .8, z - (0 if i % 3 == 2 else k * .5)), (x, y + 14, z - 2), .02, (.50, .48, .46), 3)
+    ground(B, -34, 34, -34, 10, 14, 9, (.18, .21, .30), 'terry', lambda x, z: -13 + max(0, -z - 4) * .25 + .8 * math.sin(x * .3) * math.cos(z * .35))
+    button(B, (9.4, 2.6, -8.5), 2.3, BONE, Matrix.Rotation(.95, 3, 'X')); bar(B, (9.4, 4.3, -9.8), (9.4, 18, -12), .035, (.50, .48, .46), 3)      # a bone button for a moon
 
 def shroom():
-    """Ellipse 10 x 7 (half axes), a shallow cone from y 1.72 at the rim to 2.22 in the middle: a tomato pincushion."""
+    """Ellipse 10 x 7 (half axes), a shallow cone from y 1.72 at the rim to 2.22 in the middle: a red plush pincushion."""
     N, ex, ez = {'low': 72, 'medium': 120, 'high': 168}[QUALITY], 10.0, 7.0; top = lambda r: 2.22 - .5 * r
     lob = [1 - abs(math.sin(math.pi * i * LOBES / N)) ** .7 for i in range(N)]            # 1 on a seam, 0 between
     # (radius, height, texture radius, how deep the seams cut in). Above the rim the shape is the graybox's.
@@ -567,25 +588,25 @@ def shroom():
         for i in range(N):
             a = 2 * math.pi * i / N; k = r * (1 - .085 * lob[i] * e); verts.append((k * ex * math.cos(a), y, k * ez * math.sin(a))); tex.append((.5 + .5 * SHROOM_R * t * math.cos(a), .5 - .5 * SHROOM_R * t * math.sin(a)))
     faces = [[j * N + i, j * N + (i + 1) % N, (j + 1) * N + (i + 1) % N, (j + 1) * N + i] for j in range(len(prof) - 1) for i in range(N)]
-    G.add(verts, faces, 'cushion', lambda p, n: [.80 + .20 * max(0, min(1, n.y * 1.6 + .5))] * 3, [[tex[i] for i in f] for f in faces], 'round', ao=.6)
+    G.add(verts, faces, 'cushion', lambda p, n: [.78 + .22 * max(0, min(1, n.y * 1.6 + .5))] * 3, [[tex[i] for i in f] for f in faces], 'round', ao=.6)
     R.seed(5)                                                        # pins pushed into the side, well below the rim
     for i in range(14):
         a = 2 * math.pi * (i + .5) / 14 + R.uniform(-.08, .08); d = Vector((math.cos(a), -.10 - .25 * R.random(), math.sin(a))).normalized(); p = Vector((ex * .96 * math.cos(a), R.uniform(.2, .8), ez * .96 * math.sin(a))); l = R.uniform(1.1, 1.7)
-        bar(G, p, p + d * l, .045, (.78, .80, .86), 5); ball(G, p + d * l, (.26, .26, .26), CANDY[i % 6], 'plastic', 10, 6)
-    spool(G, (0, -10.8, 0), 4.6, 9.5, (.42, .66, .62), 22)
-    cloth = [(.93, .90, .84), (.60, .76, .80), (.93, .90, .84), (.74, .84, .84)]; hill = lambda x, z: -10.8 + max(0, -z - 10) * .12
-    quilt(B, -44, 44, -56, 14, 22, 18, cloth, hill, 0)             # the sewing table
-    for x, z, r, h, c in ((-13.5, -8, 2.7, 7, SKY), (-18.5, -13, 3.0, 8.5, BUTTER), (-8, -15, 2.8, 6.5, CORAL), (13.5, -9, 2.8, 6, LILAC), (19, -13, 3.0, 9, MINT), (4, -17, 3.0, 7, PEACH), (-14.5, 3.5, 1.9, 4.2, CORAL), (15, 3, 1.9, 4, SKY)): spool(B, (x, hill(x, z), z), r, h, c, 12)
-    for x, z, r, c in ((10.8, -15.5, 2.5, CORAL), (-2.8, -13, 2.0, MINT), (-21, -4, 2.6, LILAC), (21.5, -4, 2.6, PEACH)): yarn_ball(B, (x, hill(x, z) + r * .95, z), r, c, hill)
-    for x, z, r, c in ((-10.5, -3.5, 1.3, BUTTER), (11.3, -2, 1.4, MINT), (-11.2, 7, 1.4, SKY), (10.5, 7, 1.3, CORAL), (7, -12, 1.4, SKY), (-5.5, 9, 1.1, LILAC), (5, 9, 1.2, BUTTER)): button(B, (x, hill(x, z) + .3, z), r, c, Matrix.Rotation(R.uniform(-.2, .2), 3, 'Z'))
+        bar(G, p, p + d * l, .045, STEEL, 5); ball(G, p + d * l, (.26, .26, .26), CLOTHS[i % 6], 'plastic', 10, 6)
+    spool(G, (0, -10.8, 0), 4.6, 9.5, (.24, .36, .34), 22)
+    hill = lambda x, z: -10.8 + max(0, -z - 10) * .12
+    ground(B, -44, 44, -56, 14, 16, 14, (.47, .32, .22), 'wood', hill)             # the sewing table
+    for x, z, r, h, c in ((-13.5, -8, 2.7, 7, SLATE), (-18.5, -13, 3.0, 8.5, OCHRE), (-8, -15, 2.8, 6.5, RUST), (13.5, -9, 2.8, 6, PLUM), (19, -13, 3.0, 9, MOSS), (4, -17, 3.0, 7, CLAY), (-14.5, 3.5, 1.9, 4.2, RUST), (15, 3, 1.9, 4, SLATE)): spool(B, (x, hill(x, z), z), r, h, c, 12)
+    for x, z, r, c in ((10.8, -15.5, 2.5, RUST), (-2.8, -13, 2.0, MOSS), (-21, -4, 2.6, PLUM), (21.5, -4, 2.6, CLAY)): yarn_ball(B, (x, hill(x, z) + r * .95, z), r, c, hill)
+    for x, z, r, c in ((-10.5, -3.5, 1.3, OCHRE), (11.3, -2, 1.4, MOSS), (-11.2, 7, 1.4, SLATE), (10.5, 7, 1.3, RUST), (7, -12, 1.4, SLATE), (-5.5, 9, 1.1, PLUM), (5, 9, 1.2, OCHRE)): button(B, (x, hill(x, z) + .3, z), r, c, Matrix.Rotation(R.uniform(-.2, .2), 3, 'Z'))
 
 def crag():
     """Two mirrored halves of a pillow fort: cushion walls, blanket walkways and ramps, a blanket bridge between.
     Written 1.5 m further back than the graybox; the last line moves it into place."""
     top, yard, hi = 8.43, 6.93, 10.43; L = .24                       # upper walk, courtyard, tower; blanket thickness
     for s in (-1, 1):
-        wall = [(.93, .60, .50), (.96, .80, .52), (.94, .70, .62)] if s < 0 else [(.48, .68, .82), (.56, .78, .72), (.62, .64, .86)]
-        rug, rug2 = ((.90, .46, .44), (.98, .90, .76)) if s < 0 else ((.36, .56, .80), (.94, .94, .90))
+        wall = [(.62, .39, .24), (.70, .49, .31), (.52, .31, .20)] if s > 0 else [(.34, .43, .53), (.44, .52, .60), (.28, .35, .46)]
+        rug, rug2 = (TEAM1, (.78, .78, .74)) if s < 0 else (TEAM2, (.82, .73, .57))
         def block(x0, x1, y0, y1, z0, z1, lx=2.4, ly=1.3, lz=2.4, k0=0):
             """Wall of firm cushions filling a graybox block."""
             a, b = sorted((s * x0, s * x1)); nx, ny, nz = max(1, round((b - a) / lx)), max(1, round((y1 - y0) / ly)), max(1, round((z1 - z0) / lz))
@@ -602,27 +623,27 @@ def crag():
                 else: slab(G, ((a + b) / 2, y - L / 2, z0 + (z1 - z0) * (i + .5) / n), (b - a, L, (z1 - z0) / n - .004), c, 'knit', r=.035, var=0)
         block(2.0, 7.9, 5.6, top - L, -7.0, .25, lz=7.25, ly=1.3); block(.5, 1.99, 5.6, top - L, -7.0, -1.5, lz=5.5, ly=1.3, k0=1); block(6.6, 7.9, 5.6, top - L, .26, 3.75, lz=1.75, ly=1.3, k0=1)
         block(2.9, 7.9, top - L, hi - L, -7.0, -5.0, ly=1.0, k0=2); block(5.95, 7.85, top - L, 9.3, -4.99, -3.75, k0=1); block(2.0, 6.59, 5.4, yard - .02, .26, 3.75, lz=3.5, ly=1.6, k0=2); block(.5, 1.99, 5.4, yard - .02, 1.26, 3.75, lz=2.5, ly=1.6, k0=1)
-        blanket(2.0, 7.9, top, -5.0, .25, 6, 'x'); blanket(2.0, 2.9, top, -7.0, -5.0, 1, 'x'); blanket(.5, 2.0, top, -7.0, -1.5, 4, 'z'); blanket(6.6, 7.9, top, .25, 3.75, 4, 'z'); blanket(2.9, 7.9, hi, -7.0, -5.0, 5, 'x', (BUTTER, (.98, .92, .80)))
-        for x, cy, cz, (c, sn), ln, cc, w in ((6.9, 9.1779, -3.6126, (.84030, .54213), 3.6892, (BUTTER, (.98, .92, .80)), 2.0), (1.25, 7.3807, -.20281, (.8779, .47885), 3.2825, (rug, rug2), 1.5)):
+        blanket(2.0, 7.9, top, -5.0, .25, 6, 'x'); blanket(2.0, 2.9, top, -7.0, -5.0, 1, 'x'); blanket(.5, 2.0, top, -7.0, -1.5, 4, 'z'); blanket(6.6, 7.9, top, .25, 3.75, 4, 'z'); blanket(2.9, 7.9, hi, -7.0, -5.0, 5, 'x', (OCHRE, (.82, .73, .57)))
+        for x, cy, cz, (c, sn), ln, cc, w in ((6.9, 9.1779, -3.6126, (.84030, .54213), 3.6892, (OCHRE, (.82, .73, .57)), 2.0), (1.25, 7.3807, -.20281, (.8779, .47885), 3.2825, (rug, rug2), 1.5)):
             rot = Matrix(((1, 0, 0), (0, c, -sn), (0, sn, c)))
             for i in range(5): slab(G, Vector((s * x, cy, cz)) + rot @ Vector((0, .3 - L / 2, ln * ((i + .5) / 5 - .5))), (w, L, ln / 5 - .004), cc[i % 2], 'knit', r=.035, rot=rot, var=0)
-        R.seed(30)                                                   # battlements: plump pillows outside the walkway
-        for k in range(4): slab(G, (s * (3.5 + k * 1.27), hi + .05, -7.42), (1.15, 1.1, .62), CANDY[(k + (s > 0) * 2) % 6], r=.2, rot=Matrix.Rotation(R.uniform(-.1, .1), 3, 'Z'))
-        for k in range(6): slab(G, (s * 8.25, top - .05, -6.1 + k * 1.75), (.62, 1.0, 1.5), CANDY[(k + (s > 0) * 3) % 6], r=.2)
+        R.seed(30)                                                   # battlements: stuffed sacks outside the walkway
+        for k in range(4): slab(G, (s * (3.5 + k * 1.27), hi + .05, -7.42), (1.15, 1.1, .62), wall[k % 3], r=.2, rot=Matrix.Rotation(R.uniform(-.1, .1), 3, 'Z'))
+        for k in range(6): slab(G, (s * 8.25, top - .05, -6.1 + k * 1.75), (.62, 1.0, 1.5), wall[(k + 1) % 3], r=.2)
         x, y = s * 4.7, 5.6                                          # the stack of floor cushions under each half
         for i, (r, h) in enumerate(((3.35, 1.7), (3.0, 2.2), (3.3, 3.0), (3.1, 4.8))):
-            y -= h; lathe(G, (x + R.uniform(-.12, .12), y, -1.6), [(r * .6, 0), (r * .97, .2 * h), (r, h * .6), (r * .6, h * 1.02)], (wall + CANDY)[(i * 2) % 9], 12, 'terry', squash=1.2)
-        for e, z in ((3.1, -7.8), (7.8, -7.8)): bar(B, (s * e, hi - 1.5, z), (s * e, hi + 2.2, z), .09, (.97, .92, .84), 6, 'terry'); ball(B, (s * e, hi + 2.3, z), (.24,) * 3, BUTTER, n=8, m=5)
-        bunting((s * 3.1, hi + 2.1, -7.8), (s * 7.8, hi + 2.1, -7.8), .35, 5, CANDY, .30, .6)
-        a, b = sorted((s * .5, s * 2.0)); quilt(G, a, b, 1.25, 3.75, 1, 2, [(.97, .88, .68), wall[0]], lambda x, z: yard); a, b = sorted((s * 2.0, s * 6.6)); quilt(G, a, b, .25, 3.75, 3, 3, [(.97, .88, .68), *wall], lambda x, z: yard)
-    slab(G, (0, yard - .42, 2.875), (.98, .8, 1.74), (.97, .88, .68), r=.06, q=0); quilt(G, -.5, .5, 2.0, 3.75, 1, 1, [(.97, .88, .68)], lambda x, z: yard)      # the bridge in the middle
-    quilt(G, -.5, .5, 2.0, 2.0001, 1, 1, [(.97, .88, .68)], lambda x, z: yard - .01)
-    bunting((-3.0, 10.9, -8.0), (3.0, 10.9, -8.0), .9, 8, CANDY, .30, .6)
-    hill = lambda x, z: -5.8 + max(0, -z - 9) * .55 + max(0, abs(x) - 13) * .35 + .5 * math.sin(x * .4 + 1) * math.cos(z * .5)
-    quilt(B, -29, 29, -31, 10, 14, 10, [(.46, .44, .68), (.56, .48, .70), (.42, .50, .70), (.64, .54, .72), (.50, .56, .74)], hill, .5)
-    for x, z, r, k, c, l in ((-15.2, -15.5, 2.3, 'bear', (.80, .54, .38), .35), (0, -15.5, 2.2, 'bunny', (.95, .88, .88), 0), (15.2, -15.5, 2.3, 'cat', (.66, .66, .76), -.35)): buddy(B, (x, hill(x, z) + (2.6 if l else 3.0) * r, z), r, k, c, look=l)
-    for i, (x, z) in enumerate(((-7.5, -15), (7.5, -15), (-14, -2), (14, -2))): puff(B, (x, hill(x, z) + 1.0, z), (4.4, 2.2, 3.4), CANDY[i], n=3, power=2.8, rot=Matrix.Rotation(.5 * (-1) ** i, 3, 'Y') @ Matrix.Rotation(.3, 3, 'X'))
-    for i, (x, y, z) in enumerate(((-10, 10, -15), (-5, 12.5, -18), (5.5, 12, -17), (10.5, 9.5, -15))): star(B, (x, y, z), 1.0, BUTTER, Matrix.Rotation(-.5, 3, 'X') @ Matrix.Rotation(i, 3, 'Z'))
+            y -= h; lathe(G, (x + R.uniform(-.12, .12), y, -1.6), [(r * .6, 0), (r * .97, .2 * h), (r, h * .6), (r * .6, h * 1.02)], (wall + [SOOT, BURLAP])[(i * 2) % 5], 12, 'terry', squash=1.2)
+        for e, z in ((3.1, -7.8), (7.8, -7.8)): bar(B, (s * e, hi - 1.5, z), (s * e, hi + 2.2, z), .09, WOOD, 6, 'terry'); ball(B, (s * e, hi + 2.3, z), (.20,) * 3, STEEL, 'plastic', n=8, m=5)
+        bunting((s * 3.1, hi + 2.1, -7.8), (s * 7.8, hi + 2.1, -7.8), .35, 5, [rug, SOOT], .30, .6)
+        a, b = sorted((s * .5, s * 2.0)); quilt(G, a, b, 1.25, 3.75, 1, 1, [wall[1]], lambda x, z: yard, q=2); a, b = sorted((s * 2.0, s * 6.6)); quilt(G, a, b, .25, 3.75, 2, 2, [wall[1]], lambda x, z: yard, q=2)
+    slab(G, (0, yard - .42, 2.875), (.98, .8, 1.74), BURLAP, r=.06, q=0); quilt(G, -.5, .5, 2.0, 3.75, 1, 1, [BURLAP], lambda x, z: yard)      # the bridge in the middle
+    quilt(G, -.5, .5, 2.0, 2.0001, 1, 1, [BURLAP], lambda x, z: yard - .01)
+    bunting((-3.0, 10.9, -8.0), (3.0, 10.9, -8.0), .9, 8, [TEAM1, SOOT, TEAM2, SOOT], .30, .6)
+    hill = lambda x, z: -5.8 + max(0, -z - 9) * .55
+    ground(B, -29, 29, -31, 10, 14, 10, (.46, .32, .23), 'wood', hill)
+    for x, z, r, h, c in ((-15.2, -15.5, 2.6, 8.5, RUST), (-1.6, -17, 2.4, 10.5, SOOT), (15.2, -15.5, 2.6, 8.0, SLATE)): spool(B, (x, hill(x, z) - .3, z), r, h, c, 12)
+    for x, z, h, l in ((-10.5, -14.5, 15, (.10, -.05)), (3.2, -16, 17, (-.10, -.05)), (11, -14.5, 14, (.12, -.05))): needle(B, (x, hill(x, z) - 1, z), h, l, .22)
+    for i, (x, z) in enumerate(((-7.5, -15), (7.5, -15), (-14, -2), (14, -2))): puff(B, (x, hill(x, z) + 1.0, z), (4.4, 2.2, 3.4), CLOTHS[i], n=3, power=2.8, rot=Matrix.Rotation(.5 * (-1) ** i, 3, 'Y') @ Matrix.Rotation(.3, 3, 'X'))
     for g in (G, B):
         for v in g.bm.verts: v.co.z += 1.5
 

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ThemeConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/theme_config.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/materials/patterns/velvet.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+theme_id = &"velvet"
+display_name = "天鵝絨"
+order = 5
+recolor = true
+primary_color = Color(0.11, 0.25, 0.2, 1)
+secondary_color = Color(0.64, 0.54, 0.34, 1)
+rim_light_energy = 1.0
+pattern = ExtResource("2")
+pattern_strength = 0.6
+pattern_bump = 0.25
+pattern_tiles = 3.0
+roughness = 0.85
+specular = 0.35
+metallic = 0.0
+rim_color = Color(0.55, 0.9, 0.72, 1)
+rim_power = 1.8

@@ -12,7 +12,7 @@ Use from a Blender script (blender -b --python your_script.py):
 What is checked (the category is the folder under assets/models/; a model may sit in a folder of its own name inside it):
   - name: lower-case snake_case file name, in a known category folder.
   - no cameras or lights in the file; every node has scale (1, 1, 1).
-  - triangle budget: characters <= 3,000, arenas <= 15,000.
+  - triangle budget: characters <= 3,000, arenas <= 15,000, items <= 1,500, weapons <= 1,000.
   - origin: arenas keep their graybox .tscn coordinates (ground at y 0, to line up with the
     collision shapes); characters and item boxes stand on the floor centred on (0, 0, 0); bombs and balls
     are centred on (0, 0, 0): the centre of the round body when a fuse sticks up. Tolerance 2 cm (5 %
@@ -36,8 +36,8 @@ CATEGORIES = {
     # folder: (origin rule, triangle limit or None)
     'characters': ('floor', 3000),
     'arenas': ('scene', 15000),   # kept in the arena .tscn's coordinates: ground at y 0
-    'items': ('floor', None),
-    'weapons': ('centre', None),
+    'items': ('floor', 1500),
+    'weapons': ('centre', 1000),
     'bombs': ('centre', None),
 }
 # Finer versions for faster phones stand beside the model as <name>_medium.glb and <name>_high.glb.

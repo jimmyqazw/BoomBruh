@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ArenaLook" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/arena_look.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+background = Color(0.28, 0.31, 0.35, 1)
+fog = Color(0.35, 0.39, 0.44, 1)
+sun = Color(0.98, 0.97, 0.95, 1)
+ambient = Color(0.70, 0.74, 0.79, 1)
+sun_energy = 1.5
+ambient_energy = 0.78
+fog_begin = 40.8
+fog_end = 106.2

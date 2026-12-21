@@ -41,6 +41,7 @@ func _football() -> void:
 	_check(is_equal_approx(mode.ball.physics_material_override.bounce, 0.5) and is_equal_approx(mode.ball.linear_damp, 0.2),
 		"ball bounce and damping come from the rule")
 	var one: SpazBody = _actor(director, 1)
+	await _body_pushes(mode, one, 1.0, 0.8)
 	_check(await _grab(one, mode.ball), "P1 picks up the ball")
 	var first: RigidBody3D = mode.ball
 	var bursts: int = _bursts
@@ -93,6 +94,7 @@ func _hockey() -> void:
 	_check(not await _grab(one, mode.ball), "the puck cannot be picked up")
 	EventBus.publish_entity_hit(mode.ball, 0.0, 0.0, one, &"punch")
 	_check(mode.last_toucher == director.teams.member(1), "a hit on the puck marks the last toucher")
+	await _body_pushes(mode, one, 1.5, 2.5)
 	_ends.clear()
 	_shoot(mode.ball, _goal(mode, 2).global_position, 7.0)
 	await _seconds(2.5)
@@ -101,6 +103,32 @@ func _hockey() -> void:
 	_check(_ends == [[1]], "first goal wins hockey (%s)" % str(_ends))
 	director.queue_free()
 	await _frames(2)
+
+
+## Running into the ball or puck sends it off, and it goes on after the runner lets go.
+func _body_pushes(mode: BallSportsMode, actor: SpazBody, seconds: float, least: float) -> void:
+	var movement: MovementComponent = actor.get_node("Movement") as MovementComponent
+	var before: ControlSource = movement.control
+	var control: ScriptedControlSource = ScriptedControlSource.new()
+	movement.control = control
+	mode.ball.global_position = Vector3(-4.0, 0.3, 0.0)
+	mode.ball.global_basis = Basis.IDENTITY
+	mode.ball.linear_velocity = Vector3.ZERO
+	mode.ball.angular_velocity = Vector3.ZERO
+	actor.global_position = Vector3(-7.5, 0.7, 0.0)
+	actor.velocity = Vector3.ZERO
+	control.set_run(1.0)
+	control.set_move(Vector2.RIGHT)
+	for i: int in 40:
+		await _seconds(0.1)
+		if mode.ball.global_position.x > -3.8:
+			break
+	await _seconds(0.5)
+	control.release_all()
+	await _seconds(seconds)
+	var slid: float = mode.ball.global_position.x + 4.0
+	_check(slid > least, "a running body pushes it along (%.1f m)" % slid)
+	movement.control = before
 
 
 func _fuzz() -> void:

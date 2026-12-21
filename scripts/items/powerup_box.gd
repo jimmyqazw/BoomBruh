@@ -16,15 +16,18 @@ const SHRINK_SECONDS: float = 0.1
 var _age: float = 0.0
 var _done: bool = false
 
-@onready var _mesh: MeshInstance3D = get_node_or_null("BodyMesh") as MeshInstance3D
+@onready var _mesh: Node3D = get_node_or_null("Model") as Node3D
 @onready var _pickup: Area3D = get_node_or_null("Pickup") as Area3D
+
+
+func _enter_tree() -> void:
+	dress()
 
 
 func _ready() -> void:
 	if is_instance_valid(_pickup):
 		_pickup.body_entered.connect(_on_body_entered)
 	EventBus.entity_hit.connect(_on_hit)
-	_tint()
 
 
 func age() -> float:
@@ -73,15 +76,8 @@ func _on_hit(entity: Node3D, damage: float, _stun: float) -> void:
 		queue_free()
 
 
-func _tint() -> void:
-	if not is_instance_valid(_mesh) or not is_instance_valid(powerup):
-		return
-	var colors: Dictionary = {
-		&"triple_bombs": Color(0.95, 0.85, 0.2), &"ice_bombs": Color(0.55, 0.8, 1.0), &"gloves": Color(0.9, 0.25, 0.2),
-		&"impact_bombs": Color(0.95, 0.55, 0.15), &"sticky_bombs": Color(0.35, 0.75, 0.3), &"land_mines": Color(0.5, 0.5, 0.45),
-		&"shield": Color(0.6, 0.4, 0.95), &"health": Color(0.95, 0.95, 0.95), &"curse": Color(0.2, 0.2, 0.2),
-		&"speed": Color(0.3, 0.9, 0.9),
-	}
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_color = colors.get(powerup.powerup_id, Color(0.8, 0.8, 0.8))
-	_mesh.material_override = material
+## The model of its powerup; one without a model of its own shows as a plain box.
+func dress() -> void:
+	var skin: ModelSkin = get_node_or_null(^"Model") as ModelSkin
+	if skin != null and is_instance_valid(powerup):
+		skin.path = "res://assets/models/items/powerup_box_%s/powerup_box_%s.glb" % [powerup.powerup_id, powerup.powerup_id]

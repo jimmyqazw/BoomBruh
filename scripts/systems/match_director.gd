@@ -565,6 +565,15 @@ func anchors(folder: StringName) -> Array[Node3D]:
 	return list
 
 
+## Where the arena wants a team's flag (0: the neutral flag or the hill), like the original maps' flag points:
+## the marker in FlagPoints with that team. Vector3.INF when the arena leaves it to the mode.
+func flag_point(team: int = 0) -> Vector3:
+	for marker: Node3D in anchors(&"FlagPoints"):
+		if int(marker.get_meta(&"team", 0)) == team:
+			return marker.global_position
+	return Vector3.INF
+
+
 ## World-space centre of the arena's play area (its origin at spawn height).
 func arena_centre() -> Vector3:
 	var centre: Vector3 = arena.global_position if is_instance_valid(arena) and arena.is_inside_tree() else global_position

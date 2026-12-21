@@ -1,7 +1,7 @@
 extends "res://tests/play_models.gd"
 ## One character alone on a map: no bots, no match, no timer. P changes the character on the spot.
 ##   godot --path . res://tests/play_solo.tscn -- [--player=teddy_bear] [--quality=low|medium|high] [--arena=football|hockey|bridgit|rampage|shroom|crag]
-## Falling off or dying brings the character back. C switches the close camera, Page Up/Down the map.
+## Falling off or dying brings the character back. C switches the close camera, B the map, V opens the themes.
 
 const NAMES: Dictionary[String, String] = {
 	"teddy_bear": "泰迪熊", "plush_penguin": "布偶企鵝", "plush_dog": "布偶狗", "plush_cow": "布偶牛",
@@ -76,6 +76,7 @@ func _ready() -> void:
 	add_child(_solo)
 	_add_feedback()
 	_build_hint()
+	_add_picker({"P1": "玩家 1"})
 	var tuner: Node3D = TUNER.new() as Node3D
 	tuner.name = "Tuner"
 	add_child(tuner)
@@ -100,9 +101,10 @@ func next_character() -> void:
 	if is_instance_valid(_solo.actor) and _solo.actor.is_in_group(BODY_GROUP):
 		_solo.actor.set_meta(&"play_models_character", CHARACTER_DIR % [_player_character, _player_character])
 		_dress(_solo.actor)
+	_picker.refresh()
 	_hint.text = _hint_text()
 
 
 func _hint_text() -> String:
-	return "角色：%s（P 換下一個）　畫質：%s（F6 切換）\nC 近／遠鏡頭　Page Up/Down 換場地　T 調校面板　F2 模型／灰盒\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
+	return "角色：%s（P 換下一個）　畫質：%s（F6 切換）\nC 近／遠鏡頭　B 換場地　V 外觀　T 調校面板　F2 模型／灰盒\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
 		% [NAMES.get(_player_character, _player_character), QUALITY_NAMES[ModelQuality.level]]

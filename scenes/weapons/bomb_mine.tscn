@@ -2,19 +2,13 @@
 
 [ext_resource type="Script" path="res://scripts/weapons/bomb_mine.gd" id="1_pg1xw"]
 [ext_resource type="Resource" path="res://config/weapons/land_mine.tres" id="2_weapon"]
+[ext_resource type="Script" path="res://scripts/components/model_skin.gd" id="skin"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_68yce"]
 friction = 0.65
 bounce = 0.45
 
 [sub_resource type="BoxShape3D" id="SphereShape3D_32iun"]
-size = Vector3(0.7, 0.18, 0.7)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_m22oa"]
-albedo_color = Color(0.45, 0.45, 0.4, 1)
-
-[sub_resource type="BoxMesh" id="SphereMesh_eu7r1"]
-material = SubResource("StandardMaterial3D_m22oa")
 size = Vector3(0.7, 0.18, 0.7)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sx8mg"]
@@ -45,9 +39,6 @@ weapon = ExtResource("2_weapon")
 [node name="Collision" type="CollisionShape3D" parent="."]
 shape = SubResource("SphereShape3D_32iun")
 
-[node name="BodyMesh" type="MeshInstance3D" parent="."]
-mesh = SubResource("SphereMesh_eu7r1")
-
 [node name="FuseMarker" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 mesh = SubResource("SphereMesh_4qcx7")
@@ -69,3 +60,7 @@ monitorable = false
 
 [node name="Collision" type="CollisionShape3D" parent="Sensor"]
 shape = SubResource("BoxShape3D_sensor")
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("skin")
+path = "res://assets/models/weapons/bomb_mine/bomb_mine.glb"

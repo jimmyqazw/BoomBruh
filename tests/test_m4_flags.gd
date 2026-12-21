@@ -123,10 +123,18 @@ func _keep_away() -> void:
 	_check(is_instance_valid(mode.flag) and Vector2(mode.flag.global_position.x, mode.flag.global_position.z).length() < 0.5,
 		"neutral flag starts in the middle")
 	var one: SpazBody = _actor(director, 1)
+	await get_tree().process_frame
+	_check(not mode.countdown.visible, "no countdown without a holder")
 	_check(await _grab(one, mode.flag), "P1 picks up the flag")
 	await _seconds(2.05)
 	_check(director.score(1) == 2 and director.teams.member(1).score == 2, "two seconds held = 2 (%d)" % director.score(1))
+	await get_tree().process_frame
+	_check(mode.countdown.visible and mode.countdown.text == "2" and mode.countdown.global_position.y > one.global_position.y + 0.8,
+		"seconds left over the carrier's head (%s)" % mode.countdown.text)
 	_drop(one)
+	await _frames(3)
+	await get_tree().process_frame
+	_check(not mode.countdown.visible, "countdown gone after the drop")
 	await _move(one, Vector3(-6, 1, 5))
 	await _seconds(1.5)
 	_check(director.score(1) == 2, "clock stops without a holder")

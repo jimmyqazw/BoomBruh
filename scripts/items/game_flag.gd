@@ -12,13 +12,21 @@ var home: Vector3 = Vector3.ZERO
 var idle_seconds: float = 0.0
 
 
+func _enter_tree() -> void:
+	dress()
+
+
+## The model of its team: a reddish or bluish `color`, or the ivory one for a neutral flag.
+func dress() -> void:
+	var skin: ModelSkin = get_node_or_null(^"Model") as ModelSkin
+	if skin != null:
+		var lean: float = color.r - color.b
+		var look: String = "flag_" + ("white" if not absf(lean) >= 0.2 else ("red" if lean > 0.0 else "blue"))
+		skin.path = "res://assets/models/items/%s/%s.glb" % [look, look]
+
+
 func _ready() -> void:
 	CarryComponent.register_grabbable(self)
-	var cloth: MeshInstance3D = get_node_or_null("Cloth") as MeshInstance3D
-	if cloth != null:
-		var material: StandardMaterial3D = StandardMaterial3D.new()
-		material.albedo_color = color
-		cloth.material_override = material
 
 
 ## The character carrying the flag, or null.

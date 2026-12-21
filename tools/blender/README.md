@@ -245,22 +245,22 @@ blender -b --factory-startup --python tools/blender/arena_build.py -- all
 blender -b --factory-startup --python tools/blender/arena_build.py -- football|hockey|bridgit|rampage|shroom|crag
 ```
 
-- 風格是原創的「縫紉盒世界」：布偶住在布料、毛線、抱枕、鈕扣和線軸之間，用和角色相同的毛圈布與虛線縫線。原版只提供可走的形狀。
+- 風格是原創的，以寫實泰迪熊的質感為準：短絨毛、燈芯絨、皮革、人字紋羊毛、針織和木地板，搭配和角色相同的虛線縫線。PO 2026-12-21 要求不要太可愛明亮，也不要髒：不畫污漬、補丁和雜色拼布，一個物件只用一種材質和一個顏色，彩度由 `natural()` 統一壓低。左邊（西）是藍隊、右邊是紅隊，和比賽一致。踩的地面用中間調，深色角色才看得清楚。最早的明亮版在 `sources/archived_arenas/`。
 - 能走的表面高度等於灰盒頂面。沒有碰撞的裝飾都在場外，隔著溝槽或放在地面以下。
 - 每張輸出兩個網格：`Arena_*`（角色碰得到的）和 `Backdrop_*`（背景，T-506 可以關掉它的陰影）。
-- 毛圈布、拼布（素面、圓點、條紋、格紋）、針織、毛線、刺繡球場、緞面冰場、針插貼圖都用 numpy 產生。每塊布的顏色差異和環境遮蔽烘在頂點色，所以每張場地最多 7 個材質面。
+- 絨毛、布料四合一（絨毛、燈芯絨、皮革、人字紋）、木地板、針織、毛線、球場、冰場、針插貼圖都用 numpy 產生。絨毛由 `fur()` 沿毛流方向拉出毛絲。每塊布的顏色差異和環境遮蔽烘在頂點色，所以每張場地最多 10 個材質面。
 - 匯出時地面移到 y 0（`BLENDER_PIPELINE.md` §1）。**T-506 換模時，模型節點要放回 `GROUND` 表的高度**：rampage 4.41、crag 6.93、shroom 1.72，其餘 0。
 - 大平面必須用平面著色，只有倒角平滑。倒角若把大面的法線帶圓，Godot Mobile 會在邊緣畫出青色細線。
 - 整幀三角面約為 29,000（8 隻角色）加背景面數，再加 2.15 倍的 `Arena_*` 面數（含陰影）。前提是 `Backdrop_*` 關掉陰影。
 
 | 場地 | 面數 | 內容 |
 | :--- | ---: | :--- |
-| football | 11,040 | 毛氈球墊、刺繡標線、腳掌印中圈、愛心達陣區，外圍抱枕看台與布偶觀眾 |
-| hockey | 11,872 | 緞面冰場、雪花中圈、針織圍巾護欄、毛線球門，戴毛帽的布偶觀眾與針織樹 |
-| bridgit | 10,008 | 兩疊毛衣中間架一條有流蘇的圍巾，背景毛線球、棒針與鈕扣 |
-| rampage | 9,770 | 拼布床墊浮在棉花雲上，背景拼布夜空、吊掛星星與月亮 |
-| shroom | 9,574 | 番茄針插架在線軸上，背景裁縫桌、線軸與鈕扣 |
-| crag | 9,286 | 抱枕堡壘、針織毯走道與斜坡，背景三隻大布偶與三角旗 |
+| football | 9,816 | 短絨毛球場、奶油色炸彈標誌、人字紋達陣區，外圍靠墊、線軸與鋼針，木地板 |
+| hockey | 10,316 | 乾淨的冰面、針織護欄、毛線球門，外圍靠墊、線軸與針織松樹，灰藍絨毯 |
+| bridgit | 9,524 | 兩疊毛衣中間架一條有流蘇的圍巾，背景毛線球、棒針與鈕扣，木地板 |
+| rampage | 10,956 | 淺色皮革床墊架在棉花上，背景深藍絨布、鈕扣與鋼針 |
+| shroom | 9,230 | 紅色絨布針插、皮革圓心，架在線軸上，背景木桌、線軸與鈕扣 |
+| crag | 7,954 | 皮革與燈芯絨靠墊堡壘、針織毯走道與斜坡，背景線軸與大頭針，木地板 |
 
 ### 看場地與檢查對齊
 
@@ -284,3 +284,31 @@ blender -b --factory-startup --python tools/blender/arena_build.py -- all --qual
 - 泰迪熊的原檔用 `sources/skinned/teddy_bear_<級別>.glb`，由 `TIER=high` 跑 `sources/teddy_bear/tripo_build.py` 產生。
 - `kit_utils.py check` 對中、高版放寬面數上限為 2 倍、4 倍。
 - 高版貼圖的匯入設定是 `compress/mode=2`、`high_quality=false`。開啟 `high_quality` 會讓整個專案匯入多花約 9 分鐘。
+
+## 炸彈與道具（`prop_build.py`）
+
+`blender -b --factory-startup --python tools/blender/prop_build.py -- all --quality low|medium|high`
+
+一次產生冰凍彈、黏性彈、觸發彈、地雷、球、冰球與 10 種道具箱，也可只給名稱（逗號分隔）。外形直接用灰盒場景的碰撞尺寸長出來，尺寸寫在 `PROPS`，碰撞體改了要同步改。`bomb_basic` 與旗子不是這支腳本做的。新貼圖第一次匯入後，把 `.import` 的 `compress/mode` 設為 2，法線圖的 `compress/normal_map` 設為 1，再匯入一次。
+
+檢查：`godot --headless --path . res://tests/view_props.tscn -- --check`。
+
+## theme_masks.py — 角色主題的分色遮罩與布料紋理
+
+```
+blender -b --factory-startup --python theme_masks.py -- masks|patterns|all
+```
+
+- `masks`：替每個角色 `.glb` 在旁邊產生 `<同名>_mask.png`。紅色區換主色，綠色區換副色，黑色區保留原色（眼睛、鼻子、嘴喙、臉部斑紋）。
+- 角色貼圖或模型重做後要重跑一次。新角色先在 `KINDS` 填入它的主色、副色和保留色。
+- `patterns`：產生 `assets/materials/patterns/` 的布料紋理。
+
+## flag_build.py — 紅、藍、白旗
+
+```
+blender -b --factory-startup --python tools/blender/flag_build.py -- all --quality low
+```
+
+- 每支旗子有 `Pole` 與 `Cloth` 兩個網格。`Cloth` 是攤平的厚布，遊戲中由 `flag_cloth.gdshader` 依 `scripts/components/flag_cloth.gd` 算出的 8 × 5 個點彎折。
+- 旗面尺寸 `WIDTH`、`HEIGHT`、`BOTTOM`、`SCALE` 若有更改，要同步改 `flag_cloth.gd` 的 `SIZE`、`BOTTOM`。
+- 前面「紅、藍旗（Tripo）」的實例是舊版，模型已封存於 `sources/archived_items/`。

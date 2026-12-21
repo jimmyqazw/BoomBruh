@@ -1,46 +1,14 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/arenas/hazard_zone.gd" id="hazard"]
-
 [ext_resource type="Script" path="res://scripts/arenas/goal_zone.gd" id="goal"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
-albedo_color = Color(0.349020, 0.525490, 0.364706, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_2"]
-size = Vector3(26, 1, 11.4)
-material = SubResource("StandardMaterial3D_1")
+[ext_resource type="Script" path="res://scripts/components/model_skin.gd" id="skin"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_3"]
 size = Vector3(26, 1, 11.4)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4"]
-albedo_color = Color(0.960784, 0.945098, 0.862745, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_5"]
-size = Vector3(0.08, 0.006, 11.4)
-material = SubResource("StandardMaterial3D_4")
-
-[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_6"]
-friction = 0.12
-bounce = 0.75
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7"]
-albedo_color = Color(0.588235, 0.443137, 0.415686, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_8"]
-size = Vector3(2, 0.01, 11.4)
-material = SubResource("StandardMaterial3D_7")
-
 [sub_resource type="BoxShape3D" id="BoxShape3D_9"]
 size = Vector3(2, 2, 12.97)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_10"]
-albedo_color = Color(0.349020, 0.435294, 0.603922, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_11"]
-size = Vector3(2, 0.01, 11.4)
-material = SubResource("StandardMaterial3D_10")
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_12"]
 size = Vector3(2, 2, 13.12)
@@ -59,25 +27,6 @@ collision_mask = 0
 [node name="Collision" type="CollisionShape3D" parent="Pitch"]
 shape = SubResource("BoxShape3D_3")
 
-[node name="Mesh" type="MeshInstance3D" parent="Pitch"]
-mesh = SubResource("BoxMesh_2")
-
-[node name="Line0" type="MeshInstance3D" parent="."]
-position = Vector3(-6.5, 0.003, 0)
-mesh = SubResource("BoxMesh_5")
-
-[node name="Line1" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.003, 0)
-mesh = SubResource("BoxMesh_5")
-
-[node name="Line2" type="MeshInstance3D" parent="."]
-position = Vector3(6.5, 0.003, 0)
-mesh = SubResource("BoxMesh_5")
-
-[node name="WestPaint" type="MeshInstance3D" parent="."]
-position = Vector3(-12, 0.005, 0)
-mesh = SubResource("BoxMesh_8")
-
 [node name="WestGoal" type="Area3D" parent="."]
 position = Vector3(-12, 1, 0)
 collision_layer = 0
@@ -88,10 +37,6 @@ defending_team = 1
 
 [node name="Collision" type="CollisionShape3D" parent="WestGoal"]
 shape = SubResource("BoxShape3D_9")
-
-[node name="EastPaint" type="MeshInstance3D" parent="."]
-position = Vector3(12, 0.005, 0)
-mesh = SubResource("BoxMesh_11")
 
 [node name="EastGoal" type="Area3D" parent="."]
 position = Vector3(12, 1, 0)
@@ -175,3 +120,8 @@ script = ExtResource("hazard")
 
 [node name="Collision" type="CollisionShape3D" parent="FallZone"]
 shape = SubResource("BoxShape3D_13")
+
+[node name="Model" type="Node3D" parent="."]
+script = ExtResource("skin")
+path = "res://assets/models/arenas/arena_football.glb"
+keep_loaded = false

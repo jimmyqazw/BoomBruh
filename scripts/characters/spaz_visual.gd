@@ -158,6 +158,12 @@ func set_tint(color: Color) -> void:
 		_paint.set_shader_parameter(&"tint", color)
 
 
+## The look of a theme on the model at `path`; null for the model's own colours.
+func set_theme(theme: ThemeConfig, path: String) -> void:
+	if _paint != null:
+		ThemeManager.paint(_paint, theme, path)
+
+
 ## 0 normal, 1 plain white (hit flash).
 func set_flash(amount: float) -> void:
 	if _paint != null:
@@ -335,6 +341,22 @@ func _grip(into: Transform3D, out: float) -> Vector3:
 
 func _reach(pull: float) -> float:
 	return clampf(pull, ARM_SHORTEST, ARM_LONGEST)
+
+
+## The arms as drawn for this pose of all parts, without bodies.
+static func arms_at(pose: Array[Transform3D], limb_spans: Dictionary[int, Array], slices: PackedVector3Array) -> Dictionary[int, Transform3D]:
+	var arms: Dictionary[int, Transform3D] = {}
+	var drawer: SpazVisual = SpazVisual.new()
+	drawer.spans = limb_spans
+	drawer.trunk = slices
+	drawer._bodies.resize(pose.size())
+	drawer._curr = [pose[SpazBody.Part.TORSO]]
+	drawer._curr.append_array(pose)
+	drawer._prev = drawer._curr.duplicate()
+	for index: int in ARMS:
+		arms[index] = drawer._draw_arm(index)
+	drawer.free()
+	return arms
 
 
 ## The flat side of the arm keeps facing the body while it swings.

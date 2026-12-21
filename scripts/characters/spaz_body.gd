@@ -74,6 +74,11 @@ const SPANS: Dictionary[int, int] = {
 		model = value
 		if not parts.is_empty():
 			_show_model()
+## Colours and cloth of the model (ThemeManager). Empty: the model's own look. The graybox shapes have none.
+var theme: ThemeConfig:
+	set(value):
+		theme = value
+		_show_theme()
 
 var move_input: Vector2 = Vector2.ZERO  ## x right, y toward the camera
 var run_input: float = 0.0
@@ -1124,7 +1129,7 @@ static func _turn(angle: float, axis: Vector3 = Vector3.RIGHT) -> Basis:
 
 
 ## [joint, parent, child, rest turn of the child, anchor on parent, anchor on child] (N:879-1030, P:80-95).
-func _links() -> Array[Array]:
+static func _links() -> Array[Array]:
 	var links: Array[Array] = [
 		[J_PELVIS, Part.PELVIS, Part.TORSO, _turn(-0.4), _v(0.0, 0.09, 0.0), _v(0.0, -0.05, 0.05)],
 		[J_NECK, Part.HEAD, Part.TORSO, Basis.IDENTITY, _v(0.0, -0.25, 0.0), _v(0.0, 0.2, 0.0)],
@@ -1145,7 +1150,7 @@ func _links() -> Array[Array]:
 
 
 ## Part transforms relative to the torso, standing with every joint at rest.
-func _rest_pose() -> Array[Transform3D]:
+static func _rest_pose() -> Array[Transform3D]:
 	var pose: Array[Transform3D] = []
 	pose.resize(PART_NAMES.size())
 	pose[Part.TORSO] = Transform3D.IDENTITY  # R:79-88
@@ -1245,7 +1250,7 @@ func _build_bodies() -> void:
 
 
 ## Upper limb -> [inner part, anchor on it, outer part, anchor on it, own inner end, own outer end].
-func _limb_spans() -> Dictionary[int, Array]:
+static func _limb_spans() -> Dictionary[int, Array]:
 	var spans: Dictionary[int, Array] = {}
 	for link: Array in _links():
 		if not SPANS.has(link[0] as int):
@@ -1261,6 +1266,15 @@ func _limb_spans() -> Dictionary[int, Array]:
 			span[3] = link[5]
 			span[5] = link[4]
 	return spans
+
+
+## Where a standing character's arms are drawn, seen from its torso, for pictures without bodies (ThemePicker).
+## `torso` and `pelvis` are the model's trunk meshes, `belly` the pelvis seen from the torso.
+static func standing_arms(torso: Mesh, pelvis: Mesh, belly: Transform3D) -> Dictionary[int, Transform3D]:
+	if torso == null or pelvis == null or not belly.is_finite():
+		return {}
+	var trunk: PackedVector3Array = SpazVisual.measure_trunk([[Part.TORSO, torso, Transform3D.IDENTITY], [Part.PELVIS, pelvis, Transform3D.IDENTITY]], belly)
+	return SpazVisual.arms_at(_rest_pose(), _limb_spans(), trunk)
 
 
 ## Lets go of the joined models kept for reuse. Call it after a change of ModelQuality, or the versions
@@ -1280,6 +1294,7 @@ func _show_model() -> void:
 		visual.pelvis_rest = ready[3]
 		visual.foot_out = ready[4]
 		visual.setup(parts, parts[Part.TORSO], ready[0] as ArrayMesh, body_color if model == null else Color.WHITE, ready[1] as Texture2D)
+		_show_theme()
 		return
 	var pieces: Array[Array] = []
 	var albedo: Texture2D = null
@@ -1310,6 +1325,11 @@ func _show_model() -> void:
 	_looks[look] = [SpazVisual.join(pieces), albedo,
 		SpazVisual.measure_trunk(pieces, belly) if albedo != null else PackedVector3Array(), belly, foot_out]
 	_show_model()
+
+
+func _show_theme() -> void:
+	if is_instance_valid(visual):
+		visual.set_theme(theme if model != null else null, model.resource_path if model != null else "")
 
 
 func _build_joints() -> void:

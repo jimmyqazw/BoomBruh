@@ -41,6 +41,7 @@ func _install() -> void:
 	var id: StringName = _pending
 	if id == active_id and is_instance_valid(arena):
 		return
+	ModelSkin.warm_props()
 	var next := MAPS[id].instantiate() as Node3D
 	if is_instance_valid(arena):
 		remove_child(arena)

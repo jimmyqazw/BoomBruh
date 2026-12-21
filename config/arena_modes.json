@@ -1,0 +1,575 @@
+{
+ "source": "Ballistica v1.8.7 bascenev1lib/maps.py get_play_types; the first entry is the map's signature match (default playlists, or the mode made for it). Assault, Conquest and Chosen One are not implemented.",
+ "arenas": {
+  "football": {
+   "original_map": "Football Stadium",
+   "play_types": [
+    "melee",
+    "football",
+    "team_flag",
+    "keep_away"
+   ],
+   "matches": [
+    {
+     "mode": "res://config/modes/football.tres",
+     "title": "炸彈橄欖球",
+     "goal": "把球帶進或炸進對手的達陣區得 7 分，先得 21 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 21,
+      "time_limit_seconds": 600.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/ctf.tres",
+     "title": "搶旗",
+     "goal": "把敵隊的旗帶回自己的旗座，自己的旗也要在家，先得 3 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 3,
+      "time_limit_seconds": 600.0
+     },
+     "options": {
+      "flag_idle_return_time": 30.0,
+      "flag_touch_return_time": 0.0
+     }
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "團隊護旗戰",
+     "goal": "抓住中間的白旗，隊伍累積持旗 30 秒獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/team_deathmatch.tres",
+     "title": "團隊死鬥",
+     "goal": "兩隊互打，先打倒「每隊人數 × 5」個對手的隊伍獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 5
+     }
+    },
+    {
+     "mode": "res://config/modes/team_elimination.tres",
+     "title": "團隊淘汰賽",
+     "goal": "每人 3 條命，另一隊全滅就獲勝",
+     "team_mode": true,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "balance_total_lives": false,
+      "solo_mode": false
+     }
+    },
+    {
+     "mode": "res://config/modes/deathmatch.tres",
+     "title": "個人死鬥",
+     "goal": "先打倒 10 個對手的人獲勝，自己炸死自己扣 1 分",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 10
+     }
+    },
+    {
+     "mode": "res://config/modes/elimination.tres",
+     "title": "個人淘汰賽",
+     "goal": "每人 3 條命，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    }
+   ]
+  },
+  "hockey": {
+   "original_map": "Hockey Stadium",
+   "play_types": [
+    "melee",
+    "hockey",
+    "team_flag",
+    "keep_away"
+   ],
+   "matches": [
+    {
+     "mode": "res://config/modes/hockey.tres",
+     "title": "冰球",
+     "goal": "把冰球撞進對手球門，先進 1 球獲勝，冰球不能抓",
+     "team_mode": true,
+     "rule": {
+      "target_score": 1,
+      "time_limit_seconds": 600.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "團隊護旗戰",
+     "goal": "抓住中間的白旗，隊伍累積持旗 30 秒獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/ctf.tres",
+     "title": "搶旗",
+     "goal": "把敵隊的旗帶回自己的旗座，自己的旗也要在家，先得 3 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 3,
+      "time_limit_seconds": 600.0
+     },
+     "options": {
+      "flag_idle_return_time": 30.0,
+      "flag_touch_return_time": 0.0
+     }
+    },
+    {
+     "mode": "res://config/modes/team_deathmatch.tres",
+     "title": "團隊死鬥",
+     "goal": "兩隊互打，先打倒「每隊人數 × 5」個對手的隊伍獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 5
+     }
+    },
+    {
+     "mode": "res://config/modes/team_elimination.tres",
+     "title": "團隊淘汰賽",
+     "goal": "每人 3 條命，另一隊全滅就獲勝",
+     "team_mode": true,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "balance_total_lives": false,
+      "solo_mode": false
+     }
+    },
+    {
+     "mode": "res://config/modes/deathmatch.tres",
+     "title": "個人死鬥",
+     "goal": "先打倒 10 個對手的人獲勝，自己炸死自己扣 1 分",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 10
+     }
+    },
+    {
+     "mode": "res://config/modes/elimination.tres",
+     "title": "個人淘汰賽",
+     "goal": "每人 3 條命，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    }
+   ]
+  },
+  "bridgit": {
+   "original_map": "Bridgit",
+   "play_types": [
+    "melee",
+    "team_flag",
+    "keep_away"
+   ],
+   "matches": [
+    {
+     "mode": "res://config/modes/ctf.tres",
+     "title": "搶旗",
+     "goal": "把敵隊的旗帶回自己的旗座，自己的旗也要在家，先得 3 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 3,
+      "time_limit_seconds": 600.0
+     },
+     "options": {
+      "flag_idle_return_time": 30.0,
+      "flag_touch_return_time": 0.0
+     }
+    },
+    {
+     "mode": "res://config/modes/team_deathmatch.tres",
+     "title": "團隊死鬥",
+     "goal": "兩隊互打，先打倒「每隊人數 × 5」個對手的隊伍獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 5
+     }
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "團隊護旗戰",
+     "goal": "抓住中間的白旗，隊伍累積持旗 30 秒獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/team_elimination.tres",
+     "title": "團隊淘汰賽",
+     "goal": "每人 3 條命，另一隊全滅就獲勝",
+     "team_mode": true,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "balance_total_lives": false,
+      "solo_mode": false
+     }
+    },
+    {
+     "mode": "res://config/modes/deathmatch.tres",
+     "title": "個人死鬥",
+     "goal": "先打倒 10 個對手的人獲勝，自己炸死自己扣 1 分",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 10
+     }
+    },
+    {
+     "mode": "res://config/modes/elimination.tres",
+     "title": "個人淘汰賽",
+     "goal": "每人 3 條命，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "個人護旗戰",
+     "goal": "抓住中間的白旗，自己累積持旗 30 秒獲勝",
+     "team_mode": false,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    }
+   ]
+  },
+  "rampage": {
+   "original_map": "Rampage",
+   "play_types": [
+    "melee",
+    "keep_away",
+    "team_flag"
+   ],
+   "matches": [
+    {
+     "mode": "res://config/modes/meteor.tres",
+     "title": "流星雨",
+     "goal": "炸彈越掉越快，不能出拳和丟炸彈，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {},
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/team_elimination.tres",
+     "title": "團隊淘汰賽",
+     "goal": "每人 3 條命，另一隊全滅就獲勝",
+     "team_mode": true,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "balance_total_lives": false,
+      "solo_mode": false
+     }
+    },
+    {
+     "mode": "res://config/modes/deathmatch.tres",
+     "title": "個人死鬥",
+     "goal": "先打倒 10 個對手的人獲勝，自己炸死自己扣 1 分",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 10
+     }
+    },
+    {
+     "mode": "res://config/modes/elimination.tres",
+     "title": "個人淘汰賽",
+     "goal": "每人 3 條命，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/team_deathmatch.tres",
+     "title": "團隊死鬥",
+     "goal": "兩隊互打，先打倒「每隊人數 × 5」個對手的隊伍獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 5
+     }
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "團隊護旗戰",
+     "goal": "抓住中間的白旗，隊伍累積持旗 30 秒獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/ctf.tres",
+     "title": "搶旗",
+     "goal": "把敵隊的旗帶回自己的旗座，自己的旗也要在家，先得 3 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 3,
+      "time_limit_seconds": 600.0
+     },
+     "options": {
+      "flag_idle_return_time": 30.0,
+      "flag_touch_return_time": 0.0
+     }
+    }
+   ]
+  },
+  "shroom": {
+   "original_map": "Doom Shroom",
+   "play_types": [
+    "melee",
+    "keep_away",
+    "team_flag"
+   ],
+   "matches": [
+    {
+     "mode": "res://config/modes/deathmatch.tres",
+     "title": "個人死鬥",
+     "goal": "先打倒 10 個對手的人獲勝，自己炸死自己扣 1 分",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 10
+     }
+    },
+    {
+     "mode": "res://config/modes/team_deathmatch.tres",
+     "title": "團隊死鬥",
+     "goal": "兩隊互打，先打倒「每隊人數 × 5」個對手的隊伍獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 5
+     }
+    },
+    {
+     "mode": "res://config/modes/elimination.tres",
+     "title": "個人淘汰賽",
+     "goal": "每人 3 條命，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/team_elimination.tres",
+     "title": "團隊淘汰賽",
+     "goal": "每人 3 條命，另一隊全滅就獲勝",
+     "team_mode": true,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "balance_total_lives": false,
+      "solo_mode": false
+     }
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "個人護旗戰",
+     "goal": "抓住中間的白旗，自己累積持旗 30 秒獲勝",
+     "team_mode": false,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "團隊護旗戰",
+     "goal": "抓住中間的白旗，隊伍累積持旗 30 秒獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/ctf.tres",
+     "title": "搶旗",
+     "goal": "把敵隊的旗帶回自己的旗座，自己的旗也要在家，先得 3 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 3,
+      "time_limit_seconds": 600.0
+     },
+     "options": {
+      "flag_idle_return_time": 30.0,
+      "flag_touch_return_time": 0.0
+     }
+    }
+   ]
+  },
+  "crag": {
+   "original_map": "Crag Castle",
+   "play_types": [
+    "melee",
+    "keep_away",
+    "team_flag",
+    "conquest"
+   ],
+   "matches": [
+    {
+     "mode": "res://config/modes/team_elimination.tres",
+     "title": "團隊淘汰賽",
+     "goal": "每人 3 條命，另一隊全滅就獲勝",
+     "team_mode": true,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "balance_total_lives": false,
+      "solo_mode": false
+     }
+    },
+    {
+     "mode": "res://config/modes/deathmatch.tres",
+     "title": "個人死鬥",
+     "goal": "先打倒 10 個對手的人獲勝，自己炸死自己扣 1 分",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 10
+     }
+    },
+    {
+     "mode": "res://config/modes/ctf.tres",
+     "title": "搶旗",
+     "goal": "把敵隊的旗帶回自己的旗座，自己的旗也要在家，先得 2 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 2,
+      "time_limit_seconds": 600.0
+     },
+     "options": {
+      "flag_idle_return_time": 30.0,
+      "flag_touch_return_time": 0.0
+     }
+    },
+    {
+     "mode": "res://config/modes/team_deathmatch.tres",
+     "title": "團隊死鬥",
+     "goal": "兩隊互打，先打倒「每隊人數 × 5」個對手的隊伍獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 5
+     }
+    },
+    {
+     "mode": "res://config/modes/elimination.tres",
+     "title": "個人淘汰賽",
+     "goal": "每人 3 條命，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "團隊護旗戰",
+     "goal": "抓住中間的白旗，隊伍累積持旗 30 秒獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "個人護旗戰",
+     "goal": "抓住中間的白旗，自己累積持旗 30 秒獲勝",
+     "team_mode": false,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    }
+   ]
+  }
+ }
+}

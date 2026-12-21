@@ -1,29 +1,27 @@
 extends Node
-## PO playtest: the M4 sandbox (keyboard seats + bots, any mode, Page Up/Down change maps) with the
-## M5 models shown in place of the graybox shapes. Only visuals change: bodies, physics and rules are
-## the game's own, so mechanics and feel are the real ones.
-## All six arenas show their model, light and background. Models still missing (other bombs) keep their graybox look.
+## PO playtest: the M4 sandbox (keyboard seats + bots, any mode, B changes the map) with the characters' models on.
+## Arenas, bombs, boxes, balls and flags bring their own models (ModelSkin, T-506). Bodies, physics and rules are the
+## game's own, so mechanics and feel are the real ones.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag] [--bots=0..6]
 ##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon|tabby_cat|chubby_penguin] [--mode=res://config/modes/<mode>.tres]
+## Each arena plays its original matches (config/arena_modes.json): the signature match first, M for the next one.
+## --match=2 starts with the second; --mode=… keeps one mode on every arena instead.
 ## Without --character everyone gets one of the eight characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
 ## --player=teddy_bear keeps player 1 on that character through every respawn, round and map.
 ## T (or F4) shows or hides the sliders, C (or F5) switches the close camera (tests/play_tuner.gd); --tuner starts with both on.
 ## --quality=low|medium|high picks the model versions to start with (ModelQuality); F6 changes them on the spot.
+## V opens the panel for the characters' themes, colours and rim light (ThemePicker), Shift+V gives player 1 the next theme.
 ## F2 toggles models / graybox (to compare a model against its collision shape).
 ## --grabber makes every bot one that grabs its target, holds it a while and lets go (tests/play_grabber_bot.gd).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
 const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin"]
 const CHARACTER_DIR: String = "res://assets/models/characters/%s/%s.glb"
+const PICKER: PackedScene = preload("res://scenes/ui/theme_picker.tscn")
 const TUNER: GDScript = preload("res://tests/play_tuner.gd")
-const BOMB_SCENE: String = "res://scenes/weapons/bomb_basic.tscn"
-const BOMB_MODEL: String = "res://assets/models/weapons/bomb_basic.glb"
-## Light, background and floor height per arena are shared with the arena gallery.
-const GALLERY: GDScript = preload("res://tests/view_arenas.gd")
-const ARENA_DIR: String = "res://assets/models/arenas/%s.glb"
-const MODEL_GROUP: StringName = &"play_models_model"
 const BODY_GROUP: StringName = &"play_models_body"
-const GRAYBOX_GROUP: StringName = &"play_models_graybox"
+## Team match: a ring in the team's colour under each character, since the models keep their own colours.
+const RING_GROUP: StringName = &"play_models_ring"
 const QUALITY_NAMES: Array[String] = ["低", "中", "高"]
 const GRABBER: GDScript = preload("res://tests/play_grabber_bot.gd")
 
@@ -34,8 +32,13 @@ var _player_character: String = ""
 var _cast: Dictionary[String, String] = {}
 var _show_models: bool = true
 var _models: Dictionary = {}
+var _sandbox: Node
 var _hint: Label
+var _match_text: String = ""
+var _intro: Label
+var _intro_tween: Tween
 var _grabber: bool = false
+var _picker: ThemePicker
 
 
 func _ready() -> void:
@@ -70,9 +73,14 @@ func _ready() -> void:
 	for id: String in _roster:
 		_model(CHARACTER_DIR % [id, id])
 	get_tree().node_added.connect(_on_node_added)
-	add_child(SANDBOX.instantiate())
-	_add_feedback()
 	_build_hint()
+	_add_picker({"P1": "玩家 1", "P2": "玩家 2", "Bot": "電腦"})
+	var sandbox: Node = SANDBOX.instantiate()
+	_sandbox = sandbox
+	sandbox.set(&"arena_matches", true)
+	sandbox.connect(&"match_started", _on_match_started)
+	add_child(sandbox)
+	_add_feedback()
 	var tuner: Node3D = TUNER.new() as Node3D
 	tuner.name = "Tuner"
 	add_child(tuner)
@@ -84,13 +92,14 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	ModelSkin.shapes_only = false
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
 
 
 func _on_node_added(node: Node) -> void:
-	if node is SpazBody or node is BombBase or node.has_meta(&"focus_size"):
-		_skin.call_deferred(node)
+	if node is SpazBody:
+		_skin_character.call_deferred(node)
 
 
 ## The game's hit feedback, as in scenes/main_graybox.tscn: effects (hit flash, sparks),
@@ -103,20 +112,10 @@ func _add_feedback() -> void:
 		add_child(systems[id])
 
 
-func _skin(node: Node) -> void:
-	if not is_instance_valid(node) or not node.is_inside_tree() or node.has_meta(&"play_models_done"):
-		return
-	node.set_meta(&"play_models_done", true)
-	if node is SpazBody:
-		_skin_character(node as SpazBody)
-	elif node is BombBase:
-		if node.scene_file_path == BOMB_SCENE:
-			_swap(node, ["BodyMesh", "FuseMarker"], BOMB_MODEL, Vector3.ZERO)
-	else:
-		_skin_arena(node as Node3D)
-
-
 func _skin_character(body: SpazBody) -> void:
+	if not is_instance_valid(body) or not body.is_inside_tree() or body.has_meta(&"play_models_done"):
+		return
+	body.set_meta(&"play_models_done", true)
 	# MatchDirector names the actors P<seat>_<id> and Bot<n>_<id>.
 	var who: String = String(body.name).get_slice("_", 0)
 	if not _cast.has(who):
@@ -130,95 +129,70 @@ func _skin_character(body: SpazBody) -> void:
 	if _grabber and brain != null:
 		brain.profile = GRABBER.new() as BotProfile
 	body.add_to_group(BODY_GROUP)
+	_add_ring(body)
 	_dress(body)
+	ThemeManager.dress(body, _owner_of(who))
+
+
+## All bots share one look.
+func _owner_of(who: String) -> String:
+	return "Bot" if who.begins_with("Bot") else who
+
+
+func _add_picker(owners: Dictionary[String, String]) -> void:
+	ThemeManager.restore()
+	_picker = PICKER.instantiate() as ThemePicker
+	_picker.owners = owners
+	_picker.model_of = _model_worn_by
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.layer = 11
+	add_child(layer)
+	var side: MarginContainer = MarginContainer.new()
+	side.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side.add_theme_constant_override(&"margin_right", 12)
+	layer.add_child(side)
+	_picker.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_picker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	side.add_child(_picker)
+
+
+func _model_worn_by(owner_id: String) -> String:
+	for who: String in _cast:
+		if _owner_of(who) == owner_id:
+			return ModelQuality.path(CHARACTER_DIR % [_cast[who], _cast[who]])
+	return ""
+
+
+func _add_ring(body: SpazBody) -> void:
+	var rule: GameModeRule = _sandbox.get(&"rule") as GameModeRule if is_instance_valid(_sandbox) else null
+	if rule == null or not rule.team_mode:
+		return
+	var ring: FloorGlow = FloorGlow.create(0.8, body.body_color, 0.65, 0.0)
+	ring.name = "TeamRing"
+	ring.top_level = true
+	ring.add_to_group(RING_GROUP)
+	body.add_child(ring)
+
+
+## The team lights lie on the floor under their characters, also under a jump; none over a drop.
+func _physics_process(_delta: float) -> void:
+	for node: Node in get_tree().get_nodes_in_group(RING_GROUP):
+		var ring: FloorGlow = node as FloorGlow
+		var from: Vector3 = (ring.get_parent() as Node3D).global_position
+		var hit: Dictionary = {}
+		if from.is_finite():
+			hit = ring.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 4.0, 1))
+		ring.visible = not hit.is_empty()
+		if not hit.is_empty():
+			ring.follow(hit["position"] as Vector3, hit["normal"] as Vector3)
 
 
 func _dress(body: SpazBody) -> void:
 	body.model = _model(body.get_meta(&"play_models_character") as String) if _show_models else null
 
 
-func _skin_arena(arena: Node3D) -> void:
-	var file: String = arena.scene_file_path.get_file().get_basename()
-	var id: String = file.trim_prefix("arena_")
-	if not ResourceLoader.exists(ARENA_DIR % file):
-		return
-	# Only the map's own shapes: actors spawned later are skinned on their own.
-	for mesh: Node in arena.find_children("*", "MeshInstance3D", true, false):
-		if not _inside_actor(mesh, arena):
-			_mark_graybox(mesh as MeshInstance3D)
-	var model: Node3D = _add_model(arena, ARENA_DIR % file, Vector3(0.0, float(GALLERY.GROUND.get(id, 0.0)), 0.0))
-	if model != null:
-		_light(id)
-
-
-## True for meshes of characters, bombs and other bodies the match already put under the map.
-func _inside_actor(node: Node, arena: Node) -> bool:
-	var parent: Node = node.get_parent()
-	while parent != null and parent != arena:
-		if parent is SpazBody or parent is RigidBody3D or parent is MatchDirector:
-			return true
-		parent = parent.get_parent()
-	return false
-
-
-func _light(id: String) -> void:
-	var mood: Array = GALLERY.MOODS.get(id, [])
-	var worlds: Array[Node] = find_children("*", "WorldEnvironment", true, false)
-	var suns: Array[Node] = find_children("*", "DirectionalLight3D", true, false)
-	if mood.size() < 8 or worlds.is_empty() or suns.is_empty():
-		return
-	var env: Environment = (worlds[0] as WorldEnvironment).environment
-	env.background_color = mood[0]
-	env.ambient_light_color = mood[3]
-	env.ambient_light_energy = mood[5]
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_density = 1.0
-	env.fog_sky_affect = 0.0
-	env.fog_light_color = mood[1]
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_white = 6.0
-	env.fog_depth_begin = mood[6]
-	env.fog_depth_end = mood[7]
-	var sun: DirectionalLight3D = suns[0] as DirectionalLight3D
-	sun.light_color = mood[2]
-	sun.light_energy = mood[4]
-	sun.rotation_degrees = Vector3(-52.0, 32.0, 0.0)
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
-
-
-func _swap(parent: Node, graybox: Array, path: String, offset: Vector3) -> Node3D:
-	for child_name: String in graybox:
-		var mesh := parent.get_node_or_null(child_name) as MeshInstance3D
-		if mesh != null:
-			_mark_graybox(mesh)
-	return _add_model(parent, path, offset)
-
-
-func _mark_graybox(mesh: MeshInstance3D) -> void:
-	mesh.add_to_group(GRAYBOX_GROUP)
-	mesh.visible = not _show_models
-
-
-func _add_model(parent: Node, path: String, offset: Vector3) -> Node3D:
-	var scene := _model(path)
-	if scene == null:
-		return null
-	var model := scene.instantiate() as Node3D
-	model.name = "Model"
-	model.set_meta(&"play_models_path", path)
-	model.position = offset
-	model.visible = _show_models
-	model.add_to_group(MODEL_GROUP)
-	parent.add_child(model)
-	for scenery: Node in model.find_children("Backdrop_*", "MeshInstance3D", true, false):
-		(scenery as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return model
-
-
-## The version of `base` for the current quality.
+## The character model `base` for the current quality.
 func _model(base: String) -> PackedScene:
 	var path: String = ModelQuality.path(base)
 	if not _models.has(path):
@@ -236,13 +210,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		set_quality(wrapi(ModelQuality.level + 1, 0, ModelQuality.SUFFIXES.size()) as ModelQuality.Level)
 		get_viewport().set_input_as_handled()
 		return
+	if key.keycode == KEY_V and key.shift_pressed:
+		ThemeManager.next("P1")
+		_picker.refresh()
+		get_viewport().set_input_as_handled()
+		return
+	if key.keycode == KEY_V or (key.keycode == KEY_ESCAPE and _picker.visible):
+		if _picker.visible:
+			_picker.close()
+		else:
+			_picker.open()
+		get_viewport().set_input_as_handled()
+		return
 	if key.keycode != KEY_F2:
 		return
 	_show_models = not _show_models
-	for node: Node in get_tree().get_nodes_in_group(MODEL_GROUP):
-		(node as Node3D).visible = _show_models
-	for node: Node in get_tree().get_nodes_in_group(GRAYBOX_GROUP):
-		(node as Node3D).visible = not _show_models
+	ModelSkin.shapes_only = not _show_models
+	ModelSkin.refresh_all(get_tree())
 	for node: Node in get_tree().get_nodes_in_group(BODY_GROUP):
 		_dress(node as SpazBody)
 	_hint.text = _hint_text()
@@ -254,15 +238,10 @@ func set_quality(level: ModelQuality.Level) -> void:
 	ModelQuality.level = level
 	_models.clear()
 	SpazBody.forget_looks()
-	for node: Node in get_tree().get_nodes_in_group(MODEL_GROUP):
-		var old: Node3D = node as Node3D
-		var parent: Node = old.get_parent()
-		var offset: Vector3 = old.position
-		parent.remove_child(old)
-		old.queue_free()
-		_add_model(parent, old.get_meta(&"play_models_path") as String, offset)
+	ModelSkin.refresh_all(get_tree())
 	for node: Node in get_tree().get_nodes_in_group(BODY_GROUP):
 		_dress(node as SpazBody)
+	_picker.refresh()
 	_hint.text = _hint_text()
 
 
@@ -271,14 +250,39 @@ func _build_hint() -> void:
 	layer.layer = 10
 	add_child(layer)
 	_hint = Label.new()
-	_hint.position = Vector2(12, 12)
+	_hint.position = Vector2(12, 46)  # under the score line
 	_hint.add_theme_font_size_override(&"font_size", 15)
 	_hint.add_theme_color_override(&"font_outline_color", Color.BLACK)
 	_hint.add_theme_constant_override(&"outline_size", 4)
 	_hint.text = _hint_text()
 	layer.add_child(_hint)
+	_intro = Label.new()
+	_intro.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_intro.offset_top = 150.0
+	_intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_intro.add_theme_font_size_override(&"font_size", 30)
+	_intro.add_theme_color_override(&"font_outline_color", Color.BLACK)
+	_intro.add_theme_constant_override(&"outline_size", 8)
+	_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_intro.hide()
+	layer.add_child(_intro)
+
+
+## Name and goal of the match: large for a few seconds, then in the corner.
+func _on_match_started(entry: Dictionary, number: int, count: int) -> void:
+	_match_text = "比賽 %d/%d：%s（M 換比賽）\n" % [number, count, entry.get("title", "")]
+	_hint.text = _hint_text()
+	_intro.text = "%s\n%s" % [entry.get("title", ""), entry.get("goal", "")]
+	_intro.modulate.a = 1.0
+	_intro.show()
+	if _intro_tween != null:
+		_intro_tween.kill()
+	_intro_tween = create_tween()
+	_intro_tween.tween_interval(4.0)
+	_intro_tween.tween_property(_intro, ^"modulate:a", 0.0, 0.6)
+	_intro_tween.tween_callback(_intro.hide)
 
 
 func _hint_text() -> String:
-	return "模型試玩：%s（F2 切換模型／灰盒）　畫質：%s（F6 切換）　Page Up/Down 換場地\nT 調校面板　C 近／遠鏡頭\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
+	return _match_text + "模型試玩：%s（F2 切換模型／灰盒）　畫質：%s（F6 切換）　B 換場地\nV 角色外觀　T 調校面板　C 近／遠鏡頭\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
 		% ["顯示模型" if _show_models else "顯示灰盒", QUALITY_NAMES[ModelQuality.level]]
