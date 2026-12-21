@@ -109,7 +109,10 @@ Object(InputEventKey,"physical_keycode":32),
 Object(InputEventKey,"physical_keycode":74),
 Object(InputEventKey,"physical_keycode":76),
 Object(InputEventKey,"physical_keycode":73),
-Object(InputEventJoypadMotion,"device":0,"axis":4,"axis_value":1.0)
+Object(InputEventJoypadMotion,"device":0,"axis":4,"axis_value":1.0),
+Object(InputEventJoypadMotion,"device":0,"axis":5,"axis_value":1.0),
+Object(InputEventJoypadButton,"device":0,"button_index":9),
+Object(InputEventJoypadButton,"device":0,"button_index":10)
 ]
 }
 
@@ -189,7 +192,10 @@ Object(InputEventKey,"physical_keycode":4194438),
 Object(InputEventKey,"physical_keycode":4194439),
 Object(InputEventKey,"physical_keycode":4194440),
 Object(InputEventKey,"physical_keycode":4194441),
-Object(InputEventJoypadMotion,"device":1,"axis":4,"axis_value":1.0)
+Object(InputEventJoypadMotion,"device":1,"axis":4,"axis_value":1.0),
+Object(InputEventJoypadMotion,"device":1,"axis":5,"axis_value":1.0),
+Object(InputEventJoypadButton,"device":1,"button_index":9),
+Object(InputEventJoypadButton,"device":1,"button_index":10)
 ]
 }
 
