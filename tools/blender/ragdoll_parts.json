@@ -132,5 +132,32 @@
 			"Foot": 0.055
 		},
 		"leg_low": 0.09
+	},
+	"googly_penguin": {
+		"segments": {
+			"Head": "Head",
+			"Body": "Body",
+			"Arm_R": "Arm_R",
+			"Arm_L": "Arm_L",
+			"Foot_R": "Foot_R",
+			"Foot_L": "Foot_L"
+		},
+		"scale": 1.2,
+		"neck": 0.82,
+		"instep": null,
+		"hip": 0.2,
+		"leg_split": 0.12,
+		"body_width": 0.86,
+		"source_tris": 1525,
+		"head_most": 1.0,
+		"shares": {
+			"Head": 0.45,
+			"Body": 0.27,
+			"Arm": 0.07,
+			"Foot": 0.055
+		},
+		"leg_low": 0.09,
+		"shoulder_smooth": 0,
+		"belly_bottom": 0.13
 	}
 }

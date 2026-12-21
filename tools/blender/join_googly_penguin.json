@@ -1,0 +1,11 @@
+{
+	"cut": {"mesh": "tripo_part_2", "y": 0.68},
+	"groups": {
+		"Head": ["tripo_part_5", "tripo_part_6", "tripo_part_10"],
+		"Body": ["tripo_part_1"],
+		"Arm_L": ["tripo_part_7"],
+		"Foot_L": ["tripo_part_8"],
+		"Foot_R": ["tripo_part_4"]
+	},
+	"mirror": {"Arm_R": "Arm_L"}
+}

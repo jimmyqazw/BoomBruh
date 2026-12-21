@@ -14,7 +14,7 @@ import bpy
 import numpy as np
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 SIZE = 512
-CRUMBS = ('teddy_bear', 'tabby_cat', 'chubby_penguin')      # their pictures are cut into hundreds of small pieces: twice as fine
+CRUMBS = ('teddy_bear', 'tabby_cat', 'chubby_penguin', 'googly_penguin')      # their pictures are cut into hundreds of small pieces: twice as fine
 WHITE, BLACK = (.93, .93, .93), (.05, .05, .05)
 YELLOW, PINK = (.90, .66, .18), (.88, .48, .54)
 # character: main colours, second colours, colours that stay (sRGB, read off the textures)
@@ -26,7 +26,8 @@ KINDS = {
     'plush_penguin': ([(.34, .32, .35)], [(.93, .87, .77)], [(.95, .94, .93), BLACK, YELLOW, (.80, .55, .18)]),
     'plush_raccoon': ([(.61, .60, .58), (.42, .41, .40)], [(.98, .85, .71)], [(.91, .90, .87), BLACK, (.17, .16, .17)]),
     'tabby_cat': ([(.44, .41, .45), (.27, .26, .29), (.58, .55, .59), (.70, .67, .71)], [(.88, .80, .73), (.72, .63, .57), (.60, .52, .47)], [(.97, .97, .98), (.84, .84, .87), BLACK, PINK]),
-    'chubby_penguin': ([(.42, .38, .36), (.28, .25, .24), (.55, .51, .48), (.68, .64, .61)], [(.90, .78, .65), (.74, .63, .52), (.61, .51, .42)], [(.95, .95, .95), (.80, .80, .81), BLACK, YELLOW, (.62, .47, .08), (.40, .30, .04)])}
+    'chubby_penguin': ([(.42, .38, .36), (.28, .25, .24), (.55, .51, .48), (.68, .64, .61)], [(.90, .78, .65), (.74, .63, .52), (.61, .51, .42)], [(.95, .95, .95), (.80, .80, .81), BLACK, YELLOW, (.62, .47, .08), (.40, .30, .04)]),
+    'googly_penguin': ([(.28, .22, .18), (.21, .17, .14), (.33, .26, .22), (.47, .40, .35)], [(.74, .61, .50), (.61, .48, .38), (.84, .72, .60)], [(.95, .95, .95), (.80, .80, .81), BLACK, (.98, .76, .32), (.75, .53, .15), (.11, .08, .04)])}
 
 
 def linear(c): return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)

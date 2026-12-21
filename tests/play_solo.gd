@@ -3,13 +3,6 @@ extends "res://tests/play_models.gd"
 ##   godot --path . res://tests/play_solo.tscn -- [--player=teddy_bear] [--quality=low|medium|high] [--arena=football|hockey|bridgit|rampage|shroom|crag]
 ## Falling off or dying brings the character back. C switches the close camera, B the map, V opens the themes.
 
-const NAMES: Dictionary[String, String] = {
-	"teddy_bear": "泰迪熊", "plush_penguin": "布偶企鵝", "plush_dog": "布偶狗", "plush_cow": "布偶牛",
-	"plush_cat": "布偶貓", "plush_raccoon": "布偶浣熊",
-	"tabby_cat": "虎斑貓", "chubby_penguin": "胖企鵝",
-}
-
-
 ## The sandbox's map and view with a single player in place of the match.
 class Solo extends "res://tests/m4_sandbox.gd":
 	const PLAYER: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
@@ -84,25 +77,6 @@ func _ready() -> void:
 	if panel != null:
 		panel.visible = false
 	tuner.call(&"toggle_camera")
-
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	var key: InputEventKey = event as InputEventKey
-	if key != null and key.pressed and not key.echo and (key.keycode == KEY_P or key.physical_keycode == KEY_P):
-		next_character()
-		get_viewport().set_input_as_handled()
-		return
-	super(event)
-
-
-func next_character() -> void:
-	_player_character = CHARACTERS[(CHARACTERS.find(_player_character) + 1) % CHARACTERS.size()]
-	_cast["P1"] = _player_character
-	if is_instance_valid(_solo.actor) and _solo.actor.is_in_group(BODY_GROUP):
-		_solo.actor.set_meta(&"play_models_character", CHARACTER_DIR % [_player_character, _player_character])
-		_dress(_solo.actor)
-	_picker.refresh()
-	_hint.text = _hint_text()
 
 
 func _hint_text() -> String:

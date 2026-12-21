@@ -5,7 +5,7 @@ extends Node3D
 const BODY: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
 const PICKER: PackedScene = preload("res://scenes/ui/theme_picker.tscn")
 const PATH: String = "res://assets/models/characters/%s/%s.glb"
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin", "googly_penguin"]
 const SAVE: String = "user://test_themes.cfg"
 
 var _checks: int = 0
