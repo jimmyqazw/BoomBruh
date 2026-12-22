@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bcw1rlwnv6g1m"
-path="res://.godot/imported/teddy_bear_medium_mask.png-d71cc2f7f5b614ea2a8facdea9993001.ctex"
+path.s3tc="res://.godot/imported/teddy_bear_medium_mask.png-d71cc2f7f5b614ea2a8facdea9993001.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/characters/teddy_bear/teddy_bear_medium_mask.png"
-dest_files=["res://.godot/imported/teddy_bear_medium_mask.png-d71cc2f7f5b614ea2a8facdea9993001.ctex"]
+dest_files=["res://.godot/imported/teddy_bear_medium_mask.png-d71cc2f7f5b614ea2a8facdea9993001.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

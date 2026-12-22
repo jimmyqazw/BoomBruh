@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://nqm6142v7du2"
-path="res://.godot/imported/plush_cat_plush_cat_normal.jpg-3ef94ee1ddaabdc5bcf97f9c383500c5.ctex"
+path.s3tc="res://.godot/imported/plush_cat_plush_cat_normal.jpg-3ef94ee1ddaabdc5bcf97f9c383500c5.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e93a9137df4a5176d12c59d0c27de5a4"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/plush_cat/plush_cat_plush_cat_normal.jpg"
-dest_files=["res://.godot/imported/plush_cat_plush_cat_normal.jpg-3ef94ee1ddaabdc5bcf97f9c383500c5.ctex"]
+dest_files=["res://.godot/imported/plush_cat_plush_cat_normal.jpg-3ef94ee1ddaabdc5bcf97f9c383500c5.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -42,5 +43,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=64
 detect_3d/compress_to=1

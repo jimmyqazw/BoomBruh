@@ -481,6 +481,16 @@ func _drop_corpse(ref: WeakRef) -> void:
 			actor.queue_free()
 
 
+## Takes a member who is done (e.g. crossed the finish line) off the field for the rest of the round, without a death.
+func retire(member: TeamManager.Member) -> void:
+	if member == null or teams.member(member.id) != member:
+		return
+	_respawn_left.erase(member.id)
+	member.alive = false
+	member.out = true
+	_remove_actor(member)
+
+
 func _remove_actor(member: TeamManager.Member) -> void:
 	var old: SpazBody = member.actor()
 	member.set_actor(null)

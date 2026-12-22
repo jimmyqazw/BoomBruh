@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxvqq6epojk20"
-path="res://.godot/imported/arena_crag_medium_terry_normal.jpg-2182fcda9c6264a6cb445bd3ab41ec32.ctex"
+path.s3tc="res://.godot/imported/arena_crag_medium_terry_normal.jpg-2182fcda9c6264a6cb445bd3ab41ec32.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c720a51e96a2155575a927aaa4b9cf32"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_crag_medium_terry_normal.jpg"
-dest_files=["res://.godot/imported/arena_crag_medium_terry_normal.jpg-2182fcda9c6264a6cb445bd3ab41ec32.ctex"]
+dest_files=["res://.godot/imported/arena_crag_medium_terry_normal.jpg-2182fcda9c6264a6cb445bd3ab41ec32.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

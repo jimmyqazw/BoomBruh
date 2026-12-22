@@ -139,23 +139,33 @@ func _player(at: Vector3) -> SpazBody:
 	return player
 
 
+func _flash_of(body: SpazVisual) -> float:
+	return (body.material_override as ShaderMaterial).get_shader_parameter(&"flash") as float
+
+
 func _hits() -> void:
 	_pool.clear()
 	var victim := _player(Vector3(0, 2.4, 0))
 	await _frames(2)
-	var body := victim.get_node("Visuals/BodyMesh") as MeshInstance3D
-	var fist := victim.get_node("Visuals/PunchFist") as MeshInstance3D
+	# The body is drawn by SpazVisual, whose shader flashes; anything else worn on Visuals gets the overlay.
+	var body := victim.get_node("Visuals/BodyMesh") as SpazVisual
+	var hat := MeshInstance3D.new()
+	hat.mesh = BoxMesh.new()
+	victim.get_node("Visuals").add_child(hat)
+	var fist := MeshInstance3D.new()
+	fist.mesh = BoxMesh.new()
+	victim.get_node("Visuals/PunchFist").add_child(fist)
 	var marked := StandardMaterial3D.new()
 	fist.material_overlay = marked
 	EventBus.entity_damaged.emit(victim, 20.0, 0.0, null, &"punch")
-	_check(body.material_overlay == VfxPool.HIT_FLASH and fist.material_overlay == marked,
+	_check(_flash_of(body) == 1.0 and hat.material_overlay == VfxPool.HIT_FLASH and fist.material_overlay == marked,
 		"a hit flashes the Visuals white, keeping an overlay that was already there")
 	_check(_pool.active_count(VfxPool.Kind.HIT_SPARK) == 1, "a hit spark burst plays at the victim")
 	EventBus.entity_damaged.emit(victim, 20.0, 0.0, null, &"punch")
 	_check(_pool.flash_count() == 1, "a second hit while flashing extends it, no double entry")
 	for i: int in 6:
 		_pool.advance(STEP)
-	_check(body.material_overlay == null and fist.material_overlay == marked and _pool.flash_count() == 0,
+	_check(_flash_of(body) == 0.0 and hat.material_overlay == null and fist.material_overlay == marked and _pool.flash_count() == 0,
 		"after 0.08 s the flash is removed, the other overlay untouched")
 	fist.material_overlay = null
 	EventBus.entity_damaged.emit(victim, 20.0, 0.0, null, &"bomb")

@@ -367,6 +367,11 @@ def build_sfx() -> None:
         sfx(f"voice_hurt_{i + 1}", hurt, -5.0)
     sfx("voice_death_1", speak([("a", 0.12), ("R", 0.18), ("@", 0.22)], rng, (210.0, 80.0)), -4.0)
     sfx("voice_fall_1", speak([("a", 0.25), ("a", 0.5), ("A", 0.35)], rng, (320.0, 160.0)), -5.0)
+    shot = random.Random(523)                           # own seed, so the sounds above stay the same
+    crack = mul(highpass(noise(0.6, shot), 700.0), exp_env(int(0.6 * SR), 0.014, 0.0004))
+    thump = mul(lowpass(noise(0.9, shot), lambda t: 1500.0 - 1400.0 * min(t, 1.0)), exp_env(int(0.9 * SR), 0.10, 0.001))
+    body = mul(tone(lambda t: 44.0 + 95.0 * math.exp(-t * 16.0), 0.9), exp_env(int(0.9 * SR), 0.20, 0.002))
+    sfx("cannon_1", mix(add([v * 0.4 for v in crack], thump, body), mul(lowpass(noise(0.6, shot), 600.0), exp_env(int(0.6 * SR), 0.18, 0.01)), 0.16, 0.25))
     write_credits("sfx", SFX_FILES, "音效（T-604）")
 
 

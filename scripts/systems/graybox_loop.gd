@@ -43,6 +43,7 @@ func _ready() -> void:
 	for slot: int in SLOTS:
 		_scores[slot] = 0
 	_update_hud()
+	ModelSkin.warm_props()  # no loading in the middle of a fight
 	for slot: int in SLOTS:
 		spawn_player(slot)
 	_start_round()

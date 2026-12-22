@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dn27xhnu8lcmj"
-path="res://.godot/imported/plush_cat_medium_plush_cat_basecolor.jpg-982830261aea22a088bee631917a6d4c.ctex"
+path.s3tc="res://.godot/imported/plush_cat_medium_plush_cat_basecolor.jpg-982830261aea22a088bee631917a6d4c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "824eb35598e26e7096d96e57246f03a9"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/plush_cat/plush_cat_medium_plush_cat_basecolor.jpg"
-dest_files=["res://.godot/imported/plush_cat_medium_plush_cat_basecolor.jpg-982830261aea22a088bee631917a6d4c.ctex"]
+dest_files=["res://.godot/imported/plush_cat_medium_plush_cat_basecolor.jpg-982830261aea22a088bee631917a6d4c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

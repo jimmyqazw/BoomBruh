@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://be2p2j8i0yhkt"
-path="res://.godot/imported/plush_raccoon_plush_raccoon_normal.jpg-65f89728cf0e125af28ee1edd503b313.ctex"
+path.s3tc="res://.godot/imported/plush_raccoon_plush_raccoon_normal.jpg-65f89728cf0e125af28ee1edd503b313.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e93a9137df4a5176d12c59d0c27de5a4"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/plush_raccoon/plush_raccoon_plush_raccoon_normal.jpg"
-dest_files=["res://.godot/imported/plush_raccoon_plush_raccoon_normal.jpg-65f89728cf0e125af28ee1edd503b313.ctex"]
+dest_files=["res://.godot/imported/plush_raccoon_plush_raccoon_normal.jpg-65f89728cf0e125af28ee1edd503b313.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -42,5 +43,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=64
 detect_3d/compress_to=1

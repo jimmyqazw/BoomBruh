@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://caa02e8n0fgh7"
-path="res://.godot/imported/plush_cow_plush_cow_basecolor.jpg-a17c19dadcb1f2ba278e45cc5a51c78d.ctex"
+path.s3tc="res://.godot/imported/plush_cow_plush_cow_basecolor.jpg-a17c19dadcb1f2ba278e45cc5a51c78d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "dbeedbfb6d478083e2484e61a555e3d7"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/plush_cow/plush_cow_plush_cow_basecolor.jpg"
-dest_files=["res://.godot/imported/plush_cow_plush_cow_basecolor.jpg-a17c19dadcb1f2ba278e45cc5a51c78d.ctex"]
+dest_files=["res://.godot/imported/plush_cow_plush_cow_basecolor.jpg-a17c19dadcb1f2ba278e45cc5a51c78d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

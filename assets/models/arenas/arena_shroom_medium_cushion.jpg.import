@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://q85ifffbw2c0"
-path="res://.godot/imported/arena_shroom_medium_cushion.jpg-3c9cf2c509adf33f24a40d5503f8978d.ctex"
+path.s3tc="res://.godot/imported/arena_shroom_medium_cushion.jpg-3c9cf2c509adf33f24a40d5503f8978d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1b9ed7be9e9e85f5594607ddc93decca"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_shroom_medium_cushion.jpg"
-dest_files=["res://.godot/imported/arena_shroom_medium_cushion.jpg-3c9cf2c509adf33f24a40d5503f8978d.ctex"]
+dest_files=["res://.godot/imported/arena_shroom_medium_cushion.jpg-3c9cf2c509adf33f24a40d5503f8978d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

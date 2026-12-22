@@ -570,6 +570,121 @@
      "options": {}
     }
    ]
+  },
+  "lake": {
+   "original_map": "Lake Frigid",
+   "play_types": [
+    "melee",
+    "keep_away",
+    "team_flag",
+    "race"
+   ],
+   "matches": [
+    {
+     "mode": "res://config/modes/race.tres",
+     "title": "冰上賽跑",
+     "goal": "炮筒一響就起跑，照箭頭方向先跑完 3 圈獲勝，小心地雷和炸彈",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "laps": 3,
+      "mine_interval": 4.0,
+      "bomb_interval": 2.0,
+      "cannon_interval": 9.0
+     }
+    },
+    {
+     "mode": "res://config/modes/race.tres",
+     "title": "團隊賽跑",
+     "goal": "炮筒一響就起跑，隊伍裡有人先跑完 3 圈就獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "laps": 3,
+      "mine_interval": 4.0,
+      "bomb_interval": 2.0,
+      "cannon_interval": 9.0
+     }
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "團隊護旗戰",
+     "goal": "抓住中間的白旗，隊伍累積持旗 30 秒獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/ctf.tres",
+     "title": "搶旗",
+     "goal": "把敵隊的旗帶回自己的旗座，自己的旗也要在家，先得 3 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 3,
+      "time_limit_seconds": 600.0
+     },
+     "options": {
+      "flag_idle_return_time": 30.0,
+      "flag_touch_return_time": 0.0
+     }
+    },
+    {
+     "mode": "res://config/modes/team_deathmatch.tres",
+     "title": "團隊死鬥",
+     "goal": "兩隊互打，先打倒「每隊人數 × 5」個對手的隊伍獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 5
+     }
+    },
+    {
+     "mode": "res://config/modes/team_elimination.tres",
+     "title": "團隊淘汰賽",
+     "goal": "每人 3 條命，另一隊全滅就獲勝",
+     "team_mode": true,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "balance_total_lives": false,
+      "solo_mode": false
+     }
+    },
+    {
+     "mode": "res://config/modes/deathmatch.tres",
+     "title": "個人死鬥",
+     "goal": "先打倒 10 個對手的人獲勝，自己炸死自己扣 1 分",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 10
+     }
+    },
+    {
+     "mode": "res://config/modes/elimination.tres",
+     "title": "個人淘汰賽",
+     "goal": "每人 3 條命，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    }
+   ]
   }
  }
 }

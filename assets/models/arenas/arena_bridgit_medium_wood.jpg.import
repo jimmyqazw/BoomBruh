@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://6o6p0xc1rlbr"
-path="res://.godot/imported/arena_bridgit_medium_wood.jpg-2721e179cf8226ceca76d3ae3c7ed211.ctex"
+path.s3tc="res://.godot/imported/arena_bridgit_medium_wood.jpg-2721e179cf8226ceca76d3ae3c7ed211.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e953d530f1ecc26b1978b5b34ad18a81"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_bridgit_medium_wood.jpg"
-dest_files=["res://.godot/imported/arena_bridgit_medium_wood.jpg-2721e179cf8226ceca76d3ae3c7ed211.ctex"]
+dest_files=["res://.godot/imported/arena_bridgit_medium_wood.jpg-2721e179cf8226ceca76d3ae3c7ed211.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

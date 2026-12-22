@@ -10,6 +10,7 @@ const GAMES: Array[Array] = [
 	["res://config/modes/ctf.tres", "bridgit"], ["res://config/modes/keep_away.tres", "crag"],
 	["res://config/modes/koth.tres", "shroom"], ["res://config/modes/meteor.tres", "rampage"],
 	["res://config/modes/football.tres", "football"], ["res://config/modes/hockey.tres", "hockey"],
+	["res://config/modes/race.tres", "lake"],
 	["res://config/waves/onslaught_rookie.tres", "football"], ["res://config/waves/onslaught_pro.tres", "shroom"],
 	["res://config/waves/onslaught_uber.tres", "football"], ["res://config/waves/runaround_rookie.tres", "football"],
 	["res://config/waves/runaround_pro.tres", "football"], ["res://config/waves/runaround_uber.tres", "football"],

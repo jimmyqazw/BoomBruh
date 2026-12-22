@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://s7sfepuug7sa"
-path="res://.godot/imported/plush_raccoon_medium_plush_raccoon_basecolor.jpg-e670572ed8af892526b0a12ddea5c974.ctex"
+path.s3tc="res://.godot/imported/plush_raccoon_medium_plush_raccoon_basecolor.jpg-e670572ed8af892526b0a12ddea5c974.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6ed40a302d8291fb20ba496ee79173d5"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/plush_raccoon/plush_raccoon_medium_plush_raccoon_basecolor.jpg"
-dest_files=["res://.godot/imported/plush_raccoon_medium_plush_raccoon_basecolor.jpg-e670572ed8af892526b0a12ddea5c974.ctex"]
+dest_files=["res://.godot/imported/plush_raccoon_medium_plush_raccoon_basecolor.jpg-e670572ed8af892526b0a12ddea5c974.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

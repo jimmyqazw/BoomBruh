@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvjvluh2hhgji"
-path="res://.godot/imported/tabby_cat_high_mask.png-633d05ca5ff742509f9855d9ab3d08da.ctex"
+path.s3tc="res://.godot/imported/tabby_cat_high_mask.png-633d05ca5ff742509f9855d9ab3d08da.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/characters/tabby_cat/tabby_cat_high_mask.png"
-dest_files=["res://.godot/imported/tabby_cat_high_mask.png-633d05ca5ff742509f9855d9ab3d08da.ctex"]
+dest_files=["res://.godot/imported/tabby_cat_high_mask.png-633d05ca5ff742509f9855d9ab3d08da.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

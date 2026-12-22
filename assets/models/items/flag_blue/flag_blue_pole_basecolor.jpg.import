@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cs72m0guvqxs4"
-path="res://.godot/imported/flag_blue_pole_basecolor.jpg-4a150bfdfb65ec93c90051bb8e12dabd.ctex"
+path.s3tc="res://.godot/imported/flag_blue_pole_basecolor.jpg-4a150bfdfb65ec93c90051bb8e12dabd.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f092ea15d575eebdfc947688f422addb"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/items/flag_blue/flag_blue_pole_basecolor.jpg"
-dest_files=["res://.godot/imported/flag_blue_pole_basecolor.jpg-4a150bfdfb65ec93c90051bb8e12dabd.ctex"]
+dest_files=["res://.godot/imported/flag_blue_pole_basecolor.jpg-4a150bfdfb65ec93c90051bb8e12dabd.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

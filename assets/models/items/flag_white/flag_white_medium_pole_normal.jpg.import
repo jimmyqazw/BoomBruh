@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwrx45rr70s67"
-path="res://.godot/imported/flag_white_medium_pole_normal.jpg-d745ac0376ac158b3941de32e0b6867d.ctex"
+path.s3tc="res://.godot/imported/flag_white_medium_pole_normal.jpg-d745ac0376ac158b3941de32e0b6867d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e2c696fb3fd9ed271a76823b5f3279c0"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/items/flag_white/flag_white_medium_pole_normal.jpg"
-dest_files=["res://.godot/imported/flag_white_medium_pole_normal.jpg-d745ac0376ac158b3941de32e0b6867d.ctex"]
+dest_files=["res://.godot/imported/flag_white_medium_pole_normal.jpg-d745ac0376ac158b3941de32e0b6867d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

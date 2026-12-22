@@ -48,7 +48,7 @@ def tier_of(name):
     base, _, tier = name.rpartition('_')
     return (base, TIER_LIMITS[tier]) if base and tier in TIER_LIMITS else (name, 1)
 CENTRED_NAMES = re.compile(r'(^|_)(bomb|ball|puck)(_|$)')   # thrown things: origin at the centre
-POLE_NAMES = re.compile(r'(^|_)flag(_|$)')   # flags: origin at the foot of the pole, not the middle of pole + cloth
+POLE_NAMES = re.compile(r'(^|_)(flag|snowman|cannon)(_|$)')   # origin at the foot of the pole or body, not the middle of pole + cloth or raised arms
 CHAR_HEIGHT = 1.18
 BOMB_DIAMETER = 0.60   # ARCHITECTURE_CORE.md; checked on bomb_* files except the flat land mine
 

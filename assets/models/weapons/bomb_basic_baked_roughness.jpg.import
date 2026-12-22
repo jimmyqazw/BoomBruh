@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdknx6o5puc2b"
-path="res://.godot/imported/bomb_basic_baked_roughness.jpg-d11fcdb50efd5607f9336cd750c0408d.ctex"
+path.s3tc="res://.godot/imported/bomb_basic_baked_roughness.jpg-d11fcdb50efd5607f9336cd750c0408d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d9efe70d86fe3dc91f29bebc7a87d4fa"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/weapons/bomb_basic_baked_roughness.jpg"
-dest_files=["res://.godot/imported/bomb_basic_baked_roughness.jpg-d11fcdb50efd5607f9336cd750c0408d.ctex"]
+dest_files=["res://.godot/imported/bomb_basic_baked_roughness.jpg-d11fcdb50efd5607f9336cd750c0408d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

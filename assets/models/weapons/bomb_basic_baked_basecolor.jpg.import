@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0h68eq5mw5gp"
-path="res://.godot/imported/bomb_basic_baked_basecolor.jpg-9329dcc4e7873fa05f62a4b8446f3044.ctex"
+path.s3tc="res://.godot/imported/bomb_basic_baked_basecolor.jpg-9329dcc4e7873fa05f62a4b8446f3044.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8bc9ff4bb238563647fa8a9abe5b45c0"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/weapons/bomb_basic_baked_basecolor.jpg"
-dest_files=["res://.godot/imported/bomb_basic_baked_basecolor.jpg-9329dcc4e7873fa05f62a4b8446f3044.ctex"]
+dest_files=["res://.godot/imported/bomb_basic_baked_basecolor.jpg-9329dcc4e7873fa05f62a4b8446f3044.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

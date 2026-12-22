@@ -3,7 +3,7 @@ extends Node3D
 ## whose two seated players are the targets. Two laps over the six maps (12 matches) also serve as
 ## the multi-match soak: node and memory counts must come back between laps.
 ## Checks: GODOT_MCP_RUNTIME=0 godot --headless --fixed-fps 60 --path . res://tests/test_m3_gate.tscn
-## Perf:   M3_GATE_MAP=<shroom|bridgit|hockey|football|crag|rampage> GODOT_MCP_RUNTIME=0 godot --path .
+## Perf:   M3_GATE_MAP=<shroom|bridgit|hockey|football|crag|rampage|lake> GODOT_MCP_RUNTIME=0 godot --path .
 ##         --disable-vsync --max-fps 0 --script res://tests/perf_audit.gd -- --profile m1
 ##         --scene res://tests/test_m3_gate.tscn
 ## With M3_GATE_MAP set the scene keeps eight bots fighting on that map and never quits.

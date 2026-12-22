@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bqd6x4k4eevsh"
-path="res://.godot/imported/arena_football_patch_normal.jpg-8a7e43eb63387dfd2d983dc28dbf44b5.ctex"
+path.s3tc="res://.godot/imported/arena_football_patch_normal.jpg-8a7e43eb63387dfd2d983dc28dbf44b5.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c33b0da25c6f8669d5e67343eabbe7f9"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_football_patch_normal.jpg"
-dest_files=["res://.godot/imported/arena_football_patch_normal.jpg-8a7e43eb63387dfd2d983dc28dbf44b5.ctex"]
+dest_files=["res://.godot/imported/arena_football_patch_normal.jpg-8a7e43eb63387dfd2d983dc28dbf44b5.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

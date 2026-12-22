@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c71gy5bduwq4m"
-path="res://.godot/imported/arena_football_knit_normal.jpg-a5fbed4e0d2dcb84e2fa0ee1d5e0b352.ctex"
+path.s3tc="res://.godot/imported/arena_football_knit_normal.jpg-a5fbed4e0d2dcb84e2fa0ee1d5e0b352.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "53fb662176b6e34d40829056106fb378"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/arenas/arena_football_knit_normal.jpg"
-dest_files=["res://.godot/imported/arena_football_knit_normal.jpg-a5fbed4e0d2dcb84e2fa0ee1d5e0b352.ctex"]
+dest_files=["res://.godot/imported/arena_football_knit_normal.jpg-a5fbed4e0d2dcb84e2fa0ee1d5e0b352.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
