@@ -4,7 +4,7 @@ extends Node3D
 ## GODOT_MCP_RUNTIME=0 godot --headless --fixed-fps 60 --path . res://tests/test_m5_models.tscn
 
 const WEAPONS: Array[String] = ["bomb_basic", "bomb_ice", "bomb_sticky", "bomb_impact", "bomb_mine"]
-const ARENAS: Array[String] = ["football", "hockey", "bridgit", "rampage", "shroom", "crag"]
+const ARENAS: Array[String] = ["football", "hockey", "bridgit", "rampage", "shroom", "crag", "lake"]
 const POWERUPS: Array[String] = ["triple_bombs", "ice_bombs", "gloves", "impact_bombs", "sticky_bombs", "land_mines", "shield", "health", "curse", "speed"]
 const BOX: PackedScene = preload("res://scenes/items/powerup_box.tscn")
 const FLAG: PackedScene = preload("res://scenes/items/game_flag.tscn")

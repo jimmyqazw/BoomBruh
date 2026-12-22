@@ -1,6 +1,6 @@
 extends "res://tests/play_models.gd"
 ## One character alone on a map: no bots, no match, no timer. P changes the character on the spot.
-##   godot --path . res://tests/play_solo.tscn -- [--player=teddy_bear] [--quality=low|medium|high] [--arena=football|hockey|bridgit|rampage|shroom|crag]
+##   godot --path . res://tests/play_solo.tscn -- [--player=teddy_bear] [--quality=low|medium|high] [--arena=football|hockey|bridgit|rampage|shroom|crag|lake]
 ## Falling off or dying brings the character back. C switches the close camera, B the map, V opens the themes.
 
 const NAMES: Dictionary[String, String] = {

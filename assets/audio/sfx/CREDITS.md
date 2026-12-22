@@ -7,6 +7,7 @@
 | :--- | :--- | :--- |
 | `activate_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `block_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
+| `cannon_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `curse_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `debris_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `explosion_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |

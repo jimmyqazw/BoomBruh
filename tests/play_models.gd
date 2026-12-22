@@ -2,7 +2,7 @@ extends Node
 ## PO playtest: the M4 sandbox (keyboard seats + bots, any mode, B changes the map) with the characters' models on.
 ## Arenas, bombs, boxes, balls and flags bring their own models (ModelSkin, T-506). Bodies, physics and rules are the
 ## game's own, so mechanics and feel are the real ones.
-##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag] [--bots=0..6]
+##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag|lake] [--bots=0..6]
 ##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon|tabby_cat|chubby_penguin] [--mode=res://config/modes/<mode>.tres]
 ## Each arena plays its original matches (config/arena_modes.json): the signature match first, M for the next one.
 ## --match=2 starts with the second; --mode=… keeps one mode on every arena instead.

@@ -2,7 +2,7 @@
 the collision shapes that stay in scenes/arenas/<arena>.tscn (only the meshes are swapped in T-506).
 
 blender -b --factory-startup --python tools/blender/arena_build.py -- <arena>|all [--quality low|medium|high] [--out FILE.glb]
-arenas: football hockey bridgit rampage shroom crag
+arenas: football hockey bridgit rampage shroom crag lake
 
 The look is our own, built round the realistic teddy bear: clean, true materials (combed plush, corduroy, leather,
 herringbone wool, knitwear, wooden boards) with the characters' dashed stitches. PO 2026-12-21: not cute, not bright, but
@@ -202,6 +202,104 @@ def tex_ice():
         x, z, a, l = rng.uniform(-16, 16), rng.uniform(-7.5, 7.5), rng.uniform(0, 3.14), rng.uniform(.8, 3.0); p.line((x, z), (x + l * math.cos(a), z + l * math.sin(a)), .018, (.92, .95, .96), alpha=.28, satin=False)
     h, w = p.x.shape; return p.rgb * (1 + .07 * (fbm(w, h, 1.9, 54) - .5))[..., None], None
 
+# The race track: two straights joined by half circles (same numbers as scenes/arenas/arena_lake.tscn). Radii of its
+# outer and inner edge, half the length of a straight; kerb width and height, island height, segments round it.
+TRACK_OUT, TRACK_IN, TRACK_L, KERB, KERB_H, ISLE_H, TRACK_N = 7.0, 3.2, 4.2, .4, .6, .55, 48
+TRACK_MID = (TRACK_OUT + TRACK_IN) / 2; TRACK_CAP = math.pi * TRACK_MID; TRACK_LAP = 2 * TRACK_CAP + 4 * TRACK_L
+LAKE_PINES = ((-6.5, -.9, 1.0), (-5.9, 1.45, .8), (-3.2, -2.35, .75), (6.55, -.55, 1.05), (6.35, 1.35, .8))      # x, z, size
+# on the island besides; the scene has a collision shape for each: igloo (x, z, radius, height), drifts (x, z, half sizes)
+IGLOO, DRIFTS = (-4.7, -.7, 1.22, 1.12), ((-2.7, 2.36, .70, .16, .28), (1.9, -2.42, .80, .18, .28), (5.75, -.15, .45, .15, .30))
+LOGS, SLED, BALLS, LAMPS = (4.9, -1.55), (4.9, 1.05), (3.35, -2.35), ((-3.75, 2.25), (3.6, 2.35))
+def island_decor(snow):
+    y0 = ISLE_H; timber, bark = (.55, .38, .25), (.40, .27, .18)
+    # igloo: rows of plush blocks on a dark dome, the door toward the front
+    x, z, r, h = IGLOO; c = Vector((x, y0, z)); door = math.radians(62); shade = (.50, .54, .58)
+    lathe(G, c, [(r * .90, 0), (r * .86, h * .38), (r * .66, h * .70), (r * .36, h * .89), (1e-4, h * .95)], shade, 12, 'terry')
+    for k, (n, lo, hi) in enumerate(((11, 0, .27), (11, .27, .53), (8, .53, .77), (4, .77, .97))):
+        a0, a1 = [math.asin(v) for v in (lo, hi)]; m = (a0 + a1) / 2
+        for i in range(n):
+            t = 2 * math.pi * (i + .5 * (k % 2)) / n + door
+            if k < 2 and abs((t - door + math.pi) % (2 * math.pi) - math.pi) < .42: continue
+            out = Vector((math.cos(t) * math.cos(m), math.sin(m), math.sin(t) * math.cos(m))); w = 2 * math.pi * r * math.cos(m) / n - .035; rot = Matrix.Rotation(-t + math.pi / 2, 3, 'Y') @ Matrix.Rotation(-m, 3, 'X')
+            slab(G, c + Vector((out.x * r * .93, out.y * h * .93, out.z * r * .93)), (w, r * (a1 - a0) * .96, .20), snow, 'terry', .06, 1, rot, var=.03)
+    ball(G, c + Vector((0, h * .97, 0)), (.30, .085, .30), snow, 'terry', 10, 5)      # the cap
+    f = Vector((math.cos(door), 0, math.sin(door))); s = Vector((-f.z, 0, f.x)); turn = Matrix.Rotation(-door + math.pi / 2, 3, 'Y')
+    for i in range(5):                                               # the arch over the door
+        t = math.pi * (i + .5) / 5; p = c + f * (r + .12) + s * (.42 * math.cos(t)) + Vector((0, .60 * math.sin(t) + .02, 0))
+        slab(G, p, (.24, .30, .50), snow, 'terry', .06, 1, turn @ Matrix.Rotation((t - math.pi / 2) * (1 if (turn @ Vector((1, 0, 0))).dot(s) > 0 else -1) * 1.0 + math.pi / 2, 3, 'Z'), var=.03)
+    q = [c + f * (r + .10) + s * (.36 * math.cos(math.pi * i / 8)) + Vector((0, .55 * math.sin(math.pi * i / 8), 0)) for i in range(9)]
+    G.add(q, [list(range(9)) if (q[1] - q[0]).cross(q[4] - q[0]).dot(f) > 0 else list(range(8, -1, -1))], 'terry', (.10, .11, .13), UV['terry'], False, ao=.8)
+    # firewood
+    def log(a, b, r, end=(.74, .60, .44)):
+        a, b = Vector(a), Vector(b); bar(G, a, b, r, vary(bark, .12), 8, 'terry'); d = (b - a).normalized(); w = Vector((0, 1, 0)); u = d.cross(w)
+        for p, e in ((a, -1), (b, 1)): n = more(8); G.add([p + (u * math.cos(e * 2 * math.pi * i / n) + w * math.sin(-e * 2 * math.pi * i / n)) * r * .985 for i in range(n)], [list(range(n))], 'terry', end, UV['terry'], False, ao=.6)
+    x, z = LOGS
+    for k in range(3):
+        for i in range(3 - k): log((x - .72 + R.uniform(-.05, .05), y0 + .20 + k * .33, z + (i - (2 - k) / 2) * .40), (x + .72 + R.uniform(-.05, .05), y0 + .20 + k * .33, z + (i - (2 - k) / 2) * .40), .20)
+    # sled with presents
+    x, z = SLED
+    for e in (-1, 1):
+        for a, b in (((-.85, .06), (.75, .06)), ((.75, .06), (.98, .20)), ((.98, .20), (.98, .40))): bar(G, (x + a[0], y0 + a[1], z + e * .32), (x + b[0], y0 + b[1], z + e * .32), .045, RUST, 6, 'knit')
+        for px in (-.6, .45): bar(G, (x + px, y0 + .06, z + e * .32), (x + px, y0 + .24, z + e * .32), .035, RUST, 5, 'knit')
+    for i in range(4): slab(G, (x - .03, y0 + .26, z + (i - 1.5) * .21), (1.66, .06, .185), timber, 'terry', .02, var=.08)
+    for px, pz, w, h_, d, c1, c2 in ((-.48, .02, .60, .46, .56, SLATE, BONE), (.24, -.12, .52, .36, .44, RUST, BONE), (-.40, .04, .36, .28, .36, OCHRE, RUST)):
+        y = y0 + .29 + (.46 if c1 == OCHRE else 0); o = Vector((x + px, y + h_ / 2, z + pz)); slab(G, o, (w, h_, d), c1, 'knit', .035, 1, var=0)
+        slab(G, o, (w + .02, h_ + .02, .09), c2, 'knit', .012, var=0); slab(G, o, (.09, h_ + .02, d + .02), c2, 'knit', .012, var=0)
+        for e in (-1, 1): ball(G, o + Vector((e * .07, h_ / 2 + .035, 0)), (.075, .045, .045), c2, 'knit', 6, 3)
+    x, z = BALLS                                                     # snowballs ready to throw
+    for dx, dy, dz in ((-.25, 0, .12), (.25, 0, .14), (0, 0, -.28), (0, .38, 0)): ball(G, (x + dx, y0 + .24 + dy, z + dz), (.25, .25, .25), snow, 'terry', 9, 6)
+    for x, z in LAMPS:                                               # lanterns on posts
+        bar(G, (x, y0, z), (x, y0 + 1.15, z), .055, timber, 6, 'terry'); lathe(G, (x, y0, z), [(.20, 0), (.17, .08), (.07, .13)], snow, 8)
+        slab(G, (x, y0 + 1.18, z), (.30, .05, .30), bark, 'terry', .015, var=0); slab(G, (x, y0 + 1.35, z), (.23, .30, .23), (.95, .74, .38), 'knit', .03, var=0); lathe(G, (x, y0 + 1.50, z), [(.22, 0), (.23, .03), (.10, .15), (1e-4, .20)], bark, 8, 'terry')
+    for x, z, a, b, d in DRIFTS: ball(G, (x, y0, z), (a, b, d), snow, 'terry', 12, 6)
+
+def oval(m, r):
+    """Point at distance r from the middle axis, m metres round from the start line (front middle) toward +x, measured along the middle of the track."""
+    m %= TRACK_LAP; L, C = TRACK_L, TRACK_CAP
+    if m <= L: return (m, r)
+    if m <= L + C: a = (m - L) / TRACK_MID; return (L + r * math.sin(a), r * math.cos(a))
+    if m <= 3 * L + C: return (2 * L + C - m, -r)
+    if m <= 3 * L + 2 * C: a = (m - 3 * L - C) / TRACK_MID; return (-L - r * math.sin(a), -r * math.cos(a))
+    return (m - TRACK_LAP, r)
+def track(m, lane): return oval(m, TRACK_MID + lane * (TRACK_OUT - TRACK_IN) / 2)     # lane from -1 (inside) to 1 (outside)
+# where the segments meet: 8 on each straight, 16 round each end
+TRACK_CUTS = [TRACK_L * i / 4 for i in range(4)] + [TRACK_L + TRACK_CAP * i / 16 for i in range(16)] + [TRACK_L + TRACK_CAP + TRACK_L * i / 4 for i in range(8)] \
+    + [3 * TRACK_L + TRACK_CAP + TRACK_CAP * i / 16 for i in range(16)] + [3 * TRACK_L + 2 * TRACK_CAP + TRACK_L * i / 4 for i in range(4)]
+
+def tex_lake():
+    """Black ice under a thin frost: deep blue-grey with cloudy depth, branching cracks, skate marks, and the race markings."""
+    p = Paint(23, 15.4, (.44, .53, .58)); h, w = p.x.shape; white, red = (.84, .87, .87), (.56, .19, .17)
+    deep = smooth(.25, .85, fbm(w, h, 2.1, 71))[..., None]; p.rgb = p.rgb * (1 - .55 * deep) + np.array([.31, .42, .49]) * .55 * deep
+    frost = smooth(.55, 1, fbm(w, h, 1.5, 72))[..., None] * .30; p.rgb = p.rgb * (1 - frost) + np.array([.72, .78, .80]) * frost
+    rng = random.Random(9)
+    def crack(x, z, a, l, wide, depth=0):
+        for _ in range(max(2, int(l / .45))):
+            a += rng.uniform(-.38, .38); q = (x + .45 * math.cos(a), z + .45 * math.sin(a)); p.line((x, z), q, wide, (.80, .87, .89), alpha=.42, satin=False); x, z = q
+            if depth < 2 and rng.random() < .22: crack(x, z, a + rng.choice((-1, 1)) * rng.uniform(.5, 1.1), l * .45, wide * .65, depth + 1)
+    for _ in range(26): crack(*track(rng.uniform(0, TRACK_LAP), rng.uniform(-1, 1)), rng.uniform(0, 6.28), rng.uniform(1.5, 4.5), .034)
+    for _ in range(150):                                             # skates run along the track
+        a, lane, d = rng.uniform(0, TRACK_LAP), rng.uniform(-.85, .85), rng.uniform(.6, 2.0); dl = rng.uniform(-.25, .25)
+        for i in range(4): p.line(track(a + d * i / 4, lane + dl * i / 4), track(a + d * (i + 1) / 4, lane + dl * (i + 1) / 4), .018, (.90, .94, .95), alpha=.30, satin=False)
+    for lane in (-.93, .93):                                         # edge lines
+        q = [track(TRACK_LAP * i / 240, lane) for i in range(241)]
+        for a, b in zip(q, q[1:]): p.line(a, b, .07, white, alpha=.75, satin=False)
+    arrows = [TRACK_LAP * (i + .5) / 10 for i in range(9)]           # arrows the way round, between the dashes of the middle line
+    for a in arrows: t = track(a + .42, 0); p.line(track(a - .36, -.26), t, .15, white, alpha=.6, satin=False); p.line(track(a - .36, .26), t, .15, white, alpha=.6, satin=False)
+    n = 48
+    for i in range(n):
+        a = TRACK_LAP * (i + .5) / n
+        if min(abs(a - b) for b in arrows) > .95 and .9 < a < TRACK_LAP - 3.4: p.line(track(a - .27, 0), track(a, 0), .10, (.83, .70, .47), alpha=.9, satin=False); p.line(track(a, 0), track(a + .27, 0), .10, (.83, .70, .47), alpha=.9, satin=False)
+    for a in (-1.2, -2.6):                          # starting places, as in mode_race.gd
+        for lane in (-.72, -.24, .24, .72):
+            f = [track(a + .46, lane + e) for e in (-.19, .19)]; b = [track(a - .17, lane + e) for e in (-.19, .19)]
+            for u, v in ((f[0], f[1]), (f[0], b[0]), (f[1], b[1])): p.line(u, v, .06, white, alpha=.85, satin=False)
+    z0, z1 = TRACK_IN, TRACK_OUT; p.rect(-.42, .42, z0, z1, white, satin=False); q = (z1 - z0) / 11
+    for i in range(11):
+        for k in (0, 1):
+            if (i + k) % 2: p.rect(-.42 + .42 * k, .42 * k, z0 + q * i, z0 + q * (i + 1), (.15, .15, .17), satin=False)
+    for x in (-.47, .47): p.rect(x - .04, x + .04, z0, z1, red, satin=False)
+    return p.rgb * (1 + .06 * (fbm(w, h, 1.9, 54) - .5))[..., None], None
+
 SHROOM_R, LOBES = .78, 12      # the rim sits at this fraction of the half texture; the rolled edge uses the rest
 def tex_cushion():
     """Top of a plush pincushion: twelve gathered segments, thread over each seam, a leather patch and a button in the middle."""
@@ -223,7 +321,7 @@ def tex_cushion():
 
 # name: (texture function or None, roughness)
 MATERIALS = {'terry': (tex_terry, .95), 'patch': (tex_patch, .9), 'knit': (tex_knit, .95), 'yarn': (tex_yarn, .9), 'plastic': (None, .35), 'wood': (tex_wood, .55),
-             'field': (tex_field, .95), 'satin': (tex_ice, .22), 'cushion': (tex_cushion, .85)}
+             'field': (tex_field, .95), 'satin': (tex_ice, .22), 'lake': (tex_lake, .20), 'water': (None, .10), 'cushion': (tex_cushion, .85)}
 
 def material(name):
     if name in bpy.data.materials: return bpy.data.materials[name]
@@ -266,7 +364,7 @@ class Group:
         for bf, n, fi in made:
             for li, l in enumerate(bf.loops):
                 c = tint(l.vert.co, l.vert.normal if shade == 'round' else n) if callable(tint) else tint
-                l[s.col] = (*[max(0, x) ** 2.2 for x in (c if mat in ('field', 'satin', 'cushion') else natural(c))], ao(l.vert.co, n) if callable(ao) else ao)
+                l[s.col] = (*[max(0, x) ** 2.2 for x in (c if mat in ('field', 'satin', 'cushion', 'lake') else natural(c))], ao(l.vert.co, n) if callable(ao) else ao)
                 if uv: l[s.uv].uv = uv[fi][li] if isinstance(uv, list) else uv(l.vert.co, n)
 G = B = None       # the arena group and the backdrop group of the current build
 R = random.Random(7)
@@ -276,7 +374,7 @@ def box_uv(p, n, k=1.3):
     i = max(range(3), key=lambda j: abs(n[j])); a, b = [p[j] for j in range(3) if j != i]; return (a / k, b / k)
 def uv_knit(p, n):
     i = max(range(3), key=lambda j: abs(n[j])); return (p.z / 1.2, p.x / 1.2) if i == 1 else (p.x / 1.2, p.y / 1.2) if i == 2 else (p.z / 1.2, p.y / 1.2)
-UV = {'terry': box_uv, 'knit': uv_knit, 'yarn': lambda p, n: box_uv(p, n, .9), 'plastic': None, 'wood': lambda p, n: box_uv(p, n, 3.2)}
+UV = {'terry': box_uv, 'knit': uv_knit, 'yarn': lambda p, n: box_uv(p, n, .9), 'plastic': None, 'water': None, 'wood': lambda p, n: box_uv(p, n, 3.2)}
 
 def vary(c, a=.05):
     k = 1 + R.uniform(-a, a); w = R.uniform(-a, a) * .4; return (c[0] * (k + w), c[1] * k, c[2] * (k - w))
@@ -647,8 +745,49 @@ def crag():
     for g in (G, B):
         for v in g.bm.verts: v.co.z += 1.5
 
+def lake():
+    """Ice race track (top y 0), two straights and two round ends, round a snowy island, in a dark lake: padded race kerbs, knitted pines, plush snow banks."""
+    N = TRACK_N; A = TRACK_CUTS + [TRACK_LAP]; lanes = (-1, -.93, 0, .93, 1); snow = (.80, .81, .82); red, bone = (.50, .20, .17), (.84, .81, .74)
+    lx, lz = 11.5, 7.7; verts = [(*(q := track(a, l))[:1], 0, q[1]) for l in lanes for a in A[:-1]]
+    G.add(verts, [[j * N + i, (j + 1) * N + i, (j + 1) * N + (i + 1) % N, j * N + (i + 1) % N] for j in range(len(lanes) - 1) for i in range(N)], 'lake', (1, 1, 1),
+          lambda p, n: ((p.x + lx) / (2 * lx), (lz - p.z) / (2 * lz)), ao=.55)
+    def ring(rad, prof, col, mat='knit'):
+        """Sweep a profile of (outward offset, y) points round the track's edge, one colour per block of the kerb."""
+        for i in range(N):
+            c = col(i); step = TRACK_LAP / N; vs = [(*(q := oval(a, rad + d))[:1], y, q[1]) for d, y in prof for a in (A[i], A[i + 1])]; m = len(prof)
+            far = [0.]
+            for (d0, y0), (d1, y1) in zip(prof, prof[1:]): far.append(far[-1] + math.hypot(d1 - d0, y1 - y0))
+            G.add(vs, [[2 * j, 2 * j + 2, 2 * j + 3, 2 * j + 1] for j in range(m - 1)], mat, c, [[((i + e) * step / 1.2, far[k] / 1.2) for e, k in ((0, j), (0, j + 1), (1, j + 1), (1, j))] for j in range(m - 1)], lambda n: abs(n.y) < .999, ao=.45)
+    # kerb: vertical inside, flat top at the collision height, a rolled outer edge going down into the water
+    ring(TRACK_OUT, [(0, 0), (0, KERB_H - .03), (.03, KERB_H), (KERB - .03, KERB_H), (KERB, KERB_H - .03), (KERB + .02, .1), (KERB - .04, -.45), (KERB - .2, -1.3)], lambda i: red if i // 2 % 2 else bone)
+    ring(TRACK_IN, [(-.42, ISLE_H), (-.03, ISLE_H), (0, ISLE_H - .03), (0, 0)], lambda i: SLATE if i // 2 % 2 else bone)
+    e = [oval(a, TRACK_IN - .42) for a in A[:-1]]; c = [(max(-TRACK_L, min(TRACK_L, x)), 0) for x, _ in e]      # top: from the edge in to the middle axis
+    G.add(*weld([(x, ISLE_H, z) for x, z in e] + [((x + u) / 2, ISLE_H, z / 2) for (x, z), (u, _) in zip(e, c)] + [(u, ISLE_H, w) for u, w in c],
+                [[(j + 1) * N + i, j * N + i, j * N + (i + 1) % N, (j + 1) * N + (i + 1) % N] for j in range(2) for i in range(N)]), 'terry', snow, UV['terry'], False, ao=.55)
+    for x, z, k in LAKE_PINES:                                       # inside their collision cylinders, 0.3 round and 1.7 high, times k
+        bar(G, (x, ISLE_H, z), (x, ISLE_H + .5 * k, z), .09 * k, WOOD, 6, 'terry')
+        for y, r, h in ((.25, .40, .70), (.68, .33, .60), (1.08, .24, .62)): lathe(G, (x, ISLE_H + y * k, z), [(1e-4, 0), (r * k * .92, .015 * k), (r * k, .07 * k), (r * k * .45, h * k * .62), (1e-4, h * k)], (.23, .36, .30), 10, 'knit')
+    island_decor(snow)
+    # the lake, and plush snow banks round it
+    water = (.115, .165, .21); W = 60; far = lambda a: 1.62 + .10 * math.sin(3 * a + 1) + .07 * math.sin(5 * a)
+    rim = [2 * math.pi * i / W for i in range(W)]; o = [(10.6 * math.sin(a), -1.0, 6.4 * math.cos(a)) for a in rim]
+    shore = [((11 * far(a)) * math.sin(a), -1.0, (7.2 * far(a) + 1.6) * math.cos(a)) for a in rim]
+    B.add(o + shore, [[i, W + i, W + (i + 1) % W, (i + 1) % W] for i in range(W)], 'water', water, None, False, ao=.7)
+    def bank(k, a):                                                  # rings going outward: up out of the water, then rolling away
+        x, _, z = shore[a]; l = math.hypot(x, z); d = (-.4, .25, 1.1, 2.6, 5.5, 11, 20)[k]; y = (-1.25, -.75, -.30, -.05, .25, .5, 1.1)[k]; q = Vector((x, 0, z)) * ((l + d) / l)
+        back = max(0, -q.z - 10) * .13; front = min(0, 8 - q.z) * .16 if q.z > 8 else 0; roll = (.35 * math.sin(q.x * .42 + 1) * math.sin(q.z * .5) if k > 2 else .10 * math.sin(a * .9) if k > 0 else 0)
+        return (q.x, y + back + front + roll, q.z)
+    B.add([bank(k, a) for k in range(7) for a in range(W)], [[k * W + i, (k + 1) * W + i, (k + 1) * W + (i + 1) % W, k * W + (i + 1) % W] for k in range(6) for i in range(W)], 'terry', lambda p, n: (.70, .72, .74) if p.y > -.9 else (.38, .43, .47), lambda p, n: (p.x / 3, p.z / 3), 'round', ao=.62)
+    R.seed(12); ground_y = lambda x, z: .15 + max(0, -z - 10) * .13
+    for i, (x, z, h) in enumerate(((-19, -9, 4.6), (-16.5, -13, 5.4), (-12.5, -16, 4.9), (-8, -17.5, 5.8), (-3, -18, 5), (2.5, -18.5, 5.7), (7.5, -17.5, 4.8), (12, -16.5, 5.6), (16, -13.5, 5), (19.5, -9.5, 5.6), (-22, -4, 5), (22, -4.5, 4.8), (-14, -20, 6.4), (5, -22, 6.6), (17, -19, 6.2))):
+        pine(B, (x, ground_y(x, z) - .2, z), h, [(.22, .35, .29), (.27, .39, .33), (.19, .30, .29)][i % 3])
+    for x, z, r, c in ((-10.6, -15.0, 1.0, RUST), (10, -15.2, 1.1, SLATE), (-20.4, 1.5, 1.0, OCHRE), (20.6, 1.0, 1.1, RUST)): yarn_ball(B, (x, ground_y(x, z) + r * .8, z), r, c)
+    for x, z, s in ((-14.6, -5.6, 1.0), (14.9, -5.2, 1.2), (-13.9, 5.0, .9), (14.2, 5.4, .8), (4.5, -10.4, .9), (-5.5, -10.2, .7)):       # ice floes
+        n = 7; e = [(x + s * R.uniform(.8, 1.15) * math.cos(-2 * math.pi * i / n), z + s * .8 * R.uniform(.8, 1.15) * math.sin(-2 * math.pi * i / n)) for i in range(n)]
+        B.add([(a, -.86, b) for a, b in e] + [(a, -1.05, b) for a, b in e], [list(range(n))] + [[(i + 1) % n, i, n + i, n + (i + 1) % n] for i in range(n)], 'water', (.60, .67, .70), None, False, ao=.8)
+
 # ---- build, bake, export ------------------------------------------------------------------------------
-BUILDERS = {'football': football, 'hockey': hockey, 'bridgit': bridgit, 'rampage': rampage, 'shroom': shroom, 'crag': crag}
+BUILDERS = {'football': football, 'hockey': hockey, 'bridgit': bridgit, 'rampage': rampage, 'shroom': shroom, 'crag': crag, 'lake': lake}
 
 def make(g, drop):
     for v in g.bm.verts: v.co = Vector((v.co.x, -v.co.z, v.co.y - drop))      # Godot to Blender, ground to 0

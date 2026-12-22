@@ -3,9 +3,9 @@ extends Node3D
 ## GODOT_MCP_RUNTIME=0 godot --headless --fixed-fps 60 --path . res://tests/test_arena_modes.tscn [-- --arena=football]
 
 const NEEDS: Dictionary[String, String] = {"deathmatch": "melee", "team_deathmatch": "melee", "elimination": "melee",
-	"team_elimination": "melee", "ctf": "team_flag", "keep_away": "keep_away", "football": "football", "hockey": "hockey"}
+	"team_elimination": "melee", "ctf": "team_flag", "keep_away": "keep_away", "football": "football", "hockey": "hockey", "race": "race"}
 const FIRST: Dictionary[String, String] = {"football": "football", "hockey": "hockey", "bridgit": "ctf", "rampage": "meteor",
-	"shroom": "deathmatch", "crag": "team_elimination"}
+	"shroom": "deathmatch", "crag": "team_elimination", "lake": "race"}
 const FRAMES: int = 240
 
 var _checks: int = 0

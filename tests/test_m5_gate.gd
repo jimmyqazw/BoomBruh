@@ -129,7 +129,7 @@ func _physics_untouched() -> void:
 				scaled.append("%s/%s" % [id, shape.name])
 		arena.queue_free()
 		await _frames(1)
-	_check(scaled.is_empty(), "no scaled collision shape on the six arenas %s" % str(scaled))
+	_check(scaled.is_empty(), "no scaled collision shape on the arenas %s" % str(scaled))
 
 
 ## Everything physics knows about a body, as text.
