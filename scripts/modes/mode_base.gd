@@ -73,6 +73,11 @@ func hud_text() -> String:
 	return ""
 
 
+## What the HUD points at from the screen's edge when it is out of view (flags, the ball, the hill), with its colour.
+func hud_targets() -> Dictionary[Node3D, Color]:
+	return {}
+
+
 func live() -> bool:
 	return is_instance_valid(director) and is_instance_valid(rule) and is_inside_tree() \
 		and not is_queued_for_deletion()

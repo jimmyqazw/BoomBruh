@@ -1,5 +1,6 @@
 {
  "source": "bascenev1/_playlist.py get_default_teams_playlist (BombSquad 1.8.11)",
+ "title": "團隊輪替",
  "series": "teams",
  "skipped_types": [
   "AssaultGame@Step Right Up",

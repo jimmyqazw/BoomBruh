@@ -63,7 +63,7 @@ func _ready() -> void:
 	if not has_arena and OS.get_environment("M4_ARENA").is_empty():
 		OS.set_environment("M4_ARENA", "football")
 	for id: String in CHARACTERS:
-		_model(CHARACTER_DIR % [id, id])
+		_model(_path(id))
 	get_tree().node_added.connect(_on_node_added)
 	_solo = Solo.new()
 	add_child(_solo)

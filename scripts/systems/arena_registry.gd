@@ -3,16 +3,9 @@ extends Node3D
 ## Queue a switch from any gameplay callback. Only the latest pending request is installed.
 signal arena_changed(id: StringName, arena: Node3D)
 
-const MAPS: Dictionary[StringName, PackedScene] = {
-	&"shroom": preload("res://scenes/arenas/arena_shroom.tscn"),
-	&"bridgit": preload("res://scenes/arenas/arena_bridgit.tscn"),
-	&"hockey": preload("res://scenes/arenas/arena_hockey.tscn"),
-	&"football": preload("res://scenes/arenas/arena_football.tscn"),
-	&"crag": preload("res://scenes/arenas/arena_crag.tscn"),
-	&"rampage": preload("res://scenes/arenas/arena_rampage.tscn"),
-	&"lake": preload("res://scenes/arenas/arena_lake.tscn"),
-	&"rail": preload("res://scenes/arenas/arena_rail.tscn"),
-}
+## Every arena in the content catalog (config/arenas/, T-700), in menu order. Hidden ones are included: a playlist may
+## still name them.
+static var MAPS: Dictionary[StringName, PackedScene] = _maps()
 enum Kind { TEAM, FREE_FOR_ALL, ITEM, WAVE }
 const ANCHORS: Array[NodePath] = [^"SpawnPoints", ^"SpawnPoints", ^"ItemPoints", ^"WavePoints"]
 var active_id: StringName
@@ -22,6 +15,14 @@ var _queued: bool = false
 var _cursor: Dictionary[int, int] = {}
 var _reserved: Dictionary[Vector3, int] = {}
 var _clearance := CapsuleShape3D.new()
+
+static func _maps() -> Dictionary[StringName, PackedScene]:
+	var maps: Dictionary[StringName, PackedScene] = {}
+	for entry: ArenaEntry in ContentCatalog.arenas(true):
+		var scene: PackedScene = entry.scene()
+		if scene != null:
+			maps[entry.arena_id] = scene
+	return maps
 
 func _init() -> void:
 	_clearance.radius = 0.34

@@ -171,3 +171,11 @@ func _usable(flag: GameFlag) -> bool:
 
 func hud_text() -> String:
 	return "CAPTURE %d" % rule.target_score
+
+
+func hud_targets() -> Dictionary[Node3D, Color]:
+	var out: Dictionary[Node3D, Color] = {}
+	for team: int in flags:
+		if is_instance_valid(flags[team]) and is_instance_valid(director):
+			out[flags[team]] = director.teams.team_color(team)
+	return out

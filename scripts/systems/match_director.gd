@@ -194,6 +194,11 @@ func round_seconds() -> float:
 	return _round_elapsed
 
 
+## Seconds left in the current state (the countdown before a round, the end delay, the results).
+func state_time_left() -> float:
+	return maxf(_state_left, 0.0)
+
+
 # --- Round flow ---------------------------------------------------------------------------------
 
 ## The deciding event happened. The result is published after the rule's end delay; calling

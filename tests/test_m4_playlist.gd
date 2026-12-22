@@ -179,7 +179,7 @@ func _series_points() -> void:
 
 func _coop() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SCORES))
-	var manager: PlaylistManager = _manager("res://config/playlists/coop.json")
+	var manager: PlaylistManager = _manager("res://tests/fixtures/coop_levels.json")
 	manager.scores_path = SCORES
 	_check(manager.is_coop() and manager.games.size() == 6, "co-op list: 6 wave levels")
 	var first: Dictionary = manager.record_coop_score("level", 500)

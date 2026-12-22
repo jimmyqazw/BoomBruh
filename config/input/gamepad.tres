@@ -1,0 +1,88 @@
+[gd_resource type="Resource" script_class="InputLayout" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/input_layout.gd" id="1_gkncp"]
+
+[sub_resource type="InputEventJoypadMotion" id="InputEventJoypadMotion_hlujl"]
+device = -1
+axis = 1
+axis_value = -1.0
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_8lm3x"]
+device = -1
+button_index = 11
+
+[sub_resource type="InputEventJoypadMotion" id="InputEventJoypadMotion_r0n2h"]
+device = -1
+axis = 1
+axis_value = 1.0
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_aqdl7"]
+device = -1
+button_index = 12
+
+[sub_resource type="InputEventJoypadMotion" id="InputEventJoypadMotion_xfp0f"]
+device = -1
+axis_value = -1.0
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_dqypc"]
+device = -1
+button_index = 13
+
+[sub_resource type="InputEventJoypadMotion" id="InputEventJoypadMotion_st726"]
+device = -1
+axis_value = 1.0
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_f1dox"]
+device = -1
+button_index = 14
+
+[sub_resource type="InputEventJoypadMotion" id="InputEventJoypadMotion_mygx6"]
+device = -1
+axis = 4
+axis_value = 1.0
+
+[sub_resource type="InputEventJoypadMotion" id="InputEventJoypadMotion_t88ax"]
+device = -1
+axis = 5
+axis_value = 1.0
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_uhnud"]
+device = -1
+button_index = 9
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_4sayr"]
+device = -1
+button_index = 10
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_6p3px"]
+device = -1
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_eik8k"]
+device = -1
+button_index = 2
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_3d3lx"]
+device = -1
+button_index = 3
+
+[sub_resource type="InputEventJoypadButton" id="InputEventJoypadButton_yqmje"]
+device = -1
+button_index = 1
+
+[resource]
+script = ExtResource("1_gkncp")
+layout_id = &"gamepad"
+display_name = "手把"
+kind = 1
+order = 30
+bindings = Dictionary[StringName, Array]({
+&"bomb": [SubResource("InputEventJoypadButton_yqmje")],
+&"grab": [SubResource("InputEventJoypadButton_3d3lx")],
+&"jump": [SubResource("InputEventJoypadButton_6p3px")],
+&"move_down": [SubResource("InputEventJoypadMotion_r0n2h"), SubResource("InputEventJoypadButton_aqdl7")],
+&"move_left": [SubResource("InputEventJoypadMotion_xfp0f"), SubResource("InputEventJoypadButton_dqypc")],
+&"move_right": [SubResource("InputEventJoypadMotion_st726"), SubResource("InputEventJoypadButton_f1dox")],
+&"move_up": [SubResource("InputEventJoypadMotion_hlujl"), SubResource("InputEventJoypadButton_8lm3x")],
+&"punch": [SubResource("InputEventJoypadButton_eik8k")],
+&"run": [SubResource("InputEventJoypadMotion_mygx6"), SubResource("InputEventJoypadMotion_t88ax"), SubResource("InputEventJoypadButton_uhnud"), SubResource("InputEventJoypadButton_4sayr")]
+})

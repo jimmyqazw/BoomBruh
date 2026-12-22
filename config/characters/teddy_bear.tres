@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CharacterEntry" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/character_entry.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/character_portraits/teddy_bear.png" id="1_rn8uc"]
+
+[resource]
+script = ExtResource("1")
+character_id = &"teddy_bear"
+display_name = "泰迪熊"
+model_path = "res://assets/models/characters/teddy_bear/teddy_bear.glb"
+portrait = ExtResource("1_rn8uc")
+order = 10

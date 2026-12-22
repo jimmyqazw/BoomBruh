@@ -25,6 +25,8 @@ var _sun: DirectionalLight3D
 var _match: int = 0
 var _director: MatchDirector
 var _score: Label
+## The match screen (T-704): scoreboard, clock, tags and arrows.
+var _hud: HudInGame
 var _banner: Label
 
 
@@ -107,7 +109,10 @@ func _start(id: StringName, map: Node3D) -> void:
 	director.rule = rule
 	director.arena = map
 	director.spawn_registry = self
-	director.score_label = _score
+	_score.hide()
+	if not is_instance_valid(_hud):
+		_hud = load("res://scenes/ui/hud_in_game.tscn").instantiate() as HudInGame
+		add_child(_hud)
 	director.banner_label = _banner
 	map.add_child(director)
 	director.add_player(1)
@@ -115,6 +120,7 @@ func _start(id: StringName, map: Node3D) -> void:
 	# A co-op match (survival) sets its own number of allied bots: none, the enemies come in waves.
 	for i: int in int(entry.get("bots", bot_count)):
 		director.add_bot(load(BOTS[i % BOTS.size()]) as BotProfile)
+	_hud.bind(director)
 	director.start()
 	var size: Vector2 = map.get_meta(&"focus_size", Vector2(20, 14))
 	var centre: Vector3 = director.arena_centre() - Vector3(0, 0.6, 0)

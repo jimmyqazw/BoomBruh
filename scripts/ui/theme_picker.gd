@@ -25,6 +25,10 @@ var owners: Dictionary[String, String] = {"P1": "玩家 1"}
 ## owner -> path of the model file to preview. An invalid Callable or "" shows none.
 var model_of: Callable
 var owner_id: String = "P1"
+## Menus (the profile editor) let the keyboard and pads walk the buttons; in a match they stay with the game.
+var focusable: bool = false
+## Off hides the panel's own close button (when a menu around it closes it).
+var closable: bool = true
 
 var _owner_row: HBoxContainer
 var _themes: Dictionary[StringName, Button] = {}
@@ -54,7 +58,8 @@ func _ready() -> void:
 	head.add_child(title)
 	_owner_row = HBoxContainer.new()
 	head.add_child(_owner_row)
-	head.add_child(_button("關閉", close, Vector2(56, 34)))
+	if closable:
+		head.add_child(_button("關閉", close, Vector2(56, 34)))
 	var columns: HBoxContainer = HBoxContainer.new()
 	columns.add_theme_constant_override(&"separation", 14)
 	rows.add_child(columns)
@@ -81,7 +86,7 @@ func _ready() -> void:
 	_rim.step = 0.05
 	_rim.custom_minimum_size = Vector2(150, 30)
 	_rim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rim.focus_mode = Control.FOCUS_NONE
+	_rim.focus_mode = Control.FOCUS_ALL if focusable else Control.FOCUS_NONE
 	_rim.add_theme_stylebox_override(&"slider", _box(Color(0.42, 0.39, 0.38), 3, 3))
 	_rim.value_changed.connect(_on_rim)
 	rim_row.add_child(_rim)
@@ -293,7 +298,7 @@ func _build_dyes(parent: Control, text: String, slot: int) -> ColorPickerButton:
 	row.add_child(own)
 	var picker: ColorPickerButton = ColorPickerButton.new()
 	picker.edit_alpha = false
-	picker.focus_mode = Control.FOCUS_NONE
+	picker.focus_mode = Control.FOCUS_ALL if focusable else Control.FOCUS_NONE
 	picker.custom_minimum_size = Vector2(52, 30)
 	picker.color_changed.connect(_on_dye.bind(slot))
 	row.add_child(picker)
@@ -334,8 +339,14 @@ func _button(text: String, action: Callable, least: Vector2) -> Button:
 	var button: Button = Button.new()
 	button.text = text
 	button.custom_minimum_size = least
-	button.focus_mode = Control.FOCUS_NONE
+	button.focus_mode = Control.FOCUS_ALL if focusable else Control.FOCUS_NONE
 	button.pressed.connect(action)
+	if focusable:
+		var ring: StyleBoxFlat = _box(Color(0, 0, 0, 0), 6, 4)
+		ring.draw_center = false
+		ring.set_border_width_all(3)
+		ring.border_color = MenuStyle.FOCUS
+		button.add_theme_stylebox_override(&"focus", ring)
 	button.add_theme_stylebox_override(&"normal", _box(Color(0.22, 0.20, 0.20), 6, 4))
 	button.add_theme_stylebox_override(&"hover", _box(Color(0.30, 0.28, 0.27), 6, 4))
 	var on: StyleBoxFlat = _box(Color(0.36, 0.30, 0.24), 6, 4)

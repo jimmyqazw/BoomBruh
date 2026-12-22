@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ArenaEntry" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/arena_entry.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/arena_previews/crag.png" id="1_m3lal"]
+
+[resource]
+script = ExtResource("1")
+arena_id = &"crag"
+display_name = "城堡"
+subtitle = "靠墊堡壘"
+scene_path = "res://scenes/arenas/arena_crag.tscn"
+preview = ExtResource("1_m3lal")
+order = 50
