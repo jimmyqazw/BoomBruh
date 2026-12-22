@@ -28,6 +28,9 @@
 | `punch_strong_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `punch_strong_2.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `punch_weak_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
+| `rail_bell_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
+| `rail_horn_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
+| `rail_pass_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `round_start_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `score_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `shatter_1.wav` | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |

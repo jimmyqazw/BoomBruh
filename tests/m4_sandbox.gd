@@ -81,11 +81,14 @@ func _build_view() -> void:
 	_score.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_score.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_score.add_theme_font_size_override(&"font_size", 26)
+	_score.offset_top = 8.0
+	HudStyle.score(_score, 24)
 	hud.add_child(_score)
 	_banner = Label.new()
 	_banner.set_anchors_preset(Control.PRESET_CENTER)
-	_banner.add_theme_font_size_override(&"font_size", 56)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
+	HudStyle.ribbon(_banner, 50)
 	_banner.hide()
 	hud.add_child(_banner)
 
@@ -109,7 +112,8 @@ func _start(id: StringName, map: Node3D) -> void:
 	map.add_child(director)
 	director.add_player(1)
 	director.add_player(2)
-	for i: int in bot_count:
+	# A co-op match (survival) sets its own number of allied bots: none, the enemies come in waves.
+	for i: int in int(entry.get("bots", bot_count)):
 		director.add_bot(load(BOTS[i % BOTS.size()]) as BotProfile)
 	director.start()
 	var size: Vector2 = map.get_meta(&"focus_size", Vector2(20, 14))

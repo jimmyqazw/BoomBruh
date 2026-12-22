@@ -3,9 +3,9 @@ extends Node3D
 ## GODOT_MCP_RUNTIME=0 godot --headless --fixed-fps 60 --path . res://tests/test_arena_modes.tscn [-- --arena=football]
 
 const NEEDS: Dictionary[String, String] = {"deathmatch": "melee", "team_deathmatch": "melee", "elimination": "melee",
-	"team_elimination": "melee", "ctf": "team_flag", "keep_away": "keep_away", "football": "football", "hockey": "hockey", "race": "race"}
+	"team_elimination": "melee", "ctf": "team_flag", "keep_away": "keep_away", "football": "football", "hockey": "hockey", "race": "race", "survival": "melee"}
 const FIRST: Dictionary[String, String] = {"football": "football", "hockey": "hockey", "bridgit": "ctf", "rampage": "meteor",
-	"shroom": "deathmatch", "crag": "team_elimination", "lake": "race"}
+	"shroom": "deathmatch", "crag": "team_elimination", "lake": "race", "rail": "deathmatch"}
 const FRAMES: int = 240
 
 var _checks: int = 0
@@ -73,8 +73,9 @@ func _play(registry: ArenaRegistry, id: StringName, entry: Dictionary, types: Ar
 		most = maxi(most, alive)
 		if f == 90:
 			_objects(mode, tag)
-	_check(most == 8, "%s: all 8 players get in (%d)" % [tag, most])
-	_check(director.teams.team_ids().size() == (2 if rule.team_mode else 8), tag + ": teams")
+	var room: int = mini(8, rule.maximum_players)  # co-op survival takes four, as in the original
+	_check(most == room, "%s: all %d players get in (%d)" % [tag, room, most])
+	_check(director.teams.team_ids().size() == (rule.team_count if rule.team_mode else 8), tag + ": teams")
 	director.stop()
 	registry.arena.remove_child(director)
 	director.queue_free()

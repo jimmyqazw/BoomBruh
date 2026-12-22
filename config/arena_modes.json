@@ -472,6 +472,15 @@
       "flag_idle_return_time": 30.0,
       "flag_touch_return_time": 0.0
      }
+    },
+    {
+     "mode": "res://config/waves/survival.tres",
+     "title": "生存",
+     "goal": "一起把每回合的敵人全部打倒才進下一回合，回合越高敵人越多越強、地雷越多，全員倒下就結束",
+     "team_mode": true,
+     "bots": 0,
+     "rule": {},
+     "options": {}
     }
    ]
   },
@@ -682,6 +691,110 @@
       "lives": 3,
       "time_limit_seconds": 300.0
      },
+     "options": {}
+    }
+   ]
+  },
+  "rail": {
+   "original_map": "（原創）鐵軌",
+   "play_types": [
+    "melee",
+    "keep_away",
+    "team_flag"
+   ],
+   "matches": [
+    {
+     "mode": "res://config/modes/deathmatch.tres",
+     "title": "個人死鬥",
+     "goal": "先打倒 10 個對手的人獲勝，自己炸死自己扣 1 分",
+     "team_mode": false,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 10
+     }
+    },
+    {
+     "mode": "res://config/modes/team_deathmatch.tres",
+     "title": "團隊死鬥",
+     "goal": "兩隊互打，先打倒「每隊人數 × 5」個對手的隊伍獲勝",
+     "team_mode": true,
+     "rule": {
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "kills_per_player": 5
+     }
+    },
+    {
+     "mode": "res://config/modes/elimination.tres",
+     "title": "個人淘汰賽",
+     "goal": "每人 3 條命，活到最後的人獲勝",
+     "team_mode": false,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/team_elimination.tres",
+     "title": "團隊淘汰賽",
+     "goal": "每人 3 條命，另一隊全滅就獲勝",
+     "team_mode": true,
+     "rule": {
+      "lives": 3,
+      "time_limit_seconds": 300.0
+     },
+     "options": {
+      "balance_total_lives": false,
+      "solo_mode": false
+     }
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "個人護旗戰",
+     "goal": "抓住中間的白旗，自己累積持旗 30 秒獲勝",
+     "team_mode": false,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/keep_away.tres",
+     "title": "團隊護旗戰",
+     "goal": "抓住中間的白旗，隊伍累積持旗 30 秒獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 30,
+      "time_limit_seconds": 300.0
+     },
+     "options": {}
+    },
+    {
+     "mode": "res://config/modes/ctf.tres",
+     "title": "搶旗",
+     "goal": "把敵隊的旗帶回自己的旗座，自己的旗也要在家，先得 3 分獲勝",
+     "team_mode": true,
+     "rule": {
+      "target_score": 3,
+      "time_limit_seconds": 600.0
+     },
+     "options": {
+      "flag_idle_return_time": 30.0,
+      "flag_touch_return_time": 0.0
+     }
+    },
+    {
+     "mode": "res://config/waves/survival.tres",
+     "title": "生存",
+     "goal": "一起把每回合的敵人全部打倒才進下一回合，回合越高敵人越多越強、地雷越多，全員倒下就結束",
+     "team_mode": true,
+     "bots": 0,
+     "rule": {},
      "options": {}
     }
    ]

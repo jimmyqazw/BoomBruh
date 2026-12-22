@@ -1,0 +1,16 @@
+{
+ "source": "onslaught.py (BombSquad 1.8.7) preset endless: _generate_random_wave and _get_distribution; mines growing with the wave are this project's own (PO 2026-12-22)",
+ "variant": "survival",
+ "arena": "shroom",
+ "angle_radius": [8.48, 5.3],
+ "base_angles": [130, 210, 20, -30],
+ "pool": ["BomberBot", "BrawlerBot", "TriggerBot", "ChargerBot", "BrawlerBotPro", "TriggerBotPro", "BomberBotProShielded",
+  "ExplodeyBot", "ChargerBotProShielded", "StickyBot", "BrawlerBotProShielded", "TriggerBotProShielded"],
+ "pool_from_wave": {
+  "6": ["ExplodeyBot", "TriggerBotProShielded", "BrawlerBotProShielded", "ChargerBotProShielded"],
+  "8": ["ExplodeyBot", "TriggerBotProShielded", "BrawlerBotProShielded", "ChargerBotProShielded"],
+  "11": ["TriggerBotProShielded", "TriggerBotProShielded", "TriggerBotProShielded", "TriggerBotProShielded"],
+  "14": ["TriggerBotProShielded", "TriggerBotProShielded", "TriggerBotProShielded", "TriggerBotProShielded"]
+ },
+ "mines": {"from_wave": 2, "per_wave": 1, "most": 12, "clear_of_players": 2.5}
+}

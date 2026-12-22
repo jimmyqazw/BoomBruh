@@ -319,9 +319,43 @@ def tex_cushion():
     rgb = rgb * (1 - btn) + np.array([.20, .15, .13]) * (1 - .6 * hole[..., None]) * btn
     return rgb, normal_map((puff * .7 - seam * .3 - pleat * .25) * (1 - leaf[..., 0]) + f * .05 + tuft * .10 + leaf[..., 0] * .85, 7)
 
+def twill(n, ribs, seed):
+    """Denim weave at toy scale (each 0..1): soft diagonal twill lines that come and go, horizontal slubs, and a
+    heathered mix of dark warp and light weft flecks, as on real jeans."""
+    u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
+    wave = fbm(n, n, 1.3, seed + 2, (6, 6)) * .35                     # the lines wander a little
+    rib = .5 + .5 * np.sin(2 * np.pi * ((u + v) * ribs + wave)); rib = rib * (.35 + .65 * smooth(.25, .75, fbm(n, n, 1.0, seed + 3)))
+    slub = fbm(n, n, 1.2, seed, (1, 14)); heather = fbm(n, n, .15, seed + 4); fleck = smooth(.70, .88, fbm(n, n, .2, seed + 1))
+    return rib, slub, fleck, heather
+
+def tex_rock():
+    """Sleeper stone with a denim surface: the stone's grey mottling and ochre stains, woven like jeans."""
+    n = 512 * FINE['pixels']; big, stain = fbm(n, n, 1.6, 81), fbm(n, n, 1.4, 83); rib, slub, fleck, heather = twill(n, 7, 85); ochre = smooth(.68, .86, stain)
+    lum = np.clip(.62 + .14 * (big - .5) + .16 * (rib - .5) + .10 * (slub - .5) + .12 * (heather - .5), .05, 1)
+    rgb = np.dstack([lum, lum, lum * 1.02]) * (1 - .35 * ochre[..., None]) + np.array([.70, .56, .36]) * (.35 * ochre[..., None] * lum[..., None] / .62)
+    w = (fleck * .22)[..., None]; return rgb * (1 - w) + np.array((.86, .86, .86)) * w, normal_map(big * .2 + rib * .45 + slub * .1 + heather * .1, 3)
+
+def tex_gravel():
+    """Track ballast: tileable bed of rounded pebbles of different sizes, greys with some beige and brown, dark gaps;
+    each pebble's surface woven like denim."""
+    n = 512 * FINE['pixels']; rng = np.random.default_rng(91); P = 64
+    u, v = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n)
+    f1, f2, idx = np.full((n, n), 9.), np.full((n, n), 9.), np.zeros((n, n), int)
+    for i in range(P):
+        px, py, ang, asp, size = *rng.uniform(0, 1, 2), rng.uniform(0, math.pi), rng.uniform(1, 1.7), rng.uniform(.7, 1.35)
+        dx = u - px; dx -= np.round(dx); dy = v - py; dy -= np.round(dy); ca, sa = math.cos(ang), math.sin(ang)
+        d = np.hypot(dx * ca + dy * sa, (-dx * sa + dy * ca) * asp) / size
+        near = d < f1; f2 = np.where(near, f1, np.minimum(f2, d)); idx = np.where(near, i, idx); f1 = np.minimum(f1, d)
+    edge = f2 - f1; dome = np.clip(edge / .07, 0, 1) ** .45; gap = 1 - smooth(.0, .012, edge)
+    lit = np.clip(.5 + 2.2 * (np.roll(dome, -2, 0) - np.roll(dome, 2, 0) + np.roll(dome, -2, 1) - np.roll(dome, 2, 1)), 0, 1)   # light from the top left
+    tones = np.array([(.62, .62, .62), (.54, .55, .57), (.70, .69, .66), (.60, .56, .50), (.47, .48, .52), (.72, .66, .56), (.50, .49, .49), (.66, .60, .58), (.58, .59, .60)])
+    tone = tones[rng.integers(len(tones), size=P)][idx]; rib, slub, fleck, heather = twill(n, 10, 95)
+    rgb = tone * (.46 + .26 * dome + .20 * (lit - .5) + .14 * rib + .08 * (slub - .5) + .10 * (heather - .5))[..., None] * (1 - .42 * gap)[..., None]
+    w = (fleck * .18 * (1 - gap))[..., None]; return rgb * (1 - w) + np.array((.86, .86, .86)) * w, normal_map(dome * 1.1 + rib * .35 + slub * .05, 4)
+
 # name: (texture function or None, roughness)
 MATERIALS = {'terry': (tex_terry, .95), 'patch': (tex_patch, .9), 'knit': (tex_knit, .95), 'yarn': (tex_yarn, .9), 'plastic': (None, .35), 'wood': (tex_wood, .55),
-             'field': (tex_field, .95), 'satin': (tex_ice, .22), 'lake': (tex_lake, .20), 'water': (None, .10), 'cushion': (tex_cushion, .85)}
+             'field': (tex_field, .95), 'satin': (tex_ice, .22), 'lake': (tex_lake, .20), 'water': (None, .10), 'cushion': (tex_cushion, .85), 'rock': (tex_rock, .9), 'gravel': (tex_gravel, .95)}
 
 def material(name):
     if name in bpy.data.materials: return bpy.data.materials[name]
@@ -374,7 +408,7 @@ def box_uv(p, n, k=1.3):
     i = max(range(3), key=lambda j: abs(n[j])); a, b = [p[j] for j in range(3) if j != i]; return (a / k, b / k)
 def uv_knit(p, n):
     i = max(range(3), key=lambda j: abs(n[j])); return (p.z / 1.2, p.x / 1.2) if i == 1 else (p.x / 1.2, p.y / 1.2) if i == 2 else (p.z / 1.2, p.y / 1.2)
-UV = {'terry': box_uv, 'knit': uv_knit, 'yarn': lambda p, n: box_uv(p, n, .9), 'plastic': None, 'water': None, 'wood': lambda p, n: box_uv(p, n, 3.2)}
+UV = {'rock': lambda p, n: box_uv(p, n, 1.0), 'gravel': lambda p, n: box_uv(p, n, 1.4), 'terry': box_uv, 'knit': uv_knit, 'yarn': lambda p, n: box_uv(p, n, .9), 'plastic': None, 'water': None, 'wood': lambda p, n: box_uv(p, n, 3.2)}
 
 def vary(c, a=.05):
     k = 1 + R.uniform(-a, a); w = R.uniform(-a, a) * .4; return (c[0] * (k + w), c[1] * k, c[2] * (k - w))
@@ -393,6 +427,22 @@ def slab(g, c, s, col, mat='patch', r=.12, seg=1, rot=None, q=None, var=.05):
         k = max(range(3), key=lambda i: abs(n[i])); a, b = [i for i in range(3) if i != k]; return patch_uv(p[a] / s[a] + .5, p[b] / s[b] + .5, q)
     g.add([m @ v.co + c for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces], mat, col, uv if UV.get(mat, 1) else None,
           lambda n: max(abs(x) for x in inv @ n) < .999); bm.free()
+
+def block(g, c, s, col, mat, jag=0., yaw=0.):
+    """A plain box without its bottom (stone laid on the ground), flat faces; jag lifts the top corners unevenly."""
+    c, s = Vector(c), Vector(s); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); m = Matrix.Rotation(yaw, 3, 'Y')
+    for v in bm.verts:
+        v.co = Vector([v.co[i] * s[i] for i in range(3)])
+        if v.co.y > 0: v.co.y += R.uniform(-jag, jag)
+    bm.normal_update(); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.y < -.9], context='FACES'); bm.verts.index_update()
+    g.add([m @ v.co + c for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces], mat, col, UV.get(mat)); bm.free()
+
+def rock(g, c, s, col, mat='rock'):
+    """A lumpy stone: a jittered icosahedron (20 faces at every quality)."""
+    c = Vector(c); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1); m = Matrix.Rotation(R.uniform(0, 6.3), 3, 'Y')
+    for v in bm.verts: v.co = Vector([v.co[i] * s[i] * R.uniform(.82, 1.12) for i in range(3)])
+    bm.normal_update(); bm.verts.index_update()
+    g.add([m @ v.co + c for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces], mat, col, UV.get(mat), 'round'); bm.free()
 
 def puff(g, c, s, col, mat='patch', n=4, power=3.2, pinch=0., rot=None, q=None, var=.05):
     """Stuffed cushion: a superellipsoid on a cube grid; pinch draws the corners out like a sewn pillow."""
@@ -786,8 +836,110 @@ def lake():
         n = 7; e = [(x + s * R.uniform(.8, 1.15) * math.cos(-2 * math.pi * i / n), z + s * .8 * R.uniform(.8, 1.15) * math.sin(-2 * math.pi * i / n)) for i in range(n)]
         B.add([(a, -.86, b) for a, b in e] + [(a, -1.05, b) for a, b in e], [list(range(n))] + [[(i + 1) % n, i, n + i, n + (i + 1) % n] for i in range(n)], 'water', (.60, .67, .70), None, False, ao=.8)
 
+RAIL_PORTAL, RAIL_Z, RAIL_TRACKS = 10.6, 6.4, (-4.8, -1.6, 1.6, 4.8)
+RAIL_TRACK, RAIL_GRAVEL, RAIL_SLEEPER = 2.3, .08, .1                       # each track: width (the train's danger), ballast top, sleeper top
+RAIL_STITCH = (.26, .16)                                                     # rail stitches: pitch, stitch length
+RAIL_SLEEPER_GAP, RAIL_GAUGE = .78, .66                                    # sleeper spacing, rail offset from the middle (the train's wheels)        # pit half length (tunnel mouths), half width, tracks
+RAIL_DECK, RAIL_NORTH, RAIL_SOUTH, RAIL_END, RAIL_HILL = 1.2, -12.0, 9.4, 34.0, 3.6   # platform top, station wall, south hedge, hill ends, hill top
+RAIL_LAMP = (3.05, .26)                                               # lamps above each tunnel mouth (height, either side); they are Godot's
+RAIL_POSTS = (-8.0, -4.0, 0.0, 4.0, 8.0); RAIL_CANOPY = (-11.4, -7.0, 4.7)       # canopy posts (x, at z -9.6), roof z from, to, top y
+RAIL_BENCHES = ((-6.0, -8.3), (6.0, -8.3), (-4.5, 8.3), (4.5, 8.3))             # benches facing the pit (1.8 x .55 x .55 collision)
+RAIL_LUGGAGE = ((-9.3, -10.9), (2.2, -11.0))                                      # stacked suitcases against the station wall
+
+def rail():
+    """A toy railway station: four stone tracks woven like denim, in a pit between two platforms (the players fight in the pit), tunnels
+    through knitted hills at both ends, a canopy, benches and a station building behind. Pit floor y 0, platforms RAIL_DECK."""
+    coal, deck = (.08, .07, .08), RAIL_DECK
+    ballast = [(.84, .80, .72), (.88, .84, .76), (.80, .77, .70), (.86, .82, .75)]          # the safe floor: light stone
+    quilt(G, -RAIL_PORTAL, RAIL_PORTAL, -RAIL_Z, RAIL_Z, 8, 5, ballast, ao=.7)
+    sleeper, thread, seam = (.47, .46, .44), (.70, .69, .66), (.16, .13, .12)
+    pebbles = [(.58, .57, .55), (.70, .64, .53), (.60, .51, .49), (.46, .46, .48), (.66, .65, .62)]
+    for z in RAIL_TRACKS:                                            # each track as wide as the danger: dark pebble ballast, stone sleepers (woven like denim), rails sewn on as topstitching
+        w, x = RAIL_TRACK / 2, RAIL_PORTAL + .3
+        block(G, (0, RAIL_GRAVEL / 2, z), (2 * x, RAIL_GRAVEL, RAIL_TRACK - .06), (.60, .58, .56), 'gravel')
+        n = round(2 * x / RAIL_SLEEPER_GAP); phase = R.uniform(0, RAIL_SLEEPER_GAP)
+        for k in range(n):
+            sx = -x + phase + k * RAIL_SLEEPER_GAP
+            if abs(sx) > x - .2: continue
+            block(G, (sx, RAIL_SLEEPER / 2, z), (R.uniform(.32, .40), RAIL_SLEEPER, RAIL_TRACK - R.uniform(0, .08)), vary(sleeper, .09), 'rock', jag=.012, yaw=R.uniform(-.03, .03))
+        for k in range(14):                                          # a few loose rocks between the sleepers, half sunk
+            rx = -x + phase + (R.randrange(n) + .5) * RAIL_SLEEPER_GAP; r = R.uniform(.07, .13)
+            if abs(rx) < x - .3: rock(G, (rx, RAIL_GRAVEL - r * .1, z + R.uniform(-w + .15, w - .15)), (r, r * .38, r * R.uniform(.8, 1.2)), R.choice(pebbles))
+        for g in (-RAIL_GAUGE, RAIL_GAUGE):                          # rails as machine topstitching: a dark seam line, then even stitches of white thread
+            y, zg = RAIL_SLEEPER + .004, z + g
+            G.add([(-x, y, zg - .03), (-x, y, zg + .03), (x, y, zg + .03), (x, y, zg - .03)], [[0, 1, 2, 3]], 'plastic', seam)
+            m = int(2 * x / RAIL_STITCH[0])
+            for k in range(m):
+                x0 = -x + k * RAIL_STITCH[0]; x1 = x0 + RAIL_STITCH[1]; hw, y0, y1 = .032, RAIL_SLEEPER + .008, RAIL_SLEEPER + .024
+                if QUALITY == 'high':                                # a rounded thread: two slopes up to a ridge
+                    G.add([(x0, y0, zg - hw), (x0 + .02, y1, zg), (x1 - .02, y1, zg), (x1, y0, zg - hw), (x0, y0, zg + hw), (x1, y0, zg + hw)],
+                          [[0, 1, 2, 3], [1, 4, 5, 2]], 'plastic', thread)
+                else: G.add([(x0, y1, zg - hw), (x0, y1, zg + hw), (x1, y1, zg + hw), (x1, y1, zg - hw)], [[0, 1, 2, 3]], 'plastic', thread)
+    stone, paving = [(.62, .45, .35), (.57, .40, .31), (.66, .50, .39)], [(.74, .69, .60), (.68, .63, .55), (.79, .74, .65)]
+    for s, z0, z1 in ((-1, RAIL_NORTH, -RAIL_Z), (1, RAIL_Z, RAIL_SOUTH)):          # platforms: cushion walls, paving, an ochre edge
+        for i in range(8): slab(G, (-RAIL_PORTAL + RAIL_PORTAL * (i + .5) / 4, (deck - .01) / 2, (z0 + z1) / 2), (RAIL_PORTAL / 4 - .02, deck - .01, z1 - z0), stone[i % 3], 'knit', r=.07, var=.02)
+        e = -RAIL_Z if s < 0 else RAIL_Z; f = e + s * .45
+        quilt(G, -RAIL_PORTAL, RAIL_PORTAL, min(e, f), max(e, f), 12, 1, [(.70, .55, .30), (.66, .51, .28)], lambda x, z: deck, q=1)
+        quilt(G, -RAIL_PORTAL, RAIL_PORTAL, min(f, z0 if s < 0 else z1), max(f, z0 if s < 0 else z1), 10, 3, paving, lambda x, z: deck)
+    zc = (RAIL_CANOPY[0] + RAIL_CANOPY[1]) / 2; top = RAIL_CANOPY[2]                   # canopy: posts and a striped awning
+    for x in RAIL_POSTS:
+        bar(G, (x, deck, -9.6), (x, top - .1, -9.6), .09, (.26, .30, .30), 8, 'knit'); lathe(G, (x, deck, -9.6), [(.2, 0), (.2, .12), (.1, .2)], SOOT, 10, 'knit')
+    for i in range(7): slab(G, (-10.5 + 21 * (i + .5) / 7, top - .09, zc), (3.0 - .02, .18, RAIL_CANOPY[1] - RAIL_CANOPY[0]), (.60, .28, .21) if i % 2 else (.80, .74, .62), 'knit', r=.05, var=0)
+    for i in range(7): ball(G, (-10.5 + 21 * (i + .5) / 7, top - .2, RAIL_CANOPY[1] - .02), (1.5, .16, .08), (.60, .28, .21) if i % 2 else (.80, .74, .62), 'knit', 8, 4)
+    bar(G, (0, top - .2, -7.4), (0, 4.05, -7.4), .03, SOOT, 5, 'knit')                       # the clock hanging under it
+    ball(G, (0, 3.7, -7.4), (.44, .44, .1), SOOT, 'knit', 16, 4); ball(G, (0, 3.7, -7.32), (.37, .37, .06), BONE, 'knit', 16, 4)
+    slab(G, (0, 3.82, -7.26), (.04, .26, .02), SOOT, 'knit', r=.008, var=0); slab(G, (.08, 3.7, -7.26), (.18, .04, .02), SOOT, 'knit', r=.008, var=0)
+    for x, z in RAIL_BENCHES:                                       # benches: seat, back on the far side, two legs
+        b = 1 if z < 0 else -1
+        slab(G, (x, deck + .48, z), (1.8, .12, .55), WOOD, 'knit', r=.04, var=.03); slab(G, (x, deck + .78, z - b * .3), (1.8, .4, .1), WOOD, 'knit', r=.04, var=.03)
+        for e in (-.7, .7): slab(G, (x + e, deck + .22, z), (.12, .44, .5), SOOT, 'knit', r=.03, var=0)
+    for x, z in RAIL_LUGGAGE:                                       # suitcases with handles
+        for k, (w, h, d, c) in enumerate(((1.3, .5, .8, RUST), (1.1, .42, .7, SLATE), (.8, .36, .55, OCHRE))):
+            y = deck + sum((.5, .42, .36)[:k]) + h / 2; slab(G, (x + k * .08, y, z), (w, h, d), c, 'knit', r=.06, var=0)
+        bar(G, (x - .1, deck + 1.28 + .02, z), (x + .3, deck + 1.28 + .02, z), .03, SOOT, 5, 'knit')
+    for x, z in ((-9.6, -7.0), (9.6, -7.0), (-9.6, 7.0), (9.6, 7.0)):                   # platform lamps
+        bar(G, (x, deck, z), (x, deck + 2.6, z), .06, (.26, .30, .30), 6, 'knit'); ball(G, (x, deck + 2.75, z), (.2, .24, .2), BONE, 'knit', 10, 5)
+    for s in (-1, 1):                                                # hills at the ends (backdrop: big, and their shadows cost more than they show), four tunnel mouths each, a lamp board above each
+        z0, z1 = RAIL_NORTH - .6, RAIL_SOUTH; greens = [(.36, .47, .27), (.31, .42, .26), (.40, .50, .30), (.33, .45, .29), (.38, .46, .25)]
+        for k in range(5): slab(B, (s * (RAIL_PORTAL + RAIL_END) / 2, RAIL_HILL / 2 - .06, z0 + (z1 - z0) * (k + .5) / 5), (RAIL_END - RAIL_PORTAL, RAIL_HILL - .02, (z1 - z0) / 5 - .02), greens[k], 'knit', r=.14, var=0)
+        a, b = sorted((s * (RAIL_PORTAL + .12), s * 17.0)); quilt(G, a, b, z0, z1, 2, 5, greens, lambda x, z: RAIL_HILL - .05, q=2)      # a flat felt top where a thrown character may land
+        slab(B, (s * (RAIL_PORTAL + .1), RAIL_HILL - .2, (z0 + z1) / 2), (.34, .32, z1 - z0 + .1), (.58, .55, .50), 'knit', r=.06, var=0)      # a stone hem along the top of the face
+        for x, z, r in ((19.0, -6.5, 2.6), (22.0, 3.0, 2.8), (29.0, -1.0, 3.2)): ball(B, (s * x, RAIL_HILL - .2, z), (r, .9, r * 1.2), greens[int(x) % 5], 'knit', 10, 5)
+        for x, z, h in ((20.5, -3.5, 4.4), (18.4, 3.2, 3.6)): pine(B, (s * x, RAIL_HILL - .1, z), h, [(.22, .35, .29), (.27, .39, .33), (.19, .30, .29)][int(h) % 3])
+        for z in RAIL_TRACKS:
+            arch = [(math.cos(a), math.sin(a)) for a in [math.pi * i / 10 for i in range(11)]]
+            pts = [(z + 1.0, .02)] + [(z + 1.0 * u, 1.4 + 1.0 * w) for u, w in arch] + [(z - 1.0, .02)]
+            G.add([(s * (RAIL_PORTAL - .07), y, zz) for zz, y in pts], [list(range(len(pts)))[::(-1 if s < 0 else 1)]], 'plastic', coal, None, False, ao=1)
+            line = lambda r: [(z + r, 0)] + [(z + r * math.cos(a), 1.4 + r * math.sin(a)) for a in [math.pi * i / 8 for i in range(9)]] + [(z - r, 0)]
+            ins, out = line(1.0), line(1.36); n = len(ins); x0, x1 = s * (RAIL_PORTAL - .06), s * (RAIL_PORTAL + .2)
+            for i in range(n - 1):                                   # the stone band round the mouth: one block per piece
+                q = [ins[i], ins[i + 1], out[i + 1], out[i]]; c = (.66, .62, .56) if i % 2 else (.56, .53, .49)
+                faces = [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [3, 2, 6, 7]]
+                if s > 0: faces = [f[::-1] for f in faces]
+                G.add([(x0, y, zz) for zz, y in q] + [(x1, y, zz) for zz, y in q], faces, 'knit', c, None, False, ao=.6)
+            slab(G, (s * (RAIL_PORTAL - .01), RAIL_LAMP[0], z), (.1, .36, .9), SOOT, 'knit', r=.04, var=0)
+            for e in (-1, 1): ball(G, (s * (RAIL_PORTAL - .07), RAIL_LAMP[0], z + e * RAIL_LAMP[1]), (.04, .11, .11), (.12, .1, .1), 'knit', 8, 4)
+    # backdrop: the station building behind the north platform, a hedge and pines beyond the south one, meadow round it
+    plaster, roof = (.74, .66, .54), (.50, .24, .19)
+    slab(B, (0, deck + 3.6, RAIL_NORTH - .5), (2 * RAIL_END - 4, 7.2, 1.0), plaster, 'knit', r=.1, var=0)
+    slab(B, (0, deck + .25, RAIL_NORTH - .02), (2 * RAIL_END - 4, .5, .12), SOOT, 'knit', r=.03, var=0)
+    for x in (-15, -10, 10, 15):                                     # arched windows
+        slab(B, (x, deck + 2.6, RAIL_NORTH + .02), (2.3, 2.9, .12), OCHRE, 'knit', r=.06, var=0); slab(B, (x, deck + 2.5, RAIL_NORTH + .07), (1.9, 2.5, .08), (.17, .17, .19), 'knit', r=.04, var=0)
+        ball(B, (x, deck + 4.05, RAIL_NORTH + .02), (1.15, .6, .06), OCHRE, 'knit', 8, 3); ball(B, (x, deck + 3.85, RAIL_NORTH + .07), (.95, .5, .05), (.17, .17, .19), 'knit', 8, 3)
+    slab(B, (0, deck + 1.8, RAIL_NORTH + .05), (3.4, 3.6, .14), (.30, .22, .17), 'knit', r=.06, var=0)      # the door behind the clock
+    ball(B, (0, deck + 6.0, RAIL_NORTH + .05), (1.2, 1.2, .1), SOOT, 'knit', 16, 4); ball(B, (0, deck + 6.0, RAIL_NORTH + .12), (1.02, 1.02, .06), BONE, 'knit', 16, 4)
+    slab(B, (0, deck + 6.35, RAIL_NORTH + .18), (.1, .75, .03), SOOT, 'knit', r=.01, var=0); slab(B, (.25, deck + 6.0, RAIL_NORTH + .18), (.55, .1, .03), SOOT, 'knit', r=.01, var=0)
+    for k in range(6): slab(B, (0, deck + 7.35 + .38 * k, RAIL_NORTH - .9 - .6 * k), (2 * RAIL_END - 3, .3, 1.4), roof if k % 2 else (.44, .21, .17), 'knit', r=.08, var=0)
+    R.seed(27)
+    meadow = lambda x, z: deck - .02 + max(0, z - 16) * .12 + max(0, -z - 20) * .2
+    ground(B, -48, 48, -40, 44, 16, 14, (.42, .46, .34), 'terry', meadow, lambda a, b, c, d: -RAIL_END < a and b < RAIL_END and RAIL_NORTH - 1 < c and d < RAIL_SOUTH + .3)
+    for i in range(4): puff(B, (-25.5 + 17 * i, deck + .5, RAIL_SOUTH + .45), (17.1, 1.0, .9), [(.28, .38, .26), (.32, .42, .29)][i % 2], 'knit', n=3, power=2.6)
+    for i, (x, z, h) in enumerate(((-18, 14, 5.6), (-9, 17, 6.4), (2, 15.5, 5.2), (12, 17, 6.2), (21, 13.5, 5.6), (-27, -15, 6.6))):
+        pine(B, (x, meadow(x, z) - .2, z), h, [(.22, .35, .29), (.27, .39, .33), (.19, .30, .29)][i % 3])
+    for x, z, r, c in ((-21, 11.5, 1.1, RUST), (17, 12, 1.0, SLATE)): yarn_ball(B, (x, meadow(x, z) + r * .8, z), r, c)
+
 # ---- build, bake, export ------------------------------------------------------------------------------
-BUILDERS = {'football': football, 'hockey': hockey, 'bridgit': bridgit, 'rampage': rampage, 'shroom': shroom, 'crag': crag, 'lake': lake}
+BUILDERS = {'football': football, 'hockey': hockey, 'bridgit': bridgit, 'rampage': rampage, 'shroom': shroom, 'crag': crag, 'lake': lake, 'rail': rail}
 
 def make(g, drop):
     for v in g.bm.verts: v.co = Vector((v.co.x, -v.co.z, v.co.y - drop))      # Godot to Blender, ground to 0

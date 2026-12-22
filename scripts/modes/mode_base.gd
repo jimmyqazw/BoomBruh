@@ -76,3 +76,8 @@ func hud_text() -> String:
 func live() -> bool:
 	return is_instance_valid(director) and is_instance_valid(rule) and is_inside_tree() \
 		and not is_queued_for_deletion()
+
+
+## The words on the results ribbon; empty keeps the director's "<team> WINS!" / "DRAW".
+func result_text(_winners: Array[int]) -> String:
+	return ""

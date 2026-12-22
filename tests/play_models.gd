@@ -263,26 +263,26 @@ func _build_hint() -> void:
 	layer.layer = 10
 	add_child(layer)
 	_hint = Label.new()
-	_hint.position = Vector2(12, 46)  # under the score line
-	_hint.add_theme_font_size_override(&"font_size", 15)
-	_hint.add_theme_color_override(&"font_outline_color", Color.BLACK)
-	_hint.add_theme_constant_override(&"outline_size", 4)
+	_hint.position = Vector2(12, 64)  # under the score line
+	HudStyle.plain(_hint, 15)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hint.text = _hint_text()
 	layer.add_child(_hint)
 	_intro = Label.new()
-	_intro.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_intro.offset_top = 150.0
-	_intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_intro.add_theme_font_size_override(&"font_size", 30)
-	_intro.add_theme_color_override(&"font_outline_color", Color.BLACK)
-	_intro.add_theme_constant_override(&"outline_size", 8)
+	_intro.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_intro.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_intro.offset_top = 170.0
+	_intro.offset_left = -420.0
+	_intro.offset_right = 420.0
+	_intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	HudStyle.ribbon(_intro, 26)
 	_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_intro.hide()
 	layer.add_child(_intro)
 	_switch = Button.new()
 	_switch.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_switch.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_switch.position = Vector2(-12, 46)
+	_switch.position = Vector2(-12, 64)
 	_switch.focus_mode = Control.FOCUS_NONE  # the keys stay with the game
 	_switch.add_theme_font_size_override(&"font_size", 18)
 	_switch.pressed.connect(next_character)

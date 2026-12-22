@@ -45,6 +45,9 @@ DEFAULTS = {
     "shares": {"Head": 0.42, "Body": 0.28, "Arm": 0.075, "Foot": 0.055, "Tail": 0.04},
     "elbow_girth": 0.07,  # most the elbow may stand out from the arm's axis; the forearm narrows with it
     "arm_girth": 0.125,  # most an upper arm may stand out from its axis
+    # The forearm's own girth as a share of what the elbow allows (sideways, front to back): flat flippers, slim paws.
+    # Only the model gets slimmer; the physics capsule of the arm stays as it is and may stand out of it.
+    "forearm": (1.0, 1.0),
     "ball": (30, 60),  # rings of the elbow ball, in degrees
     "plain_arms": False,  # a simple cap on the shoulder end, to leave more faces for the body
     # Feet above this height take one colour: the belly patch of the toys reaches down to the instep.
@@ -844,7 +847,7 @@ def build(source, target, cfg):
         across = front.cross(-down).normalized()
         ring = [v.co - elbow for v in pieces["LowerArm" + ("_L" if side < 0 else "_R")].verts if abs((v.co - elbow).dot(down)) < 0.002]
         girth = [cfg["arm_width"] * max(abs(r.dot(way)) for r in ring) for way in (across, front)]
-        slender[side] = [min(1.0, cfg["elbow_girth"] / g) for g in girth]
+        slender[side] = [min(1.0, cfg["elbow_girth"] / g) * own for g, own in zip(girth, cfg["forearm"])]
     for name, part in pieces.items():
         base, side = name.rsplit("_", 1)[0], (-1 if name.endswith("_L") else 1)
         place = frame(base, side if "_" in name else 0)
