@@ -55,6 +55,13 @@ func _seat_sources() -> void:
 	_check(inert, "seats 3–8 without InputMap actions get an inert scripted source")
 	_check(ControlSource.for_seat(-5) is ActionControlSource and ControlSource.for_seat(999) is ScriptedControlSource,
 		"out-of-range seats clamp to 1..8")
+	var keys: ActionControlSource = ControlSource.for_seat(1) as ActionControlSource
+	var idle_run: float = keys.run_strength()
+	Input.action_press(&"p1_punch")
+	var punch_run: float = keys.run_strength()
+	Input.action_release(&"p1_punch")
+	_check(idle_run == 0.0 and punch_run == 1.0 and keys.run_strength() == 0.0,
+		"holding punch runs, like the original's hold-any-button run")
 
 
 func _eight_seats() -> void:
