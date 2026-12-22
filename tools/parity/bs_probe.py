@@ -737,6 +737,49 @@ def _make_fight(kind: str) -> Callable[[Probe], Script]:
     return _sc
 
 
+def _make_spin(rps: float, run: bool) -> Callable[[Probe], Script]:
+    """Circle the stick at ``rps`` turns a second for 3 s, running or not.
+
+    Records ``spin`` rows: [t, torso yaw, horizontal speed, knocked out,
+    punch_momentum_angular] every tick (yaw from position_forward and
+    torso_position, unwrapped by the reader). Not mirrored in parity_audit and
+    not in baseline.json: tests/test_spaz_move.gd (_spin) holds the measured
+    result (2026-12-22, 3 reps: spin_walk 6.3/9.4/12.5/18.7 rad/s, dizzy at
+    ~1.1 s from 2 turns a second; spin_run only 3-8 rad/s, it runs off).
+    """
+    def _sc(p: Probe) -> Script:
+        a = p.spaz('a', 0.0)
+        yield 0.5
+        p.mark('press')
+        if run:
+            a.on_run(1.0)
+        rows: list[list[float]] = []
+        start = bs.time()
+        while True:
+            el = bs.time() - start
+            if el >= 3.0:
+                break
+            ang = 2.0 * math.pi * rps * el
+            a.on_move_left_right(math.cos(ang))
+            a.on_move_up_down(math.sin(ang))
+            n = a.node
+            if n:
+                f = n.position_forward
+                c = n.torso_position
+                v = n.velocity
+                rows.append([round(el, 4),
+                             round(math.atan2(f[0] - c[0], f[2] - c[2]), 4),
+                             round(math.hypot(v[0], v[2]), 3),
+                             1.0 if n.knockout > 0.0 else 0.0,
+                             round(n.punch_momentum_angular, 4)])
+            yield SAMPLE_S
+        _move(a, 0.0)
+        a.on_run(0.0)
+        p.mark('spin', rows)
+        yield 0.5
+    return _sc
+
+
 SCENARIOS: dict[str, Callable[[Probe], Script]] = {
     'fall': sc_fall,
     'idle': sc_idle,
@@ -770,6 +813,9 @@ for _f in BLAST_FRACTIONS:
     for _name, (_type, _radius) in BOMB_TYPES.items():
         SCENARIOS[f'bt_{_name}_{int(_f * 100):02d}'] = _make_blast(_f, _type, _radius)
 SCENARIOS['chain_10'] = sc_chain
+for _rps in (1.0, 1.5, 2.0, 3.0):
+    SCENARIOS[f'spin_walk_{int(_rps * 10):02d}'] = _make_spin(_rps, False)
+    SCENARIOS[f'spin_run_{int(_rps * 10):02d}'] = _make_spin(_rps, True)
 def sc_hockey_run(p: Probe) -> Script:
     """Needs BS_PROBE_MAP=hockey. Run 2.5 s on the ice beside the goal mouths, then let go."""
     a = p.spaz('a', -11.0, z=HOCKEY_LANE_Z)

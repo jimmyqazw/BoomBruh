@@ -117,7 +117,7 @@ extends Resource
 @export var look_pause: Vector2 = Vector2(1.4, 4.0)  ## Shortest and longest wait between idle looks, seconds
 @export var turn_look: float = 1.0  ## Farthest the head turns ahead of the body, radians (P:907-914)
 @export var head_speed: float = 30.0  ## How fast the head goes to where it should look, per second
-@export var body_turn_speed: float = 14.0  ## Radians per second the body comes round behind the head
+@export var body_turn_speed: float = 0.0  ## Radians per second the body comes round behind the head; 0 = at once, as the original stand body faces the stick each step (N:2972-2995), so circling the stick spins up to max_spin
 @export_range(0.0, 1.0) var idle_stride: float = 0.15  ## Feet drawn together at rest, else the split stance tips the pelvis (original 1, N:2430)
 @export_range(0.0, 1.0) var drawn_pelvis_sway: float = 0.5  ## Share of a hard fold at the waist that a model shows; while walking the belly stays in line with the chest
 @export var step_toe: float = 0.35  ## How far the toes tip up and down in a step, radians

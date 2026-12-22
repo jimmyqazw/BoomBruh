@@ -937,7 +937,7 @@ func _update_stand(torso_at: Transform3D, roller_state: PhysicsDirectBodyState3D
 			_facing = ahead.normalized()
 	var up: Vector3 = Vector3(tilt.x, 1.0, tilt.y).normalized()
 	var behind: float = _body_facing.signed_angle_to(_facing, Vector3.UP)
-	if is_finite(behind) and not is_limp():
+	if is_finite(behind) and not is_limp() and config.body_turn_speed > 0.0:
 		var most: float = config.body_turn_speed * steps * SOURCE_STEP
 		_body_facing = _body_facing.rotated(Vector3.UP, clampf(behind, -most, most)).normalized()
 	else:
