@@ -1081,9 +1081,7 @@ func _av_blast(pool: VfxPool, radius: float, scl: float) -> Dictionary:
 	entry["scl"] = scl
 	entry["life"] = maxf(scl * VfxPool.LIGHT_INTENSITY[-1].x, float(entry["life"]))
 	var node := entry["node"] as Node3D
-	var flash := node.get_node("Flash") as MeshInstance3D
-	var smoke := node.get_node("Smoke") as MeshInstance3D
-	var sparks := node.get_node("Sparks") as GPUParticles3D
+	var lamp := node.get_node("Light") as OmniLight3D
 	var step: float = 0.0025
 	var t: float = 0.0
 	var result: Dictionary = {"blast_brightest_s": 0.0, "blast_flash_end_s": 0.0, "blast_smoke_end_s": 0.0,
@@ -1091,16 +1089,16 @@ func _av_blast(pool: VfxPool, radius: float, scl: float) -> Dictionary:
 	var peak: float = -1.0
 	pool.advance(0.0)
 	while pool.active_count(VfxPool.Kind.EXPLOSION) > 0 and t < 10.0:
-		var bright: float = 1.0 - flash.transparency if flash.visible else 0.0
+		var bright: float = lamp.light_energy if lamp.visible else 0.0
 		if bright > peak + 1e-6:
 			peak = bright
 			result["blast_brightest_s"] = t
-		if flash.visible:
+		if lamp.visible:
 			result["blast_flash_end_s"] = t
-			result["blast_flash_radius"] = maxf(float(result["blast_flash_radius"]), flash.scale.x / radius)
-		if smoke.visible:
+			result["blast_flash_radius"] = maxf(float(result["blast_flash_radius"]), float(entry.get("flash_size", 0.0)) / radius)
+		if bool(entry.get("smoke", false)):
 			result["blast_smoke_end_s"] = t
-		if float(result["blast_spark_delay_s"]) < 0.0 and sparks.emitting:
+		if float(result["blast_spark_delay_s"]) < 0.0 and pool.debris().chunk_count(BlastDebris.Chunk.SPARK) > 0:
 			result["blast_spark_delay_s"] = t
 		pool.advance(step)
 		t += step

@@ -3,20 +3,24 @@ extends Node3D
 ## Pooled cartoon effects driven by EventBus (T-603, DESIGN_ACTIVE §5.4). Nothing is created or
 ## freed during play: every effect comes from a fixed pool built in _ready, and when a pool runs
 ## dry the oldest effect of that kind is reused.
-## - explosion_occurred: a white-hot core and an orange point light on the original light curves
-##   (peak at scl × 0.05 s, gone by scl × 2 s, scl 0.6–0.9, ×3 for TNT), a churning fireball that
-##   rises and cools, a heat-wave ring (the original 'distortion'), a swelling smoke shell for 1.0 s
-##   (the original explosion node's lifetime), then 0.05 s in sparks, rock chunks and a rising smoke
-##   plume (the original shrapnel and smoke tendrils), and a scorch mark on the ground that stays
-##   3 s and fades by 13 s (the original scorch). Blasts within merge_distance in one frame merge.
+## - explosion_occurred: the original Blast (bomb.py, ballistica explosion_node.cc and
+##   bg_dynamics), with our own textures: a red-orange point light on the original curves (peak at
+##   scl × 0.05 s, gone by scl × 2 s, scl 0.6–0.9, ×3 for TNT); the explosion node's core, two
+##   fiery balls (a soft outer one and a white-hot inner one) that swell and fade in 0.26 s
+##   (0.35 s TNT); a ground-hugging shock-wave distortion for 0.38 s, drawn by one blast at a time
+##   (TNT takes it over); smoke tendrils, rock chunks, sparks and ground sparks (BlastDebris); and
+##   a scorch mark on the ground that stays 3 s and fades by 13 s (the original scorch). Blasts
+##   within merge_distance in one frame merge.
 ## - entity_damaged: white overlay on the victim's Visuals meshes only, plus a small spark burst.
 ## - entity_frozen / entity_shattered: ice crystal spray.
 ## - punch_thrown: a Trail3D on the fist for 0.10 s. body_thrown: a Trail3D on a thrown bomb for
 ##   0.20 s, stopped early when it slows down (contact) or is freed. Trails follow their target
 ##   from here, so freeing the target never frees a pooled node.
-## Live particles stay under max_particles (400, REVIEW_POLICY §3): over budget, smoke, sparks and
-## ice are dropped first and the flash, hit flash and trails are kept. The live count is published
-## as the perf_audit/active_particles monitor.
+## Live particles (blast debris, hit sparks, ice) stay under max_particles (400, REVIEW_POLICY §3);
+## the blast debris also keeps the original's own caps. Over budget, debris and ice are dropped
+## first (the light, core, hit flash and trails are kept). Low quality keeps the original's low
+## setting: 35% of the debris, no smoke tendrils, no distortion. The live count is published as
+## the perf_audit/active_particles monitor.
 
 const EXPLOSION_SCENE: PackedScene = preload("res://scenes/vfx/explosion.tscn")
 const HIT_SPARK_SCENE: PackedScene = preload("res://scenes/vfx/hit_spark.tscn")
@@ -39,37 +43,42 @@ const TNT_SCL: float = 3.0
 const TNT_LIGHT: float = 1.4
 const SPARK_DELAY: float = 0.05
 const ICE_COLOR := Color(0.6, 0.6, 1.0)
-const FIRE_COLOR := Color(1.0, 0.3, 0.1)
-## The fireball: reaches full size in about FIRE_GROW_S, burns out by FIRE_SECONDS.
-const FIRE_GROW_S: float = 0.035
-const FIRE_SECONDS: float = 0.75
-const FIRE_SIZE: float = 0.62
-const FIRE_RISE: float = 0.9
-const SHOCK_SECONDS: float = 0.22
-const SHOCK_SIZE: float = 1.5
+## Original light colour (bomb.py lcolor).
+const LIGHT_COLOR := Color(1.0, 0.3, 0.1)
+## The original explosion node: colour, life of the core (s) and life of the node itself (s).
+const CORE_COLOR := Color(0.9, 0.3, 0.1)
+const ICE_CORE_COLOR := Color(0.0, 0.05, 0.4)
+const CORE_SECONDS: float = 0.26
+const CORE_SECONDS_BIG: float = 0.35
+const NODE_SECONDS: float = 1.0
+## The original shock wave fades by 0.00265 per ms (gone at about 0.377 s).
+const DISTORT_FADE: float = 2.65
 ## Original scorch: half the blast radius (×1.15 for TNT), full until 3 s, gone at 13 s.
 const SCORCH_HOLD_S: float = 3.0
 const SCORCH_SECONDS: float = 13.0
 const SCORCH_REACH: float = 2.5
-const EMITTERS: Array[NodePath] = [^"Sparks", ^"Debris", ^"Plume"]
 
 enum Kind { EXPLOSION, HIT_SPARK, ICE, TRAIL }
 
 @export var effects_enabled: bool = true
-## Quality fallback: never show smoke, sparks or ice (flash, hit flash and trails stay).
-@export var low_quality: bool = false
+## Quality fallback: the original's low setting for blast debris, no distortion, no hit sparks or ice.
+@export var low_quality: bool = false:
+	set(value):
+		low_quality = value
+		if _debris != null:
+			_debris.low_quality = value
 @export_range(0, 4000) var max_particles: int = 400
 @export_range(1, 64) var explosion_pool: int = 10
 @export_range(1, 64) var spark_pool: int = 12
 @export_range(1, 64) var ice_pool: int = 6
 @export_range(1, 64) var trail_pool: int = 12
 @export_range(0.0, 10.0) var merge_distance: float = 0.75
+## Our blast radii are 1.25× the original's (normal bomb 2.5 m vs 2.0 m, PO gameplay tuning); the
+## core, shock wave and scorch are drawn at the original's size for the same bomb.
+@export_range(0.1, 2.0) var look_scale: float = 0.8
 ## Blasts at least this wide get the TNT light (original TNT radius 2.9 m).
 @export_range(0.0, 100.0) var tnt_radius: float = 2.75
-@export_range(0.0, 10.0) var smoke_seconds: float = 1.0
-## Smoke grows to this share of the blast radius.
-@export_range(0.0, 4.0) var smoke_scale: float = 1.0
-@export_range(0.0, 1.0) var smoke_alpha: float = 0.55
+## How long a hit victim's white overlay stays.
 @export_range(0.0, 1.0) var flash_seconds: float = 0.08
 ## Point-light energy at the brightest moment of a blast.
 @export_range(0.0, 100.0) var light_energy: float = 9.0
@@ -91,6 +100,9 @@ var _owns_monitor: bool = false
 var _rng := RandomNumberGenerator.new()
 var _scorches: Node3D
 var _scorch_next: int = 0
+var _debris: BlastDebris
+## The one blast drawing the shock-wave distortion (the original's distortion lock).
+var _distort: Dictionary = {}
 static var _scorch_texture: Texture2D
 
 
@@ -106,6 +118,9 @@ func _ready() -> void:
 	_scorches = Node3D.new()
 	_scorches.name = "Scorches"
 	add_child(_scorches)
+	_debris = BlastDebris.new()
+	_debris.low_quality = low_quality
+	add_child(_debris)
 	for i: int in scorch_pool:
 		var decal := Decal.new()
 		decal.texture_albedo = _scorch_image()
@@ -149,6 +164,9 @@ func clear() -> void:
 	for id: int in _flashes.keys():
 		_end_flash(id)
 	_frame_blasts.clear()
+	_distort = {}
+	if _debris != null:
+		_debris.clear()
 	if _scorches != null:
 		for decal: Node in _scorches.get_children():
 			(decal as Decal).visible = false
@@ -169,7 +187,12 @@ func active_particles() -> int:
 	var total: int = 0
 	for entry: Dictionary in _active:
 		total += int(entry.get("particles", 0))
-	return total
+	return total + (_debris.active() if _debris != null else 0)
+
+
+## The blast debris (smoke tendrils, chunks, sparks).
+func debris() -> BlastDebris:
+	return _debris
 
 
 func active_count(kind: Kind) -> int:
@@ -217,31 +240,27 @@ func play_explosion(at: Vector3, radius: float, ice: bool = false) -> bool:
 	var tnt: bool = radius >= tnt_radius
 	var scl: float = _rng.randf_range(SCL_MIN, SCL_MAX) * (TNT_SCL if tnt else 1.0)
 	var node := _take(Kind.EXPLOSION) as Node3D
-	var extras: bool = not low_quality and active_particles() + _emitted(node) <= max_particles
-	var emit_life: float = 0.0
-	for path: NodePath in EMITTERS:
-		emit_life = maxf(emit_life, (node.get_node(path) as GPUParticles3D).lifetime)
 	var entry: Dictionary = {"kind": Kind.EXPLOSION, "node": node, "age": 0.0, "radius": radius,
-		"scl": scl, "tnt": tnt, "extras": extras, "sparked": false, "particles": 0, "emit_life": emit_life,
-		"life": maxf(maxf(scl * LIGHT_INTENSITY[-1].x, FIRE_SECONDS), maxf(smoke_seconds, SPARK_DELAY + emit_life) if extras else 0.0)}
+		"scl": scl, "tnt": tnt, "ice": ice, "particles": 0,
+		"life": maxf(scl * LIGHT_INTENSITY[-1].x, NODE_SECONDS)}
 	node.global_position = at
 	var seed: float = _rng.randf_range(0.0, 100.0)
-	for path: NodePath in [^"Flash", ^"Fire", ^"Smoke"]:
-		var mesh := node.get_node(path) as GeometryInstance3D
-		mesh.set_instance_shader_parameter(&"seed", seed)
-		if path != ^"Smoke":
-			mesh.set_instance_shader_parameter(&"ice", 1.0 if ice else 0.0)
-	var light := node.get_node(^"Light") as OmniLight3D
-	light.light_color = ICE_COLOR if ice else FIRE_COLOR.lerp(Color.WHITE, 0.15)
-	# Plume and debris spread with the blast (their scene is built for a 2 m blast).
-	var spread: float = clampf(radius / 2.0, 0.5, 3.0)
-	for path: NodePath in [^"Plume", ^"Debris"]:
-		(node.get_node(path) as Node3D).scale = Vector3.ONE * spread
-	(node.get_node(^"Debris") as GPUParticles3D).set_meta(&"skip", ice)
-	(node.get_node(^"Smoke") as MeshInstance3D).visible = extras
-	(node.get_node(^"Shock") as MeshInstance3D).visible = extras
+	for path: NodePath in [^"CoreOuter", ^"CoreInner"]:
+		var core := node.get_node(path) as GeometryInstance3D
+		core.set_instance_shader_parameter(&"seed", seed)
+		core.rotation = Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0.0)
+	(node.get_node(^"Light") as OmniLight3D).light_color = ICE_COLOR if ice else LIGHT_COLOR
+	# One blast distorts at a time; TNT takes the distortion over.
+	var shock := node.get_node(^"Shock") as MeshInstance3D
+	shock.visible = false
+	if not low_quality and (tnt or _distort.is_empty() or not _active.has(_distort)):
+		if not _distort.is_empty() and _active.has(_distort):
+			(_distort["node"].get_node(^"Shock") as MeshInstance3D).visible = false
+		_distort = entry
 	node.visible = true
-	_scorch(at, radius * (1.15 if tnt else 1.0), ice)
+	_debris.budget = max_particles - (active_particles() - _debris.active())
+	_debris.emit(at, tnt, ice, max_particles - active_particles())
+	_scorch(at, radius * look_scale * (1.15 if tnt else 1.0), ice)
 	_active.append(entry)
 	_frame_blasts.append({"at": at, "entry": entry})
 	_update_explosion(entry)
@@ -316,6 +335,17 @@ func advance(seconds: float) -> void:
 		elif int(entry["kind"]) in [Kind.HIT_SPARK, Kind.ICE] and float(entry["age"]) >= (node as GPUParticles3D).lifetime:
 			entry["particles"] = 0
 	_age_scorches(dt)
+	if _debris != null:
+		_debris.lights.clear()
+		for entry: Dictionary in _active:
+			if int(entry["kind"]) == Kind.EXPLOSION and entry.has("light"):
+				var light: Vector2 = entry["light"]
+				if light.x > 0.0:
+					_debris.lights.append({"at": (entry["node"] as Node3D).global_position,
+						"radius": light.y * float(entry["light_radius"]), "intensity": light.x * 1.6,
+						"color": ICE_COLOR if bool(entry["ice"]) else LIGHT_COLOR})
+		_debris.budget = max_particles - (active_particles() - _debris.active())
+		_debris.advance(dt)
 	for id: int in _flashes.keys():
 		var flash: Dictionary = _flashes[id]
 		flash["left"] = float(flash["left"]) - dt
@@ -328,62 +358,43 @@ func _update_explosion(entry: Dictionary) -> void:
 	var age: float = float(entry["age"])
 	var scl: float = float(entry["scl"])
 	var radius: float = float(entry["radius"])
+	var big: bool = bool(entry["tnt"])
 	var light: Vector2 = light_at(age, scl)
-	var flash := node.get_node(^"Flash") as MeshInstance3D
-	var light_radius: float = radius * (TNT_LIGHT if bool(entry["tnt"]) else 1.0)
-	var size: float = maxf(light.y * light_radius, 0.01)
+	var light_radius: float = radius * (TNT_LIGHT if big else 1.0)
 	var bright: float = clampf(light.x / PEAK_INTENSITY, 0.0, 1.0)
-	flash.scale = Vector3.ONE * size
-	flash.transparency = 1.0 - bright
-	flash.visible = light.x > 0.0
-	flash.set_instance_shader_parameter(&"heat", bright)
 	var lamp := node.get_node(^"Light") as OmniLight3D
 	lamp.light_energy = light_energy * bright
 	lamp.omni_range = maxf(light_radius * (1.5 + light.y * 6.0), 0.5)
 	lamp.visible = light.x > 0.0
-	# The fireball swells almost at once, then drifts up, cools from white to dull red and fades.
-	var fire := node.get_node(^"Fire") as MeshInstance3D
-	var burn: float = clampf(age / FIRE_SECONDS, 0.0, 1.0)
-	var swell: float = 1.0 - exp(-age / FIRE_GROW_S)
-	fire.visible = burn < 1.0
-	fire.scale = Vector3.ONE * maxf(radius * FIRE_SIZE * swell * (1.0 + 0.35 * burn), 0.01)
-	fire.position = Vector3.UP * radius * FIRE_RISE * burn * burn * 0.5
-	fire.transparency = smoothstep(0.45, 1.0, burn)
-	fire.set_instance_shader_parameter(&"heat", pow(1.0 - burn, 1.6))
-	if not bool(entry["extras"]):
-		return
+	entry["light"] = light
+	entry["light_radius"] = light_radius
+	# The flash's size (the original light radius) and the explosion node's life, for audits.
+	entry["flash_size"] = light.y * light_radius if light.x > 0.0 else 0.0
+	entry["smoke"] = age < NODE_SECONDS
+	# The core (explosion_node.cc Draw): grows as 1 − (1 − t)², fades as (1 − t)^0.8 (^1.4 big).
+	var life: float = CORE_SECONDS_BIG if big else CORE_SECONDS
+	var t: float = age / life
+	var outer := node.get_node(^"CoreOuter") as GeometryInstance3D
+	var inner := node.get_node(^"CoreInner") as GeometryInstance3D
+	outer.visible = t < 1.0
+	inner.visible = t < 1.0
+	if t < 1.0:
+		var o: float = pow(1.0 - t, 1.4 if big else 0.8)
+		var s: float = (1.0 - (1.0 - t) * (1.0 - t)) * radius * look_scale * (2.0 if big else 1.2) * 0.75
+		var c: Color = ICE_CORE_COLOR if bool(entry["ice"]) else CORE_COLOR
+		outer.scale = Vector3.ONE * maxf(0.9 * s, 0.001)
+		inner.scale = Vector3.ONE * maxf(0.54 * s, 0.001)
+		outer.set_instance_shader_parameter(&"tint", Vector3(2.6 * o * c.r, 2.0 * o * c.g, 2.0 * o * c.b))
+		inner.set_instance_shader_parameter(&"tint", Vector3(7.0 * o * c.r, 7.0 * o * c.g, 7.0 * o * c.b))
+	# The shock wave: a ring that spreads flat along the ground while its bend fades.
 	var shock := node.get_node(^"Shock") as MeshInstance3D
-	var wave: float = clampf(age / SHOCK_SECONDS, 0.0, 1.0)
-	shock.visible = wave < 1.0
-	shock.scale = Vector3.ONE * maxf(radius * SHOCK_SIZE * sqrt(wave), 0.01)
-	shock.set_instance_shader_parameter(&"strength", 1.0 - wave)
-	var smoke := node.get_node(^"Smoke") as MeshInstance3D
-	var phase: float = clampf(age / maxf(smoke_seconds, 0.01), 0.0, 1.0)
-	var grow: float = 1.0 - (1.0 - phase) * (1.0 - phase)
-	smoke.scale = Vector3.ONE * maxf(radius * smoke_scale * lerpf(0.3, 1.0, grow), 0.01)
-	smoke.position = Vector3.UP * radius * 0.3 * grow
-	# Hidden behind the fireball at first, darkest as the fire dies, then thinning out.
-	smoke.set_instance_shader_parameter(&"fade", smoke_alpha / 0.55 * smoothstep(0.0, 0.25, phase) * (1.0 - phase))
-	smoke.visible = phase < 1.0
-	if not bool(entry["sparked"]) and age >= SPARK_DELAY:
-		entry["sparked"] = true
-		if active_particles() + _emitted(node) <= max_particles:
-			for path: NodePath in EMITTERS:
-				var emitter := node.get_node(path) as GPUParticles3D
-				if not emitter.get_meta(&"skip", false):
-					emitter.restart()
-			entry["particles"] = _emitted(node)
-	elif bool(entry["sparked"]) and age >= SPARK_DELAY + float(entry["emit_life"]):
-		entry["particles"] = 0
-
-
-## Particles one blast's emitters put out.
-func _emitted(blast: Node) -> int:
-	var total: int = 0
-	for path: NodePath in EMITTERS:
-		var emitter := blast.get_node(path) as GPUParticles3D
-		total += 0 if emitter.get_meta(&"skip", false) else emitter.amount
-	return total
+	var amount: float = 1.0 - DISTORT_FADE * age
+	shock.visible = _distort == entry and amount > 0.0001
+	if shock.visible:
+		amount = pow(amount, 2.2) * 2.0 * (4.0 if big else 0.8)
+		var ms: float = age * 1000.0
+		shock.scale = Vector3(1.0 + 0.02 * ms, 1.0 + 0.0012 * ms, 1.0 + 0.02 * ms) * 0.7 * look_scale
+		shock.set_instance_shader_parameter(&"strength", clampf(0.5 * amount, 0.0, 4.0))
 
 
 ## Lays a scorch mark on the ground under the blast, reusing the oldest one when all are out.
@@ -545,11 +556,6 @@ func _park(node: Node) -> void:
 	elif node is Trail3D:
 		(node as Trail3D).emitting = false
 		(node as Trail3D).clear()
-	else:
-		for path: NodePath in EMITTERS:
-			var emitter := node.get_node_or_null(path) as GPUParticles3D
-			if emitter != null:
-				emitter.emitting = false
 
 
 func _amount(kind: Kind) -> int:
