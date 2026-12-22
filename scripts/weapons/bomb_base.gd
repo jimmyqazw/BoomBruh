@@ -21,6 +21,8 @@ const POP_PEAK: float = 1.3
 @export_range(0.0, 89.0) var launch_elevation_degrees: float = 45.0
 ## Model-space height where the model's fuse leaves the cap; 0 for a bomb without a burning fuse.
 @export var fuse_base: float = 0.0
+## How much of the model below the fuse is polished metal (0..1; the basic bomb's iron shell).
+@export_range(0.0, 1.0) var shell_metal: float = 0.0
 
 @onready var _blast: Area3D = $Blast
 @onready var _blast_sphere: SphereShape3D = $Blast/Collision.shape as SphereShape3D
@@ -40,7 +42,7 @@ var _pop_rest: Dictionary[Node3D, Transform3D] = {}
 func _ready() -> void:
 	var skin: ModelSkin = get_node_or_null(^"Model") as ModelSkin
 	if fuse_base > 0.0 and skin != null:
-		add_child(BombFuse.new(self, skin, fuse_base))
+		add_child(BombFuse.new(self, skin, fuse_base, shell_metal))
 	for child: Node in get_children():
 		if child is Node3D and not (child is CollisionShape3D or child is CollisionObject3D):
 			_pop_rest[child as Node3D] = (child as Node3D).transform
