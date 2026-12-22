@@ -12,10 +12,11 @@ extends Node
 ##   of full health). TNT-sized blasts add the original's second and delayed third boom.
 ## - Pain voice: a hit of hurt_damage or more says voice_hurt; a heavy one (the strong-punch share
 ##   of full health or more, any weapon) says voice_hurt_heavy instead when the table has it.
-## - Fall scream (PO 2026-12-23): only for going off the map, never for a death on land. A live
-##   character off the ground with no floor (world_solid) within void_depth under its head, flying
-##   faster than scream_speed or dropping faster than drop_speed, screams; at most once a second and
-##   never over a scream still playing. Falling out of the arena screams if it was not already.
+## - Fall scream (PO 2026-12-23): only for really going off the map, never for a death on land or
+##   a near miss. A live character off the ground with no floor (world_solid) within void_depth
+##   under its head, dropping faster than drop_speed and already fall_margin below where it last
+##   stood, screams; at most once a second and never over a scream still playing. Flying out over
+##   the edge and landing back is silent. Falling out of the arena screams if it was not already.
 ##   The scream follows the head and sinks away from it at recede_speed while fading by
 ##   recede_fade_db per second, so it sounds farther and farther off. A scream whose character dies
 ##   over solid ground stops.
@@ -45,12 +46,13 @@ const FULL_HEALTH: float = 100.0
 ## Character voice: chance of a grunt on a punch, minimum damage for a pain sound.
 @export_range(0.0, 1.0) var grunt_chance: float = 0.5
 @export_range(0.0, 1000.0) var hurt_damage: float = 10.0
-## Head speed (m/s) above which an airborne character screams (original: speed² > 100).
-@export_range(0.0, 100.0) var scream_speed: float = 10.0
-## Falling speed (m/s) that screams over the void even when not flung.
+## Falling speed (m/s) a fall over the void must reach before it screams.
 @export_range(0.0, 100.0) var drop_speed: float = 4.0
 ## No floor this far (m) under the head counts as over the void.
 @export_range(1.0, 200.0) var void_depth: float = 15.0
+## A fall only screams once the head is this far below where the character last stood (m): by
+## then it cannot get back onto the map.
+@export_range(0.0, 20.0) var fall_margin: float = 1.5
 ## How fast (m/s) the scream sinks away below the head, and how fast (dB/s) it fades.
 @export_range(0.0, 100.0) var recede_speed: float = 6.0
 @export_range(0.0, 60.0) var recede_fade_db: float = 6.0
@@ -450,13 +452,16 @@ func _physics_process(delta: float) -> void:
 			if is_screaming_state(state) and not over_void(body):
 				_hush(state)
 			continue
+		var height: float = body.head().global_position.y
+		if body.footing or not is_finite(float(state["stood"])):
+			state["stood"] = height
 		if body.footing or _clock - float(state["last"]) <= 1.0:
 			continue
 		var velocity: Vector3 = body.head().linear_velocity
-		if not velocity.is_finite():
+		if not velocity.is_finite() or not is_finite(height):
 			continue
-		var flung: bool = velocity.length_squared() > scream_speed * scream_speed and absf(velocity.y) > 0.3
-		if (flung or velocity.y < -drop_speed) and over_void(body):
+		var below: bool = height < float(state["stood"]) - fall_margin
+		if velocity.y < -drop_speed and below and over_void(body):
 			if not is_screaming_state(state):
 				_scream(body)
 			state["last"] = _clock
@@ -467,7 +472,7 @@ func is_screaming_state(state: Dictionary) -> bool:
 
 
 func _scream_state(character: Node3D) -> Dictionary:
-	return {"body": weakref(character), "last": -INF, "until": -INF, "voice": null, "age": 0.0, "level": 0.0, "at": Vector3.INF}
+	return {"body": weakref(character), "last": -INF, "until": -INF, "voice": null, "age": 0.0, "level": 0.0, "at": Vector3.INF, "stood": INF}
 
 
 func _scream(character: Node3D) -> void:

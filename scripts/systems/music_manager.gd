@@ -31,7 +31,7 @@ const MIN_SPEED: float = 0.25
 @export var bgm_dir: String = BGM_DIR
 @export var voice_dir: String = VOICE_DIR
 @export_range(0.0, 5.0) var fade_seconds: float = 0.35
-@export_range(-60.0, 12.0) var music_db: float = -8.0
+@export_range(-60.0, 12.0) var music_db: float = -14.0
 @export_range(-60.0, 12.0) var announcer_db: float = 0.0
 @export_range(0.0, 30.0) var duck_db: float = 6.0
 ## Seconds left at which the final-15 track starts.

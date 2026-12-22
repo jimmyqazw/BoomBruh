@@ -307,7 +307,7 @@ func _cycles() -> void:
 		"freed stacks leave no EventBus listeners and normal time and sound speed")
 
 
-## PO 2026-12-23: the fall scream is for going off the map only, and recedes as it falls.
+## PO 2026-12-23: the fall scream is for really going off the map only, and recedes as it falls.
 func _fall_scream() -> void:
 	var falls: Array[int] = [0]
 	var on_played := func(id: StringName, _usec: int) -> void:
@@ -327,8 +327,17 @@ func _fall_scream() -> void:
 		part.linear_velocity = Vector3(-12.0, 8.0, 0.0)
 	await _frames(60)
 	_check(flung == 0 and falls[0] == 0, "flung or killed over solid ground: no fall scream (%d, %d)" % [flung, falls[0]])
+	# Out of the way: flung far enough, it may still go over the edge later and scream for real.
+	land.queue_free()
+	await _frames(2)
+	falls[0] = 0
 	var bounds: Vector2 = _registry.arena.get_meta(&"bounds_size")
 	var edge := _spaz(Vector3(bounds.x * 0.5 + 4.0, spawn.y + 2.0, 0.0))
+	# A near miss: thrown up over the void, it is silent while still near where it was.
+	for part: RigidBody3D in edge.parts:
+		part.linear_velocity = Vector3(0.0, 7.0, 0.0)
+	await _frames(40)
+	_check(falls[0] == 0, "over the void but not yet %.1f m below where it was: no scream (a near miss)" % _audio.fall_margin)
 	for i: int in 120:
 		if falls[0] > 0:
 			break
@@ -341,7 +350,6 @@ func _fall_scream() -> void:
 	_check(falls[0] == 1 and _audio.is_screaming(edge) and sunk and faded,
 		"falling off the edge screams once, the voice sinks below the head and fades with distance")
 	_audio.played.disconnect(on_played)
-	land.queue_free()
 	edge.queue_free()
 	await _frames(2)
 
