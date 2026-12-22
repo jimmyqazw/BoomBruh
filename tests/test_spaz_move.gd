@@ -23,6 +23,7 @@ func _run() -> void:
 	add_child(floor_body)
 	EventBus.character_jumped.connect(func(_who: Node3D) -> void: _jumps += 1)
 	await _every_direction()
+	await _spin()
 	await _run_and_stop()
 	await _jump()
 	await _bad_tuning()
@@ -52,6 +53,34 @@ func _every_direction() -> void:
 		await _steps(60)
 		_check("walks straight when spawned facing %.1f" % yaw, turned.global_position.x > 0.6 and absf(turned.global_position.z) < 0.1)
 		turned.free()
+
+
+## Circling the stick spins the body as fast as the stick goes, up to dizziness. Measured in the
+## original (bs_probe spin_walk_*, 3 reps): 2 turns a second spin at 12.5 rad/s and 3 at 18.7, and
+## both knock the spinner out dizzy after about 1.1 s.
+func _spin() -> void:
+	for turns: float in [2.0, 3.0]:
+		var body: SpazBody = await _spawn()
+		var pad: ScriptedControlSource = _pad(body)
+		var total: float = 0.0
+		var last: float = NAN
+		var dizzy_at: float = -1.0
+		for step: int in 240:
+			pad.set_move(Vector2.from_angle(TAU * turns * step / 120.0))
+			await _steps(1)
+			var ahead: Vector3 = -body.torso().global_basis.z
+			var yaw: float = atan2(ahead.x, ahead.z)
+			if step >= 30 and dizzy_at < 0.0 and is_finite(last):
+				total += absf(angle_difference(last, yaw))
+			last = yaw
+			if dizzy_at < 0.0 and body.knockout_left > 0.0:
+				dizzy_at = step / 120.0
+		var rate: float = total / maxf(0.01, (dizzy_at if dizzy_at > 0.0 else 2.0) - 0.25)
+		var want: float = TAU * turns
+		_check("circling the stick %d times a second spins at %.1f rad/s (stick %.1f)" % [turns, rate, want], absf(rate - want) < want * 0.15)
+		_check("and gets dizzy after about a second (%.2f s, original 1.1 s)" % dizzy_at, dizzy_at > 0.8 and dizzy_at < 1.5)
+		body.queue_free()
+		await _steps(4)
 
 
 func _run_and_stop() -> void:

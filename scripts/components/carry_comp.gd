@@ -20,9 +20,12 @@ const GRABBABLE_GROUP: StringName = &"grabbable"
 const GRABBABLE_LAYER: int = 1 << 4
 ## Grip point on held bombs and props (prop_node.cc:785-795); characters are held by the torso centre.
 const PROP_HANDLE: Vector3 = Vector3(0.0, -0.17, 0.0)
-## A held body dragged this far from the grip (a wall in between) is lost.
+## The original's hold never breaks by itself (only damage, death, a throw or a teleport end it), so
+## holding someone over a ledge keeps them; only a body wedged this far away is let go, so it is not
+## dragged through a wall.
 const MAX_STRETCH: float = 2.5
-## Stretched this far, a wall between the body and the grip also breaks the hold.
+## A held bomb or prop stretched this far with a wall in between is let go, so a lag spike cannot
+## pull it through a thin wall. Characters are exempt (see MAX_STRETCH).
 const SNAG_STRETCH: float = 0.5
 ## Original pickup timing (spaz_node.cc, 8 ms steps): the catch sphere exists for one step, 9 steps
 ## after the press (kPickupHitboxDelay), and a new grab waits until 44 steps after the last one
@@ -513,7 +516,9 @@ func _in_reach(body: RigidBody3D) -> bool:
 	if not body.global_position.is_finite():
 		return false
 	var stretch: float = body.global_position.distance_to(global_position)
-	return stretch < MAX_STRETCH and (stretch < SNAG_STRETCH or _grip_clear(body))
+	if stretch >= MAX_STRETCH:
+		return false
+	return stretch < SNAG_STRETCH or SpazBody.of(body) != null or _grip_clear(body)
 
 
 func _aim() -> Vector3:

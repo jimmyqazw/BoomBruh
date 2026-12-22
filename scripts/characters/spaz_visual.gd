@@ -10,6 +10,7 @@ const THIGHS: Array[int] = [SpazBody.Part.UPPER_LEG_L, SpazBody.Part.UPPER_LEG_R
 const HIP: Vector3 = Vector3(0.08, -0.19, 0.0)  ## From the torso, low inside the belly
 const LEG_END: Vector3 = Vector3(0.0, 0.0, 0.05)  ## Either end of a leg part
 const HAND: Vector3 = Vector3(0.0, 0.0, -0.07)  ## On the lower arm (P:655)
+const NECK: Vector3 = Vector3(0.0, -0.25, 0.0)  ## On the head (SpazBody J_NECK)
 const BOUNDS: AABB = AABB(Vector3(-1.5, -1.5, -1.5), Vector3(3.0, 3.0, 3.0))
 
 ## Keeps showing the last pose (hitstop).
@@ -25,6 +26,13 @@ var trunk: PackedVector3Array = []
 var pelvis_rest: Transform3D = Transform3D.IDENTITY
 ## How far outside its body a modelled foot stands.
 var foot_out: float = 0.0
+## How far behind their bodies a model's legs and feet are drawn while it stands (developer 2026-12-22).
+## The original's pelvis hangs forward of the ball, and under the plush models' big bellies the legs then
+## look stuck out in front. Only the drawing moves: feet set under the ball would prop a knocked-out body up.
+var leg_back: float = 0.05
+## How large a model's head is drawn (developer 2026-12-22), shrunk toward the neck so it stays on the body.
+## The head body and its hits keep their size.
+var head_scale: float = 0.9
 var pelvis_sway: float = 1.0
 ## A held character part. The drawn hands reach for its two sides and the arms stretch like springs
 ## when they are too short (the plush arms are much shorter than the original's).
@@ -251,6 +259,11 @@ func drawn(index: int) -> Transform3D:
 		pose = _draw_thigh(index)
 	elif not trunk.is_empty() and index - 1 in THIGHS:
 		pose.origin += _over_foot(index - 1)
+	elif not trunk.is_empty() and (index == SpazBody.Part.FOOT_L or index == SpazBody.Part.FOOT_R):
+		pose.origin += _behind()
+	elif not trunk.is_empty() and index == SpazBody.Part.HEAD and head_scale != 1.0:
+		pose.origin += pose.basis * (NECK * (1.0 - head_scale))
+		pose.basis = pose.basis * Basis.from_scale(Vector3.ONE * head_scale)
 	elif spans.has(index):
 		pose = _spanned(pose, spans[index])
 	if swell != 0.0 and (index == SpazBody.Part.TORSO or (index == SpazBody.Part.PELVIS and trunk.is_empty())):
@@ -380,11 +393,20 @@ func _draw_thigh(index: int) -> Transform3D:
 	return _stretched(pose, chest * (HIP * Vector3(out, 1.0, 1.0)) + _over_foot(index), shin * LEG_END + _over_foot(index), LEG_END, -LEG_END)
 
 
-## The modelled feet stand further apart than the foot bodies; the legs go with them.
+## The modelled feet stand further apart than the foot bodies, and further back (leg_back); the legs go with them.
 func _over_foot(thigh: int) -> Vector3:
 	var left: bool = thigh == SpazBody.Part.UPPER_LEG_L
 	var foot: Transform3D = _at(SpazBody.Part.FOOT_L if left else SpazBody.Part.FOOT_R)
-	return foot.basis.x * (-foot_out if left else foot_out) if foot.is_finite() else Vector3.ZERO
+	return (foot.basis.x * (-foot_out if left else foot_out) if foot.is_finite() else Vector3.ZERO) + _behind()
+
+
+## leg_back toward the trunk's back, fading out as the body tips over, so lying feet do not sink into the floor.
+func _behind() -> Vector3:
+	var chest: Transform3D = _at(SpazBody.Part.TORSO)
+	if leg_back == 0.0 or not chest.is_finite():
+		return Vector3.ZERO
+	var upright: float = clampf(chest.basis.y.normalized().dot(Vector3.UP), 0.0, 1.0)
+	return chest.basis.z.normalized() * leg_back * upright
 
 
 ## A point in torso space, moved sideways out of the trunk if it lies inside.

@@ -3,11 +3,12 @@ extends Node
 ## Arenas, bombs, boxes, balls and flags bring their own models (ModelSkin, T-506). Bodies, physics and rules are the
 ## game's own, so mechanics and feel are the real ones.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag|lake] [--bots=0..6]
-##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon|tabby_cat|chubby_penguin] [--mode=res://config/modes/<mode>.tres]
+##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon|tabby_cat|chubby_penguin|googly_penguin] [--mode=res://config/modes/<mode>.tres]
 ## Each arena plays its original matches (config/arena_modes.json): the signature match first, M for the next one.
 ## --match=2 starts with the second; --mode=… keeps one mode on every arena instead.
-## Without --character everyone gets one of the eight characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
+## Without --character everyone gets one of the nine characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
 ## --player=teddy_bear keeps player 1 on that character through every respawn, round and map.
+## P, or the button at the top right, gives player 1 the next character on the spot, and keeps it like --player.
 ## T (or F4) shows or hides the sliders, C (or F5) switches the close camera (tests/play_tuner.gd); --tuner starts with both on.
 ## --quality=low|medium|high picks the model versions to start with (ModelQuality); F6 changes them on the spot.
 ## V opens the panel for the characters' themes, colours and rim light (ThemePicker), Shift+V gives player 1 the next theme.
@@ -15,7 +16,12 @@ extends Node
 ## --grabber makes every bot one that grabs its target, holds it a while and lets go (tests/play_grabber_bot.gd).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin", "googly_penguin"]
+const NAMES: Dictionary[String, String] = {
+	"teddy_bear": "泰迪熊", "plush_penguin": "布偶企鵝", "plush_dog": "布偶狗", "plush_cow": "布偶牛",
+	"plush_cat": "布偶貓", "plush_raccoon": "布偶浣熊",
+	"tabby_cat": "虎斑貓", "chubby_penguin": "胖企鵝", "googly_penguin": "大眼企鵝",
+}
 const CHARACTER_DIR: String = "res://assets/models/characters/%s/%s.glb"
 const PICKER: PackedScene = preload("res://scenes/ui/theme_picker.tscn")
 const TUNER: GDScript = preload("res://tests/play_tuner.gd")
@@ -39,6 +45,7 @@ var _intro: Label
 var _intro_tween: Tween
 var _grabber: bool = false
 var _picker: ThemePicker
+var _switch: Button
 
 
 func _ready() -> void:
@@ -125,6 +132,8 @@ func _skin_character(body: SpazBody) -> void:
 			_cast[who] = _roster[_next_character % _roster.size()]
 			_next_character += 1
 	body.set_meta(&"play_models_character", CHARACTER_DIR % [_cast[who], _cast[who]])
+	if who == "P1" and is_instance_valid(_switch):
+		_show_character()
 	var brain: AIBrain = body.get_node_or_null(^"Brain") as AIBrain
 	if _grabber and brain != null:
 		brain.profile = GRABBER.new() as BotProfile
@@ -206,6 +215,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
+	if key.keycode == KEY_P or key.physical_keycode == KEY_P:
+		next_character()
+		get_viewport().set_input_as_handled()
+		return
 	if key.keycode == KEY_F6:
 		set_quality(wrapi(ModelQuality.level + 1, 0, ModelQuality.SUFFIXES.size()) as ModelQuality.Level)
 		get_viewport().set_input_as_handled()
@@ -266,12 +279,42 @@ func _build_hint() -> void:
 	_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_intro.hide()
 	layer.add_child(_intro)
+	_switch = Button.new()
+	_switch.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_switch.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_switch.position = Vector2(-12, 46)
+	_switch.focus_mode = Control.FOCUS_NONE  # the keys stay with the game
+	_switch.add_theme_font_size_override(&"font_size", 18)
+	_switch.pressed.connect(next_character)
+	layer.add_child(_switch)
+	_show_character()
+
+
+## Player 1 takes the next character on the spot and keeps it through respawns, rounds and maps.
+func next_character() -> void:
+	var now: String = _player_character if not _player_character.is_empty() else _cast.get("P1", CHARACTERS[CHARACTERS.size() - 1])
+	_player_character = CHARACTERS[(CHARACTERS.find(now) + 1) % CHARACTERS.size()]
+	_cast["P1"] = _player_character
+	for node: Node in get_tree().get_nodes_in_group(BODY_GROUP):
+		var body: SpazBody = node as SpazBody
+		if String(body.name).get_slice("_", 0) == "P1":
+			body.set_meta(&"play_models_character", CHARACTER_DIR % [_player_character, _player_character])
+			_dress(body)
+	_picker.refresh()
+	_hint.text = _hint_text()
+	_show_character()
+
+
+func _show_character() -> void:
+	var id: String = _player_character if not _player_character.is_empty() else _cast.get("P1", "")
+	_switch.text = "換角色（P）：%s" % NAMES.get(id, id) if not id.is_empty() else "換角色（P）"
 
 
 ## Name and goal of the match: large for a few seconds, then in the corner.
 func _on_match_started(entry: Dictionary, number: int, count: int) -> void:
 	_match_text = "比賽 %d/%d：%s（M 換比賽）\n" % [number, count, entry.get("title", "")]
 	_hint.text = _hint_text()
+	_show_character()
 	_intro.text = "%s\n%s" % [entry.get("title", ""), entry.get("goal", "")]
 	_intro.modulate.a = 1.0
 	_intro.show()
@@ -284,5 +327,5 @@ func _on_match_started(entry: Dictionary, number: int, count: int) -> void:
 
 
 func _hint_text() -> String:
-	return _match_text + "模型試玩：%s（F2 切換模型／灰盒）　畫質：%s（F6 切換）　B 換場地\nV 角色外觀　T 調校面板　C 近／遠鏡頭\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
+	return _match_text + "模型試玩：%s（F2 切換模型／灰盒）　畫質：%s（F6 切換）　B 換場地\nP 換角色　V 角色外觀　T 調校面板　C 近／遠鏡頭\n移動 WASD／方向鍵　J 出拳　K 跑（按住）　空白鍵 跳　L 抓／丟　I 炸彈" \
 		% ["顯示模型" if _show_models else "顯示灰盒", QUALITY_NAMES[ModelQuality.level]]

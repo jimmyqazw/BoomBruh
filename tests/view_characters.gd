@@ -6,7 +6,7 @@ extends Node3D
 ## Finer versions: add --quality=medium or --quality=high
 ## Pictures (needs a window): -- --shots=/some/folder
 
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin"]
+const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin", "googly_penguin"]
 const PATH: String = "res://assets/models/characters/%s/%s.glb"
 const BODY: PackedScene = preload("res://scenes/characters/player_graybox.tscn")
 const SPACING: float = 1.6
@@ -31,6 +31,8 @@ var _samples: Dictionary[String, int] = {}
 
 
 func _ready() -> void:
+	# The punching hand is drawn at random as in the original; the same draw every run keeps the checks repeatable.
+	seed(518)
 	_run.call_deferred()
 
 

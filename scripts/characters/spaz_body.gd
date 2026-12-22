@@ -140,6 +140,8 @@ var _clock: float = 0.0
 var _glowing: bool = false
 ## Original punch_momentum_angular_ and its rate (spaz_node.cc:2206): builds up while spinning fast.
 var _spin_momentum: float = 0.0
+## Trunk turn rate, smoothed as the original's a_vel_y_smoothed_ (N:2190): picks the punching hand.
+var _turn_smoothed: float = 0.0
 var _spin_momentum_rate: float = 0.0
 var _jolt_head_velocity: Vector3 = Vector3.ZERO
 var _impact_accum: float = 0.0
@@ -363,7 +365,8 @@ func punch() -> bool:
 	if is_limp() or _punch_age < PUNCH_SECONDS:
 		return false
 	_punch_age = 0.0
-	_punch_right = not _punch_right
+	# The hand that leads the turn swings; standing still, either one (N:1178-1184).
+	_punch_right = randf() > 0.5 if absf(_turn_smoothed) < 0.3 else _turn_smoothed > 0.0
 	return true
 
 
@@ -375,6 +378,14 @@ func is_punch_live() -> bool:
 func fist_position() -> Vector3:
 	var arm: int = Part.LOWER_ARM_R if _punch_right else Part.LOWER_ARM_L
 	return _states[arm].transform * _v(0.0, 0.0, 0.07) if not _states.is_empty() else global_position
+
+
+## How fast the swinging fist moves (original punch_velocity: the hit is pushed the way the fist goes).
+func fist_velocity() -> Vector3:
+	if _states.is_empty():
+		return Vector3.ZERO
+	var state: PhysicsDirectBodyState3D = _states[Part.LOWER_ARM_R if _punch_right else Part.LOWER_ARM_L]
+	return state.linear_velocity + state.angular_velocity.cross(fist_position() - state.transform.origin)
 
 
 ## The grab button was pressed: the arms reach out (the catch itself is CarryComponent's).
@@ -531,6 +542,8 @@ func _physics_process(delta: float) -> void:
 	var torso_at: Transform3D = torso_state.transform
 	var velocity: Vector3 = torso_state.linear_velocity
 	var spin: float = torso_state.angular_velocity.y
+	if is_finite(spin):
+		_turn_smoothed = 0.7 * _turn_smoothed + 0.3 * spin
 	var was_footing: bool = footing
 	# The original does not know it is held: a held body has footing when its ball touches something.
 	footing = _has_footing()
@@ -693,6 +706,45 @@ func _cap_speeds() -> void:
 
 
 ## The ball counts as feet. Once it is gone, the trunk lying on the ground does (spazfactory.py:141-155).
+## Another character touching this one's head, torso, pelvis or ball with any of its parts, or null.
+func _touched_by_character() -> SpazBody:
+	for part: int in CORE_COUNT:
+		var state: PhysicsDirectBodyState3D = _states[part]
+		for index: int in state.get_contact_count():
+			var other: SpazBody = SpazBody.of(state.get_contact_collider_object(index))
+			if other != null and other != self and not other.dead and not other.carried and not carried:
+				return other
+	return null
+
+
+## A character walking into this one leans its drive on it: balls pressing on each other only rub (a
+## spinning ball climbs the other instead of pushing), and a runner's arms reach first, so the push is
+## handed over directly, along the way the other walks while this one is ahead of it. Walking back
+## against it cancels the push, so two characters walking into each other stay locked.
+func _take_shove(other: SpazBody) -> void:
+	var heading: Vector3 = Vector3(other._direction.x, 0.0, other._direction.y)
+	var ahead: Vector3 = torso().global_position - other.torso().global_position
+	ahead.y = 0.0
+	if heading.length_squared() < 0.04 or ahead.length_squared() < 0.0001:
+		return
+	var drive: float = minf(1.0, heading.length()) * minf(1.0, other.balance / 100.0)
+	heading = heading.normalized()
+	var facing: float = heading.dot(ahead.normalized())
+	var against: float = clampf(-Vector3(_direction.x, 0.0, _direction.y).dot(heading), 0.0, 1.0)
+	if facing <= 0.3 or against >= 1.0:
+		return
+	# Pushed toward a speed rather than with a set force: a set force either stalls on the ball's hold or,
+	# once the ball rolls, sends the body off as fast as the pusher walks.
+	var goal: float = lerpf(config.shove_walk_speed, config.shove_run_speed, clampf(other.run_gas, 0.0, 1.0)) \
+		* drive * facing * (1.0 - against)
+	var along: float = _states[Part.TORSO].linear_velocity.dot(heading)
+	var force: Vector3 = heading * clampf((goal - along) * config.shove_gain, 0.0, config.shove_force)
+	if force == Vector3.ZERO:
+		return
+	PhysicsServer3D.body_apply_central_force(parts[Part.TORSO].get_rid(), force)
+	PhysicsServer3D.body_apply_central_force(other.parts[Part.TORSO].get_rid(), -force * 0.5)
+
+
 func _has_footing() -> bool:
 	if _ball_size > 0.0:
 		return _ball_contact()
@@ -812,6 +864,14 @@ func _update_roller(velocity: Vector3, out: bool, moving: bool, steps: float) ->
 	for axis: int in 3:
 		PhysicsServer3D.generic_6dof_joint_set_param(motor, axis, PhysicsServer3D.G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY, wheel[axis])
 	var strength: float = snappedf(minf(1.0, balance / 100.0), 0.05)
+	# Standing still, the ball motor holds at zero speed with its full force, which a walker's equal force
+	# cannot beat. Leaning on another character's body gives way, so characters push each other.
+	var idle: bool = _direction.length() < 0.2
+	var leaning: SpazBody = _touched_by_character()
+	var give: float = config.pushed_hold_scale if idle and footing and leaning != null else 1.0
+	if footing and leaning != null:
+		_take_shove(leaning)
+	strength = snappedf(strength * give, 0.05)
 	var torque: float = strength * (config.ice_motor_force if _on_ice else config.motor_force)
 	if torque != _last_motor:
 		_last_motor = torque
@@ -823,7 +883,7 @@ func _update_roller(velocity: Vector3, out: bool, moving: bool, steps: float) ->
 		brake = 1.0
 	elif footing and not out:
 		var amount: float = minf(1.0, _direction.length() * 5.0)
-		brake = (1.0 - amount * amount * amount) * (1.0 - run_gas) * config.brake_idle_scale
+		brake = (1.0 - amount * amount * amount) * (1.0 - run_gas) * config.brake_idle_scale * give
 	brake = snappedf(brake, 0.02)
 	var roller: RID = _joints[J_ROLLER]
 	if brake != _last_brake:
@@ -877,7 +937,7 @@ func _update_stand(torso_at: Transform3D, roller_state: PhysicsDirectBodyState3D
 			_facing = ahead.normalized()
 	var up: Vector3 = Vector3(tilt.x, 1.0, tilt.y).normalized()
 	var behind: float = _body_facing.signed_angle_to(_facing, Vector3.UP)
-	if is_finite(behind) and not is_limp():
+	if is_finite(behind) and not is_limp() and config.body_turn_speed > 0.0:
 		var most: float = config.body_turn_speed * steps * SOURCE_STEP
 		_body_facing = _body_facing.rotated(Vector3.UP, clampf(behind, -most, most)).normalized()
 	else:

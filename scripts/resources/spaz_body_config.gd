@@ -58,6 +58,16 @@ extends Resource
 @export_range(0.0, 1.0) var walk_release: float = 0.9  ## Fitted to the measured original walk stop (0.178 m)
 @export var brake_force: float = 10.0  ## T:237
 @export var brake_idle_scale: float = 0.4  ## T:238
+## A character standing still while another one's body presses on it holds its ball with this share of
+## the motor and brake force, so walking into it pushes it along (1 = the original's full hold).
+@export_range(0.0, 1.0) var pushed_hold_scale: float = 0.1
+## Walking into a character pushes it along at this speed (m/s); running into it, at shove_run_speed
+## (SpazBody._take_shove).
+@export var shove_walk_speed: float = 1.0
+@export var shove_run_speed: float = 2.0
+## Force per m/s the pushed body is short of that speed, and the most force a push gives.
+@export var shove_gain: float = 60.0
+@export var shove_force: float = 40.0
 @export var body_friction: float = 0.36  ## T:247 x dynamics.cc:1117 (0.3 x 1.2)
 @export var roller_friction: float = 1.2  ## scene_v1/dynamics/dynamics.cc:1117
 ## Arms. The original gives limb contacts stiffness 10 and damping 1 (spaz_node.cc:5733), so soft that
@@ -107,7 +117,7 @@ extends Resource
 @export var look_pause: Vector2 = Vector2(1.4, 4.0)  ## Shortest and longest wait between idle looks, seconds
 @export var turn_look: float = 1.0  ## Farthest the head turns ahead of the body, radians (P:907-914)
 @export var head_speed: float = 30.0  ## How fast the head goes to where it should look, per second
-@export var body_turn_speed: float = 14.0  ## Radians per second the body comes round behind the head
+@export var body_turn_speed: float = 0.0  ## Radians per second the body comes round behind the head; 0 = at once, as the original stand body faces the stick each step (N:2972-2995), so circling the stick spins up to max_spin
 @export_range(0.0, 1.0) var idle_stride: float = 0.15  ## Feet drawn together at rest, else the split stance tips the pelvis (original 1, N:2430)
 @export_range(0.0, 1.0) var drawn_pelvis_sway: float = 0.5  ## Share of a hard fold at the waist that a model shows; while walking the belly stays in line with the chest
 @export var step_toe: float = 0.35  ## How far the toes tip up and down in a step, radians
