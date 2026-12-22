@@ -18,6 +18,8 @@ size = Vector3(128, 16, 128)
 
 [node name="Football" type="Node3D"]
 metadata/focus_size = Vector2(29.82, 18.89)
+metadata/camera_spot = Vector3(0.11, 21.12, 22.00)
+metadata/focus_height = Vector2(-3.98, 7.60)
 metadata/bounds_size = Vector2(42.1, 29.77)
 
 [node name="Pitch" type="StaticBody3D" parent="."]

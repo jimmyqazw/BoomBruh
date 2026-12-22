@@ -44,6 +44,11 @@ func _ready() -> void:
 		await _impact()
 	if only == "" or only == "mine":
 		await _mine()
+	if only == "" or only == "pop":
+		await _pop()
+		await _jolt()
+	if only == "" or only == "fuse":
+		await _fuse()
 	if only == "" or only == "stress":
 		await _stress()
 	print("T-202..204 BOMBS %d/%d checks passed" % [_checks - _failures, _checks])
@@ -263,6 +268,106 @@ func _stress() -> void:
 
 
 # ------------------------------------------------------------------ helpers
+## Original Bomb.__init__: the model grows from nothing to 1.3x at 0.2 s and settles at full size
+## at 0.26 s; the collision is full size at once. A pulled-out bomb moves with its owner.
+func _pop() -> void:
+	var holder: SpazBody = _actor(Vector3(0.0, 0.0, 12.0))
+	await _frames(2)
+	_press(&"p1_move_right", true)
+	await _seconds(0.6)
+	var carry: CarryComponent = holder.get_node("Carry") as CarryComponent
+	carry.bomb_scene = BASIC
+	# Speed before the press: pulling the bomb out jolts the torso (see _jolt).
+	var runner: float = holder.torso().linear_velocity.length()
+	_tap(&"p1_bomb")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var bomb: BombBase = carry.held_body() as BombBase
+	_check(bomb != null, "bomb press puts a bomb in the hand")
+	if bomb == null:
+		_press(&"p1_move_right", false)
+		await _clear()
+		return
+	var model: Node3D = bomb.get_node("Model") as Node3D
+	var collision: SphereShape3D = (bomb.get_node("Collision") as CollisionShape3D).shape as SphereShape3D
+	_check(bomb.drawn_scale() < 0.3 and model.scale.x < 0.3 and is_equal_approx(collision.radius, 0.3),
+		"a new bomb starts tiny (%.2f) with a full-size body" % model.scale.x)
+	_check(bomb.linear_velocity.length() > runner * 0.5, "a bomb pulled out while running moves with its owner (%.1f of %.1f m/s)" % [
+		bomb.linear_velocity.length(), runner])
+	await _seconds(0.19 - 2.0 / Engine.physics_ticks_per_second)
+	_check(model.scale.x > 1.05, "it swells past full size near 0.2 s (%.2f)" % model.scale.x)
+	await _seconds(0.1)
+	_check(is_equal_approx(model.scale.x, 1.0) and is_equal_approx(bomb.drawn_scale(), 1.0), "and settles at full size by 0.26 s")
+	_check(is_equal_approx(BombBase.pop_scale(0.1), 0.65) and is_equal_approx(BombBase.pop_scale(0.2), 1.3)
+		and is_equal_approx(BombBase.pop_scale(0.23), 1.15), "the original's size curve: 0 → 1.3 at 0.2 s → 1 at 0.26 s")
+	_press(&"p1_move_right", false)
+	var dropped: BombBase = _bomb(BASIC, Vector3(4.0, 1.0, 12.0))
+	await get_tree().physics_frame
+	_check((dropped.get_node("Model") as Node3D).scale.x < 0.1, "world bombs pop in too")
+	await _clear()
+
+
+## Pulling a bomb out bows the standing body forward on the spot: the head dips toward the hands,
+## the body does not travel forward, and it rights itself standing.
+func _jolt() -> void:
+	var holder: SpazBody = _actor(Vector3(6.0, 0.0, 12.0))
+	await _seconds(1.0)
+	var carry: CarryComponent = holder.get_node("Carry") as CarryComponent
+	carry.bomb_scene = BASIC
+	var rest: Vector3 = holder.torso().global_position
+	var head_rest: Vector3 = holder.head().global_position
+	_tap(&"p1_bomb")
+	await _frames(2)
+	var bomb: BombBase = carry.held_body() as BombBase
+	var facing: Vector3 = (bomb.global_position - rest) if bomb != null else Vector3.ZERO
+	facing.y = 0.0
+	facing = facing.normalized()
+	var bow: float = 0.0
+	for i: int in int(0.6 * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+		bow = maxf(bow, (holder.head().global_position - head_rest).dot(facing))
+	_check(bomb != null and bow > 0.15, "pulling a bomb out bows the head %.2f m toward the hands" % bow)
+	await _seconds(1.0)
+	var travel: Vector3 = holder.torso().global_position - rest
+	_check(Vector2(travel.x, travel.z).length() < 0.05 and absf(travel.y) < 0.1
+		and not (holder.get_node("Ragdoll") as RagdollComponent).is_ragdolled(),
+		"without stepping forward (%.3f m), and it rights itself standing" % Vector2(travel.x, travel.z).length())
+	await _clear()
+
+
+## The fuse burns down from its tip with a spark on it and reaches the cap as the bomb goes off,
+## also when a blast cuts the fuse short (original fuse_length 1 -> 0 over the fuse time).
+func _fuse() -> void:
+	var bomb: BombBase = _bomb(BASIC, Vector3(0.0, 0.3, -12.0))
+	bomb.freeze = true
+	await get_tree().physics_frame
+	var fuse: BombFuse = bomb.get_node_or_null(^"Fuse") as BombFuse
+	_check(fuse != null and fuse.fraction > 0.98, "a basic bomb has a whole, lit fuse")
+	if fuse == null:
+		await _clear()
+		return
+	var tip: Vector3 = fuse.spark_position()
+	await _seconds(bomb.get_fuse_seconds() * 0.5)
+	var share: float = bomb.get_fuse_time_left() / bomb.get_fuse_seconds()
+	_check(absf(fuse.fraction - share) < 0.02, "halfway the fuse is half burnt (%.2f, fuse %.2f)" % [fuse.fraction, share])
+	var middle: Vector3 = fuse.spark_position()
+	_check(middle.y < tip.y or middle.x < tip.x - 0.05, "the spark moves down the cord from the tip (%s -> %s)" % [tip, middle])
+	bomb.chain_detonate()
+	var last: float = 1.0
+	while is_instance_valid(bomb) and bomb.get_fuse_time_left() > 0.0:
+		last = fuse.fraction
+		await get_tree().physics_frame
+	_check(last < 0.2, "a cut-short fuse still burns down to the cap before the blast (%.2f left)" % last)
+	var impact: BombBase = _bomb(IMPACT, Vector3(3.0, 0.3, -12.0))
+	impact.freeze = true
+	var ice: BombBase = _bomb(ICE, Vector3(-3.0, 0.3, -12.0))
+	ice.freeze = true
+	await get_tree().physics_frame
+	_check(impact.get_node_or_null(^"Fuse") == null and ice.get_node_or_null(^"Fuse") != null,
+		"impact bombs have no burning fuse; ice bombs do")
+	await _clear()
+
+
 func _actor(at: Vector3, slot: int = 1) -> SpazBody:
 	var actor: SpazBody = PLAYER.instantiate() as SpazBody
 	(actor.get_node("Movement") as MovementComponent).player_slot = slot

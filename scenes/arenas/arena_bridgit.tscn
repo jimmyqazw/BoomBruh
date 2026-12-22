@@ -14,6 +14,8 @@ size = Vector3(128, 16, 128)
 
 [node name="Bridgit" type="Node3D"]
 metadata/focus_size = Vector2(25.5, 11.2)
+metadata/camera_spot = Vector3(0.35, 17.40, 23.53)
+metadata/focus_height = Vector2(-2.93, 4.39)
 metadata/bounds_size = Vector2(34, 22.5)
 
 [node name="West" type="StaticBody3D" parent="."]

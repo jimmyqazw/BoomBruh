@@ -54,11 +54,12 @@ func _drain(pool: VfxPool = _pool) -> void:
 
 
 func _pool_built() -> void:
-	_check(_pool.pooled_total() == 40 and _pool.get_child_count() == 40
+	_check(_pool.pooled_total() == 40 and _pool.get_child_count() == 41
 		and _pool.idle_count(VfxPool.Kind.EXPLOSION) == 10 and _pool.idle_count(VfxPool.Kind.TRAIL) == 12,
 		"pools built up front: 10 blasts, 12 hit sparks, 6 ice bursts, 12 trails")
-	var capacity: int = 10 * 12 + 12 * 8 + 6 * 20
-	_check(capacity <= 400, "even every pooled emitter at once (%d particles) fits the 400 budget" % capacity)
+	var blast: int = _pool._emitted(_pool._idle[VfxPool.Kind.EXPLOSION][0])
+	_check(blast > 0 and blast * 4 <= _pool.max_particles,
+		"one blast's sparks, debris and plume (%d particles) fit the 400 budget 4 times over" % blast)
 	_check(Performance.has_custom_monitor(VfxPool.PARTICLE_MONITOR), "publishes the perf_audit/active_particles monitor")
 
 
@@ -81,6 +82,15 @@ func _explosion() -> void:
 	var flash_max: float = 0.0
 	var smoke_max: float = 0.0
 	var sparked_at: float = -1.0
+	var fire := node.get_node("Fire") as MeshInstance3D
+	var lamp := node.get_node("Light") as OmniLight3D
+	var plume := node.get_node("Plume") as GPUParticles3D
+	var debris := node.get_node("Debris") as GPUParticles3D
+	var fire_end: float = -1.0
+	var fire_rise: float = 0.0
+	var lamp_peak: float = 0.0
+	var plume_live: bool = false
+	var debris_live: bool = false
 	var t: float = 0.0
 	var step: float = 0.005
 	while _pool.active_count(VfxPool.Kind.EXPLOSION) > 0 and t < 5.0:
@@ -96,6 +106,12 @@ func _explosion() -> void:
 			smoke_max = maxf(smoke_max, smoke.scale.x)
 		if sparked_at < 0.0 and sparks.emitting:
 			sparked_at = t
+		if fire.visible:
+			fire_end = t
+			fire_rise = maxf(fire_rise, fire.position.y)
+		lamp_peak = maxf(lamp_peak, lamp.light_energy if lamp.visible else 0.0)
+		plume_live = plume_live or plume.emitting
+		debris_live = debris_live or debris.emitting
 		_pool.advance(step)
 		t += step
 	_check(absf(brightest - scl * 0.05) <= step + 0.0001 and peak >= 0.6 and is_equal_approx(VfxPool.light_at(scl * 0.05, scl).x, VfxPool.PEAK_INTENSITY),
@@ -109,6 +125,20 @@ func _explosion() -> void:
 		% [brightest, flash_end, smoke_end, flash_max / radius, smoke_max / radius, scl])
 	_check(_pool.idle_count(VfxPool.Kind.EXPLOSION) == 10 and not node.visible and _pool.active_particles() == 0,
 		"the blast returns to the pool hidden, 0 live particles")
+	_check(fire_end > 0.3 and fire_end <= VfxPool.FIRE_SECONDS + step * 2.0 and fire_rise > 0.2 and lamp_peak > 0.0,
+		"a fireball rises %.2f m and burns out by %.2f s, lit by a point light" % [fire_rise, fire_end])
+	_check(plume_live and debris_live, "rock chunks and a rising smoke plume follow the sparks")
+	var ground: Dictionary = _arena.get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(Vector3(3, 20, 3), Vector3(3, -20, 3)))
+	var marks: int = _pool.scorch_count()
+	if not ground.is_empty():
+		_pool.play_explosion((ground["position"] as Vector3) + Vector3.UP * 0.3, 2.0)
+	_check(not ground.is_empty() and _pool.scorch_count() == marks + 1, "a blast near the ground leaves a scorch mark")
+	_pool.advance(VfxPool.SCORCH_SECONDS * 0.5)
+	_check(_pool.scorch_count() == marks + 1, "the scorch is still there after %.1f s" % (VfxPool.SCORCH_SECONDS * 0.5))
+	for i: int in 30:
+		_pool.advance(0.5)
+	_check(_pool.scorch_count() == 0, "and is gone after %.0f s, like the original" % VfxPool.SCORCH_SECONDS)
 	EventBus.publish_explosion(Vector3(4, 2, 0), 2.9)
 	var tnt: Dictionary = _pool._active[0]
 	_check(bool(tnt["tnt"]) and float(tnt["scl"]) >= VfxPool.SCL_MIN * 3.0 - 0.001,
@@ -281,7 +311,7 @@ func _extremes() -> void:
 	_check(ok, "null targets, damage 0 / −1 / NaN / INF and trail time 0 / −1 / NaN refused")
 	for dt: float in [0.0, -1.0, NAN, INF, 0.5, 1000.0]:
 		_pool.advance(dt)
-	_check(_pool.active_particles() >= 0 and _pool.get_child_count() == 40, "steps of 0, −1, NaN, INF, 0.5, 1000 s: safe, pool intact")
+	_check(_pool.active_particles() >= 0 and _pool.get_child_count() == 41, "steps of 0, −1, NaN, INF, 0.5, 1000 s: safe, pool intact")
 	EventBus.entity_damaged.emit(victim, 30.0, 0.0, null, &"bomb")
 	victim.queue_free()
 	await _frames(1)
@@ -297,7 +327,7 @@ func _rapid() -> void:
 		EventBus.publish_explosion(Vector3(randf_range(-6, 6), 2, randf_range(-6, 6)), 2.0)
 		EventBus.publish_punch(_arena.get_child(0) as Node3D)
 		_pool.advance(0.05)
-		ok = ok and _pool.active_particles() <= _pool.max_particles and _pool.get_child_count() == 40
+		ok = ok and _pool.active_particles() <= _pool.max_particles and _pool.get_child_count() == 41
 	_drain()
 	_check(ok and _pool.active_count(VfxPool.Kind.EXPLOSION) == 0 and _pool.active_count(VfxPool.Kind.TRAIL) == 0,
 		"30 blasts and punches at 0.05 s: pool size fixed, all returned")

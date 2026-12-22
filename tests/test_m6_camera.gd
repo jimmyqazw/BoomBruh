@@ -1,5 +1,6 @@
 extends Node3D
-## T-601 R2: dynamic group camera framing, smoothing, edge cases and lifecycle.
+## T-601: the original's follow camera (game_camera.cc): fixed spot with a side pan, aim and field
+## of view from the players' areas of interest, smoothing, aspect fit, lifecycle and edge cases.
 ## GODOT_MCP_RUNTIME=0 godot --headless --fixed-fps 60 --path . res://tests/test_m6_camera.tscn
 
 const SHROOM: PackedScene = preload("res://scenes/arenas/arena_shroom.tscn")
@@ -8,6 +9,7 @@ const WIDE := Vector2i(1280, 720)
 const NARROW := Vector2i(540, 960)
 const ULTRAWIDE := Vector2i(1920, 640)
 const EDGE_MARGIN: float = 0.02
+const HEAD_Y: float = 2.3
 
 var _checks: int = 0
 var _failures: int = 0
@@ -30,12 +32,15 @@ func _run() -> void:
 	_camera = _new_camera()
 	await _frames(2)
 	_empty_arena()
+	_fixed_spot()
 	_groups()
+	_zoom()
+	_radius()
 	_aspects()
 	_smoothing()
-	await _deaths()
+	_pan()
+	await _players_and_bots()
 	_edges()
-	await _blocker()
 	_auto_arena()
 	_extremes()
 	_rapid()
@@ -53,22 +58,32 @@ func _new_camera() -> GroupCamera:
 	return camera
 
 
+## Nobody to frame: aim at the middle of the area-of-interest box with the base 45° × 30°.
 func _empty_arena() -> void:
 	_camera.clear_targets()
 	_camera.snap()
 	var focus: Vector3 = _camera.goal_focus()
-	_check(absf(focus.x) < 0.01 and absf(focus.z) < 0.01 and _camera.goal_distance() > 0.0,
-		"nobody alive: frames the arena focus box centre (d=%.2f)" % _camera.goal_distance())
-	var size: Vector2 = _arena.get_meta(&"focus_size")
-	var y: float = focus.y
-	var corners: Array[Vector3] = []
-	for sx: float in [-0.5, 0.5]:
-		for sz: float in [-0.5, 0.5]:
-			corners.append(Vector3(size.x * sx, y, size.y * sz))
-	_check(_all_visible(corners), "nobody alive: the whole focus box is on screen")
+	var height: Vector2 = _arena.get_meta(&"focus_height")
+	_check(absf(focus.x) < 0.01 and absf(focus.z) < 0.01 and absf(focus.y - (height.x + height.y) * 0.5) < 0.01
+		and _camera.goal_fov().is_equal_approx(GroupCamera.BASE_FOV),
+		"nobody: aims at the box middle with the base 45° x 30° (%s)" % _camera.goal_fov())
 
 
-## Players spread to the focus box corners and centre, 1, 2, 4 and 8 of them.
+## The camera stays at the map's camera spot; only the aim and the field of view follow the players.
+func _fixed_spot() -> void:
+	var spot: Vector3 = _arena.get_meta(&"camera_spot")
+	_camera.clear_targets()
+	_camera.snap()
+	var empty: Vector3 = _camera.global_position
+	var markers: Array[Node3D] = _markers([Vector3(-6, HEAD_Y, 4), Vector3(-4, HEAD_Y, 5)])
+	_camera.snap()
+	var framed: Vector3 = _camera.global_position
+	_check(empty.distance_to(spot) < 0.2 and absf(framed.y - spot.y) < 0.2 and absf(framed.z - spot.z) < 0.2,
+		"the camera stands at the map's spot %s, framing or not (%s, %s)" % [spot, empty, framed])
+	_free_all(markers)
+
+
+## Players spread over the focus box, 1, 2, 4 and 8 of them: every head on screen.
 func _groups() -> void:
 	var size: Vector2 = _arena.get_meta(&"focus_size")
 	var half := Vector3(size.x * 0.4, 0.0, size.y * 0.4)
@@ -77,28 +92,66 @@ func _groups() -> void:
 		Vector3(0, 0, half.z), Vector3(half.x, 0, 0)]
 	var heights: Array[String] = []
 	for count: int in [1, 2, 4, 8]:
-		var markers: Array[Node3D] = _markers(spots.slice(0, count).map(func(p: Vector3) -> Vector3: return p + Vector3(0, 2.3, 0)))
+		var markers: Array[Node3D] = _markers(spots.slice(0, count).map(func(p: Vector3) -> Vector3: return p + Vector3(0, HEAD_Y, 0)))
 		_camera.snap()
 		var points: Array[Vector3] = []
 		for marker: Node3D in markers:
-			points.append(marker.global_position + Vector3(0, 0.59, 0))
-			points.append(marker.global_position - Vector3(0, 0.59, 0))
+			points.append(marker.global_position)
 		_check(_all_visible(points) and _camera.global_position.is_finite(),
-			"%d player(s): every body is on screen (d=%.2f)" % [count, _camera.goal_distance()])
+			"%d player(s): every head is on screen (fov %s)" % [count, _camera.goal_fov()])
 		heights.append("%d:%.1f%%" % [count, _screen_height(markers[0]) * 100.0])
 		_free_all(markers)
 	print("T-601 CHARACTER_SCREEN_HEIGHT %s" % " ".join(heights))
-	var lone: Array[Node3D] = _markers([Vector3(0, 2.3, 0)])
+
+
+## A smaller area-of-interest radius frames the players closer (they look bigger).
+func _radius() -> void:
+	var lone: Array[Node3D] = _markers([Vector3(0, HEAD_Y, 0)])
+	_camera.aoi_radius = 5.0
 	_camera.snap()
-	_check(_screen_height(lone[0]) < 0.35 and _camera.goal_distance() >= _camera.min_distance,
-		"one player keeps the minimum framing (%.1f%% of the height)" % (_screen_height(lone[0]) * 100.0))
+	var original: float = _screen_height(lone[0])
+	_camera.aoi_radius = -1.0
+	_camera.snap()
+	var tuned: float = _screen_height(lone[0])
+	var radius: float = _camera.interest_radius()
+	_check((radius < 5.0) == (tuned > original + 0.005) or is_equal_approx(radius, 5.0),
+		"radius %.1f m: a lone player is %.1f%% of the height (original 5 m: %.1f%%)" % [radius, tuned * 100.0, original * 100.0])
+	# camera_distance below 1 brings the camera itself closer once it is following.
+	var saved: FeelConfig = _camera.feel
+	var gaps: Array[float] = []
+	for share: float in [1.0, 0.6]:
+		_camera.feel = saved.duplicate() as FeelConfig
+		_camera.feel.camera_distance = share
+		_camera.snap()
+		for i: int in 240:
+			_camera.step(1.0 / 60.0)
+		gaps.append(_camera.global_position.distance_to(lone[0].global_position))
+	_check(gaps[1] < gaps[0] * 0.75 and _all_visible([lone[0].global_position]),
+		"camera_distance 0.6 brings the camera from %.1f m to %.1f m, the player still in view" % [gaps[0], gaps[1]])
+	_camera.feel = saved
+	_camera.snap()
 	_free_all(lone)
+
+
+## Close together the view narrows; spread apart it widens (zoom by field of view, never by moving).
+func _zoom() -> void:
+	var close: Array[Node3D] = _markers([Vector3(-0.5, HEAD_Y, 0), Vector3(0.5, HEAD_Y, 0)])
+	_camera.snap()
+	var near: Vector2 = _camera.goal_fov()
+	var near_spot: Vector3 = _camera.global_position
+	_free_all(close)
+	var far: Array[Node3D] = _markers([Vector3(-9, HEAD_Y, -6), Vector3(9, HEAD_Y, 6)])
+	_camera.snap()
+	var wide: Vector2 = _camera.goal_fov()
+	_check(wide.x > near.x + 5.0 and wide.y > near.y + 3.0 and absf(_camera.global_position.z - near_spot.z) < 0.2,
+		"spread players open the view (%s -> %s) without moving the camera closer" % [near, wide])
+	_free_all(far)
 
 
 func _aspects() -> void:
 	var size: Vector2 = _arena.get_meta(&"focus_size")
-	var spots: Array[Vector3] = [Vector3(-size.x * 0.4, 2.3, 0), Vector3(size.x * 0.4, 2.3, 0),
-		Vector3(0, 2.3, -size.y * 0.4), Vector3(0, 2.3, size.y * 0.4)]
+	var spots: Array[Vector3] = [Vector3(-size.x * 0.4, HEAD_Y, 0), Vector3(size.x * 0.4, HEAD_Y, 0),
+		Vector3(0, HEAD_Y, -size.y * 0.4), Vector3(0, HEAD_Y, size.y * 0.4)]
 	var markers: Array[Node3D] = _markers(spots)
 	for aspect: Vector2i in [NARROW, ULTRAWIDE, WIDE]:
 		_view.size = aspect
@@ -106,31 +159,27 @@ func _aspects() -> void:
 		var points: Array[Vector3] = []
 		for marker: Node3D in markers:
 			points.append(marker.global_position)
-		var axis: String = "height" if _camera.keep_aspect == Camera3D.KEEP_HEIGHT else "width"
-		_check(_all_visible(points), "%dx%d: four spread players fit (keeps %s, fov %.0f)" % [aspect.x, aspect.y, axis, _camera.fov])
-	_view.size = NARROW
-	_camera.snap()
-	var narrow: bool = _camera.keep_aspect == Camera3D.KEEP_WIDTH and is_equal_approx(_camera.fov, 45.0)
+		_check(_all_visible(points), "%dx%d: four spread players fit (fov %.0f)" % [aspect.x, aspect.y, _camera.fov])
 	_view.size = WIDE
 	_camera.snap()
-	_check(narrow and _camera.keep_aspect == Camera3D.KEEP_HEIGHT and is_equal_approx(_camera.fov, 30.0),
-		"the tighter base axis is chosen per aspect")
 	_free_all(markers)
 
 
-## Expanding to a far player is faster than shrinking back (0.12 s vs 0.35 s half-lives).
+## The view widens 2.5× faster than it narrows (fov_speed_out 0.0025 / fov_speed_in 0.001 per ms).
 func _smoothing() -> void:
-	var markers: Array[Node3D] = _markers([Vector3(0, 2.3, 0)])
+	var markers: Array[Node3D] = _markers([Vector3(0, HEAD_Y, 0)])
 	_camera.snap()
-	var near: float = _camera.current_distance()
-	var far: Array[Node3D] = _markers([Vector3(8.0, 2.3, 5.0)])
+	var near: float = _camera.current_fov().x
+	var far: Array[Node3D] = _markers([Vector3(8.0, HEAD_Y, 5.0)])
 	var out_steps: int = _steps_to_close(near)
-	var wide: float = _camera.current_distance()
+	var wide: float = _camera.current_fov().x
 	_free_all(far)
 	var in_steps: int = _steps_to_close(wide)
 	var ratio: float = float(in_steps) / maxf(1.0, float(out_steps))
-	_check(wide > near + 1.0 and ratio > 2.0 and ratio < 3.6,
-		"zooming out is %.1f× faster than zooming in (%d vs %d frames to 90%%)" % [ratio, out_steps, in_steps])
+	_check(wide > near + 3.0 and ratio > 2.0 and ratio < 3.2,
+		"widening is %.1f× faster than narrowing (%d vs %d frames to 90%%)" % [ratio, out_steps, in_steps])
+	_check(is_equal_approx(GroupCamera.fov_half_life(true), log(2.0) / 2.5) and is_equal_approx(GroupCamera.fov_half_life(false), log(2.0)),
+		"field of view half-lives from the original speeds")
 	_check(is_equal_approx(GroupCamera.ease_alpha(0.12, 0.12), 0.5) and GroupCamera.ease_alpha(0.0, 0.3) == 0.0
 		and GroupCamera.ease_alpha(-1.0, 0.3) == 0.0 and GroupCamera.ease_alpha(0.1, 0.0) == 1.0
 		and GroupCamera.ease_alpha(NAN, 0.3) == 0.0 and GroupCamera.ease_alpha(0.1, INF) == 0.0,
@@ -138,44 +187,71 @@ func _smoothing() -> void:
 	_free_all(markers)
 
 
-## Steps of 1/60 s until 90% of the gap from `start` to the goal is closed.
+## Steps of 1/60 s until 90% of the field-of-view gap from `start` is closed.
 func _steps_to_close(start: float) -> int:
 	_camera.step(0.0)
-	var goal: float = _camera.goal_distance()
-	for i: int in 600:
+	var goal: float = _camera.goal_fov().x
+	for i: int in 900:
 		_camera.step(1.0 / 60.0)
-		if absf(_camera.current_distance() - goal) <= absf(goal - start) * 0.1:
+		if absf(_camera.current_fov().x - goal) <= absf(goal - start) * 0.1:
 			return i + 1
-	return 600
+	return 900
 
 
-func _deaths() -> void:
+## Players off to one side pull the camera along sideways, at most 9 m from its spot.
+func _pan() -> void:
+	var spot: Vector3 = _arena.get_meta(&"camera_spot")
+	var markers: Array[Node3D] = _markers([Vector3(8, HEAD_Y, 0), Vector3(9, HEAD_Y, 2)])
+	_camera.snap()
+	for i: int in 240:
+		_camera.step(1.0 / 60.0)
+	var x: float = _camera.global_position.x - spot.x
+	_check(x > 1.0 and x <= GroupCamera.PAN_MAX + 0.5, "players on the right pan the camera right (%.2f m)" % x)
+	_free_all(markers)
+	_camera.snap()
+
+
+## Players are framed, bots are not; a dead player stays framed until the body is removed.
+func _players_and_bots() -> void:
 	var tracker: GroupCamera = _camera
+	tracker.clear_targets()
 	tracker.track_spawns = true
 	var player := PLAYER.instantiate() as SpazBody
 	add_child(player)
 	player.global_position = Vector3(6.0, 2.4, 4.0)
+	var bot := PLAYER.instantiate() as SpazBody
+	var brain := Node.new()
+	brain.name = "Brain"
+	bot.add_child(brain)
+	add_child(bot)
+	bot.global_position = Vector3(-6.0, 2.4, 4.0)
 	await _frames(1)
 	EventBus.publish_character_spawned(player, 1)
-	_check(tracker.live_targets().has(player), "EventBus.character_spawned adds the character")
+	EventBus.publish_character_spawned(bot, 2)
+	_check(tracker.live_targets().size() == 1 and tracker.live_targets().has(player), "a spawned player is framed, a bot is not")
+	var second := PLAYER.instantiate() as SpazBody
+	add_child(second)
+	second.global_position = Vector3(-3.0, 2.4, 0.0)
+	tracker.lead_seat = 1
+	EventBus.publish_character_spawned(second, 3)
+	_check(not tracker.live_targets().has(second), "with lead_seat 1, a second player is left out of the shot")
+	tracker.lead_seat = 0
+	EventBus.publish_character_spawned(second, 3)
+	_check(tracker.live_targets().has(second), "with lead_seat 0 every player is framed, as the original")
+	tracker.remove_target(second)
+	second.queue_free()
 	tracker.snap()
-	var framed: Vector3 = tracker.goal_focus()
-	var health := player.get_node("Health") as HealthComponent
-	health.is_dead = true
-	tracker.step(1.0 / 60.0)
-	_check(tracker.live_targets().is_empty() and absf(tracker.goal_focus().x) < 0.01 and absf(framed.x) > 1.0,
-		"the last player dying returns the goal to the arena framing")
-	var before: float = tracker.current_distance()
-	tracker.step(1.0 / 60.0)
-	_check(tracker.current_distance() > before and tracker.current_distance() < tracker.goal_distance(),
-		"the return is smooth, not a cut")
-	health.is_dead = false
+	var head: Vector3 = player.head().global_position
+	_check(_all_visible([head]), "the player's head is on screen")
+	(player.get_node("Health") as HealthComponent).is_dead = true
 	EventBus.publish_character_died(player, null)
-	_check(tracker.live_targets().is_empty(), "EventBus.character_died removes the character")
+	tracker.step(1.0 / 60.0)
+	_check(tracker.live_targets().has(player), "a dead player's body stays framed")
 	player.queue_free()
+	bot.queue_free()
 	await _frames(1)
 	tracker.step(1.0 / 60.0)
-	_check(tracker.live_targets().is_empty() and tracker.global_position.is_finite(), "a freed target is dropped safely")
+	_check(tracker.live_targets().is_empty() and tracker.global_position.is_finite(), "a removed body is dropped safely")
 	tracker.track_spawns = false
 
 
@@ -184,12 +260,12 @@ func _edges() -> void:
 	var falling: Array[Node3D] = _markers([Vector3(size.x * 2.0, -40.0, size.y * 2.0)])
 	_camera.snap()
 	var focus: Vector3 = _camera.goal_focus()
-	_check(absf(focus.x) <= size.x * 0.5 + 0.01 and absf(focus.z) <= size.y * 0.5 + 0.01 and _camera.global_position.is_finite(),
-		"a player falling off the edge keeps the centre inside the focus box")
+	_check(focus.is_finite() and absf(focus.x) <= size.x * 0.5 + 0.01 and _camera.global_position.is_finite(),
+		"a player falling far off the edge: the aim stays inside the box (%s)" % focus)
 	_free_all(falling)
-	var same: Array[Node3D] = _markers([Vector3(1, 2.3, 1), Vector3(1, 2.3, 1), Vector3(1, 2.3, 1)])
+	var same: Array[Node3D] = _markers([Vector3(1, HEAD_Y, 1), Vector3(1, HEAD_Y, 1), Vector3(1, HEAD_Y, 1)])
 	_camera.snap()
-	_check(_camera.global_position.is_finite() and _camera.goal_distance() > 0.0, "players stacked on one spot: no zero-size failure")
+	_check(_camera.global_position.is_finite() and _camera.fov >= 5.0, "players stacked on one spot: no zero-size failure")
 	_free_all(same)
 	var bare := Node3D.new()
 	add_child(bare)
@@ -197,7 +273,7 @@ func _edges() -> void:
 	_camera.snap()
 	_camera.arena = null
 	_camera.snap()
-	_check(_camera.global_position.is_finite() and _camera.goal_distance() > 0.0, "an arena without focus_size, or none: still finite")
+	_check(_camera.global_position.is_finite() and _camera.fov >= 5.0, "an arena without focus_size, or none: still finite")
 	bare.queue_free()
 	_camera.arena = _arena
 
@@ -220,75 +296,28 @@ func _auto_arena() -> void:
 	off.queue_free()
 
 
-## A layer-8 camera_blocker wall in the line of sight moves the camera to the backup angle.
-func _blocker() -> void:
-	_camera.clear_targets()
-	_camera.snap()
-	var wall := StaticBody3D.new()
-	wall.collision_layer = 1 << 7
-	wall.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(40.0, 0.4, 40.0)
-	shape.shape = box
-	wall.add_child(shape)
-	var normal: Vector3 = _camera.global_position
-	add_child(wall)
-	var mid: Vector3 = (_camera.goal_focus() + normal) * 0.5
-	wall.global_position = mid
-	await _frames(2)
-	_camera.snap()
-	var blocked: bool = _camera.using_backup()
-	var beside: bool = _camera.global_position.y < wall.global_position.y and _camera.global_position.is_finite()
-	_check(blocked and beside, "a camera_blocker in the way: backup angle, camera kept in front of the blocker")
-	wall.queue_free()
-	await _frames(2)
-	_camera.snap()
-	_check(not _camera.using_backup() and _camera.global_position.is_equal_approx(normal), "blocker gone: back to the normal spot")
-
-
 func _extremes() -> void:
 	_check(not _camera.add_target(null), "add_target(null) is refused")
 	_camera.remove_target(null)
-	var markers: Array[Node3D] = _markers([Vector3(-3, 2.3, 0), Vector3(3, 2.3, 0)])
+	var markers: Array[Node3D] = _markers([Vector3(-3, HEAD_Y, 0), Vector3(3, HEAD_Y, 0)])
 	var camera := _camera
-	var saved: Array = [camera.feel, camera.base_hfov, camera.base_vfov, camera.min_distance, camera.max_distance, camera.min_frame_size]
-	camera.feel = null
+	camera.snap()
+	camera.aoi_radius = 0.001
 	camera.snap()
 	var ok: bool = camera.global_position.is_finite()
-	var tuned := FeelConfig.new()
-	tuned.padding_margin = NAN
-	camera.feel = tuned
+	camera.aoi_radius = 500.0
 	camera.snap()
-	ok = ok and camera.global_position.is_finite()
-	tuned.padding_margin = -5.0
-	camera.snap()
-	ok = ok and camera.global_position.is_finite()
-	_check(ok, "no FeelConfig, NaN or negative padding: finite")
-	camera.feel = saved[0]
-	camera.base_hfov = 0.0
-	camera.base_vfov = 999.0
-	camera.snap()
-	ok = camera.global_position.is_finite()
-	camera.base_hfov = 170.0
-	camera.base_vfov = 1.0
-	camera.min_distance = 300.0
-	camera.max_distance = 0.0
-	camera.snap()
-	ok = ok and camera.global_position.is_finite()
-	camera.min_frame_size = 0.0
-	camera.snap()
-	ok = ok and camera.global_position.is_finite()
-	_check(ok, "extreme FOVs, min > max distance and zero frame size: finite")
-	camera.base_hfov = saved[1]
-	camera.base_vfov = saved[2]
-	camera.min_distance = saved[3]
-	camera.max_distance = saved[4]
-	camera.min_frame_size = saved[5]
-	camera.snap()
+	ok = ok and camera.global_position.is_finite() and camera.fov <= 179.0
+	camera.aoi_radius = -1.0
+	var saved: FeelConfig = camera.feel
+	camera.feel = null
+	ok = ok and is_equal_approx(camera.interest_radius(), 5.0)
+	camera.feel = saved
+	ok = ok and is_equal_approx(camera.interest_radius(), saved.camera_aoi_radius)
+	_check(ok, "area-of-interest radius 0.001 and 500: finite; it comes from FeelConfig, else the original 5")
 	for dt: float in [0.0, -1.0, NAN, INF, 0.5, 1000.0]:
 		camera.step(dt)
-	_check(camera.global_position.is_finite() and camera.current_distance() > 0.0, "steps of 0, -1, NaN, INF, 0.5 and 1000 s: finite")
+	_check(camera.global_position.is_finite() and camera.current_fov().is_finite(), "steps of 0, -1, NaN, INF, 0.5 and 1000 s: finite")
 	var scale: float = Engine.time_scale
 	Engine.time_scale = 0.0
 	camera._process(1.0 / 60.0)
@@ -296,13 +325,11 @@ func _extremes() -> void:
 	camera._process(1.0 / 60.0)
 	Engine.time_scale = scale
 	_check(camera.global_position.is_finite(), "time_scale 0 and 0.32: finite (real-time easing)")
-	_check(is_equal_approx(camera.view_tangents(0.0).x, camera.view_tangents(-1.0).x)
-		and camera.view_tangents(NAN).is_finite(), "zero, negative and NaN aspect fall back to the base view")
 	_free_all(markers)
 
 
 func _rapid() -> void:
-	var markers: Array[Node3D] = _markers([Vector3(-4, 2.3, 2), Vector3(5, 2.3, -3)])
+	var markers: Array[Node3D] = _markers([Vector3(-4, HEAD_Y, 2), Vector3(5, HEAD_Y, -3)])
 	var ok: bool = true
 	for i: int in 30:
 		if i % 2 == 0:
@@ -310,7 +337,7 @@ func _rapid() -> void:
 		else:
 			_camera.add_target(markers[1])
 		_camera.step(0.05)
-		ok = ok and _camera.global_position.is_finite() and _camera.current_distance() > 0.0
+		ok = ok and _camera.global_position.is_finite() and _camera.current_fov().x > 0.0
 	_check(ok and _camera.live_targets().size() == 2, "30 add/remove toggles at 0.05 s: consistent and finite")
 	_free_all(markers)
 

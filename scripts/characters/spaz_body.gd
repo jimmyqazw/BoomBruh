@@ -42,6 +42,10 @@ const LAYER_LIMB: int = 1 << 3
 const MASK_CORE: int = 1 | 1 << 2 | 1 << 4
 const MASK_LIMB: int = 1 | 1 << 2 | 1 << 4
 const SOURCE_STEP: float = 0.008
+## The bow springs back at about 1.8 rocks a second with a little bounce.
+const NOD_STIFFNESS: float = 130.0
+const NOD_DAMPING: float = 8.0
+const NOD_MAX: float = 0.6
 const MAX_SPEED: float = 60.0
 const FULL_DENSITY: float = 5.0  ## rigid_body.cc:747
 const PUNCH_SECONDS: float = 0.28
@@ -85,6 +89,9 @@ var run_input: float = 0.0
 var parts: Array[RigidBody3D] = []
 var knockout_left: float = 0.0
 var balance: float = 0.0  ## 0..255 like the original
+## Forward bow of the stance (radians), sprung back to 0: the body rocks on the spot (see nod_kick).
+var nod: float = 0.0
+var _nod_speed: float = 0.0
 var footing: bool = false
 var run_gas: float = 0.0
 ## Fall speed of the last touchdown, for landing sounds. Read and cleared by MovementComponent.
@@ -95,6 +102,8 @@ var jump_push: float = 0.3
 var punch_extension: float = 0.7
 var ice_friction: float = 0.11
 var dead: bool = false
+## Seconds since `dead` turned true; drives the charring and the shrink before removal (N:4740-4760).
+var dead_age: float = 0.0
 var frozen: bool = false
 ## Held in the air by another character.
 var carried: bool = false
@@ -533,6 +542,9 @@ func _physics_process(delta: float) -> void:
 	var step: float = minf(delta, 0.05)
 	var steps: float = step / SOURCE_STEP
 	_clock += step
+	dead_age = dead_age + step if dead else 0.0
+	if visual != null:
+		visual.set_dead_look(dead_age if dead else -1.0, frozen)
 	_breath = 0.0 if move_input != Vector2.ZERO or is_limp() else fposmod(_breath + config.breath_rate * step, TAU)
 	_jump_left = maxf(0.0, _jump_left - step)
 	_punch_age += step
@@ -909,6 +921,21 @@ func _update_roller(velocity: Vector3, out: bool, moving: bool, steps: float) ->
 
 
 ## The invisible stand body the torso is pulled upright to (N:2874-3070).
+## Starts a forward bow of the stance at `speed` rad/s; it springs back by itself. The feet stay put.
+func nod_kick(speed: float) -> void:
+	if is_finite(speed) and not dead and not is_limp():
+		_nod_speed += speed
+
+
+func _step_nod(dt: float) -> void:
+	if not is_finite(dt) or dt <= 0.0 or dead or is_limp():
+		nod = 0.0
+		_nod_speed = 0.0
+		return
+	_nod_speed += (-nod * NOD_STIFFNESS - _nod_speed * NOD_DAMPING) * dt
+	nod = clampf(nod + _nod_speed * dt, -NOD_MAX, NOD_MAX)
+
+
 func _update_stand(torso_at: Transform3D, roller_state: PhysicsDirectBodyState3D, spin: float, moving: bool, steps: float) -> Transform3D:
 	var ball_velocity: Vector3 = roller_state.linear_velocity
 	_accel = ((ball_velocity - _previous_velocity) / steps).lerp(_accel, pow(0.9 if _on_ice else 0.7, steps))
@@ -947,7 +974,8 @@ func _update_stand(torso_at: Transform3D, roller_state: PhysicsDirectBodyState3D
 	var height: float = roller_state.transform.origin.y + 0.2
 	var stand_at: Transform3D = Transform3D(basis_now, Vector3(torso_at.origin.x, height, torso_at.origin.z))
 	var sway: float = sin(_roll - PI) * lerpf(config.idle_sway, 0.09, run_gas)
-	var swayed: Basis = basis_now * Basis(Vector3(0.0, 0.70710678, -0.70710678), sway)
+	_step_nod(steps * SOURCE_STEP)
+	var swayed: Basis = basis_now * Basis(Vector3.RIGHT, nod) * Basis(Vector3(0.0, 0.70710678, -0.70710678), sway)
 	PhysicsServer3D.body_set_state(_stand, PhysicsServer3D.BODY_STATE_TRANSFORM, Transform3D(swayed, stand_at.origin))
 	var missing: float = 1.0 - balance / 255.0
 	var strength: float = (1.0 - missing * missing * missing * missing) * (config.stand_scale_holding if is_holding() else config.stand_scale)

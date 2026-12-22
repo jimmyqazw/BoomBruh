@@ -53,6 +53,8 @@ func _controls() -> void:
 	_tap(&"p1_bomb")
 	await _steps(4)
 	_check(carry.held_body() == null, "player 1 input does not arm player 2")
+	# Following the grip, not the bow on pulling it out (checked in test_m2_bombs).
+	carry.pull_nod_speed = 0.0
 	_tap(&"p2_bomb")
 	await _steps(4)
 	var bomb: BombBase = carry.held_body() as BombBase
@@ -101,7 +103,8 @@ func _throws() -> void:
 		"opposite yaw rates add opposite tangential velocity")
 	_check(_landings.size() == 5 and _landings[1].z < _landings[0].z - 2.0
 		and _landings[2].z < _landings[0].z - 0.5
-		and _landings[3].x < -0.05 and _landings[4].x > 0.05, "running, jumping, and spin produce distinct landings")
+		and _landings[3].x < _landings[0].x - 0.05 and _landings[4].x > _landings[0].x + 0.05,
+		"running, jumping, and spin produce distinct landings")
 	for speed: float in [0.0, -500.0, 999999.0]:
 		var launch: Vector3 = await _sample_throw(Vector3.ZERO, 0.0, speed)
 		_check(launch.is_finite() and launch.length() <= 120.1
@@ -113,6 +116,8 @@ func _sample_throw(velocity: Vector3, yaw: float, speed: float, record_landing: 
 	var movement: MovementComponent = actor.get_node("Movement") as MovementComponent
 	movement.set_physics_process(false)
 	var carry: CarryComponent = actor.get_node("Carry") as CarryComponent
+	# Throw maths only: no bow on pulling the bomb out (that is checked in test_m2_bombs).
+	carry.pull_nod_speed = 0.0
 	await _steps(60)
 	_tap(AUDIT_ACTION)
 	await _steps(60)

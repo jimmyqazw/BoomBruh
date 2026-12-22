@@ -974,17 +974,17 @@ func _sc_av_rules() -> String:
 	view.add_child(camera)
 	camera.current = true
 	await _frames(2, false)
-	var base: Vector2 = camera.view_tangents(-1.0)
-	av["fov_x"] = rad_to_deg(2.0 * atan(base.x))
-	av["fov_y"] = rad_to_deg(2.0 * atan(base.y))
-	av["zoom_out_half_s"] = camera.expand_half_life
-	av["zoom_in_half_s"] = camera.shrink_half_life
+	camera.snap()
+	av["fov_x"] = camera.goal_fov().x
+	av["fov_y"] = camera.goal_fov().y
+	av["zoom_out_half_s"] = GroupCamera.fov_half_life(true)
+	av["zoom_in_half_s"] = GroupCamera.fov_half_life(false)
 	var lone := _av_marker(Vector3(0, 2.3, 0), camera)
 	camera.snap()
-	var near: float = camera.current_distance()
+	var near: float = camera.current_fov().x
 	var far := _av_marker(Vector3(8, 2.3, 5), camera)
 	var out_steps: int = _av_steps(camera, near)
-	var wide: float = camera.current_distance()
+	var wide: float = camera.current_fov().x
 	camera.remove_target(far)
 	far.queue_free()
 	var in_steps: int = _av_steps(camera, wide)
@@ -1062,15 +1062,15 @@ func _av_marker(at: Vector3, camera: GroupCamera) -> Node3D:
 	return marker
 
 
-## Frames of 1/60 s until 90% of the distance gap is closed.
+## Frames of 1/60 s until 90% of the field-of-view gap is closed.
 func _av_steps(camera: GroupCamera, start: float) -> int:
 	camera.step(0.0)
-	var goal: float = camera.goal_distance()
-	for i: int in 600:
+	var goal: float = camera.goal_fov().x
+	for i: int in 900:
 		camera.step(1.0 / 60.0)
-		if absf(camera.current_distance() - goal) <= absf(goal - start) * 0.1:
+		if absf(camera.current_fov().x - goal) <= absf(goal - start) * 0.1:
 			return i + 1
-	return 600
+	return 900
 
 
 ## Plays one pooled blast with a fixed light scale and times its flash, smoke and sparks.

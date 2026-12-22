@@ -84,10 +84,24 @@
 			"key": "punch_run_impulse",
 			"value": 5.5,
 			"original": 11.0
+		},
+		"camera_aoi_radius": {
+			"label": "鏡頭貼多近（越小人越大，原版 5）",
+			"file": "config/feel_config.tres",
+			"key": "camera_aoi_radius",
+			"value": 2.8,
+			"original": 5.0
+		},
+		"camera_distance": {
+			"label": "鏡頭距離（原版 1，越小越近、越跟著你）",
+			"file": "config/feel_config.tres",
+			"key": "camera_distance",
+			"value": 0.75,
+			"original": 1.0
 		}
 	},
 	"saved_at": "2026-12-22 01:45:48",
 	"last_change": [
-		"跑步拳擊退力道 6.5 → 5.5"
+		"鏡頭關注半徑 3.5 → 2.8、鏡頭距離 1 → 0.75（更近、更跟著玩家 1）"
 	]
 }

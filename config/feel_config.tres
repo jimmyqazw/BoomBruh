@@ -40,3 +40,5 @@ ice_friction = 0.11
 hitstop_duration = 0.035
 camera_shake_max = 0.15
 padding_margin = 1.0
+camera_aoi_radius = 2.8
+camera_distance = 0.75

@@ -39,6 +39,8 @@ const PICKUP_COOLDOWN: float = 44.0 * 0.008
 const CHARACTER_HOLD_HEIGHT: float = 0.95
 const CHARACTER_HOLD_BACK: float = 0.1
 
+## How fast (rad/s, per kg of bomb) pulling a bomb out starts the body bowing forward; 0 turns it off.
+@export_range(0.0, 20.0) var pull_nod_speed: float = 6.5
 @export var bomb_scene: PackedScene = DEFAULT_BOMB
 @export var spin_inherit_ratio: float = 1.0
 
@@ -297,10 +299,21 @@ func _spawn_bomb() -> void:
 	parent.add_child(bomb)
 	if not _usable(bomb):
 		return
+	# Original drop_bomb: the new bomb moves with its owner, so it does not trail behind a runner.
+	bomb.linear_velocity = _actor.torso().linear_velocity
+	_pull_jolt(bomb)
 	_owned_bombs.append(bomb)
 	if _usable(_status):
 		_status.consume_bomb(scene)
 	_attach(bomb)
+
+
+## In the original the new bomb appears at the chest (position_forward, N:7680) and the hold spring
+## yanks it up into the hands, so pulling one out rocks the body. Ours appears in the hands, so the
+## stance bows forward on the spot instead and springs back (SpazBody.nod_kick): no step forward.
+func _pull_jolt(bomb: RigidBody3D) -> void:
+	if is_finite(bomb.mass):
+		_actor.nod_kick(clampf(bomb.mass, 0.0, 10.0) * pull_nod_speed)
 
 
 func _attach(body: RigidBody3D) -> void:

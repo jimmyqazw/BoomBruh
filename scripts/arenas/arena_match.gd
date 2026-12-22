@@ -32,7 +32,7 @@ func _start_match(id: StringName, map: Node3D) -> void:
 	if look != null:
 		var world := match_loop.get_node("WorldEnvironment") as WorldEnvironment
 		world.environment = world.environment.duplicate() as Environment
-		look.apply(world.environment, match_loop.get_node("Sun") as DirectionalLight3D)
+		look.apply(world.environment, match_loop.get_node("Sun") as DirectionalLight3D, _lens())
 	var camera := match_loop.get_node("Camera") as Camera3D
 	var size: Vector2 = map.get_meta(&"focus_size")
 	var marker := map.get_node("SpawnPoints/Player1") as Marker3D
@@ -43,3 +43,12 @@ func _start_match(id: StringName, map: Node3D) -> void:
 	camera.position = centre + Vector3(0, 0.68, 0.74).normalized() * span * 1.2
 	camera.look_at_from_position(camera.position, centre)
 	map.add_child(match_loop)
+
+
+## The one lens (vignette and far blur) over the picture, made on first use.
+func _lens() -> LensEffects:
+	var lens: LensEffects = get_node_or_null(^"LensEffects") as LensEffects
+	if lens == null:
+		lens = LensEffects.new()
+		add_child(lens)
+	return lens
