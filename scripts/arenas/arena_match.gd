@@ -26,6 +26,9 @@ func _start_match(id: StringName, map: Node3D) -> void:
 	match_loop.get_node("Arena").free()
 	match_loop.spawn_points = map.get_node("SpawnPoints")
 	match_loop.spawn_registry = self
+	var music := match_loop.get_node_or_null(^"Music") as MusicManager
+	if music != null:
+		music.set_arena(id)
 	var drops := match_loop.get_node("PowerupSpawner") as PowerupSpawner
 	drops.spawn_registry = self
 	var look: ArenaLook = ArenaLook.of(id)

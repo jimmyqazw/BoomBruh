@@ -22,6 +22,7 @@ var bot_count: int = 6
 ## The original's follow camera (GroupCamera): players are framed, bots are not.
 var _camera: GroupCamera
 var _lens: LensEffects
+var _music: MusicManager
 var _environment: Environment
 var _sun: DirectionalLight3D
 var _match: int = 0
@@ -80,6 +81,13 @@ func _build_view() -> void:
 	_camera.lead_seat = 1
 	_lens = LensEffects.new()
 	add_child(_lens)
+	# Sound effects and music, as in the real match scene (main_graybox.tscn).
+	var audio := AudioManager.new()
+	audio.name = &"Audio"
+	add_child(audio)
+	_music = MusicManager.new()
+	_music.name = &"Music"
+	add_child(_music)
 	add_child(_camera)
 	var hud: CanvasLayer = CanvasLayer.new()
 	add_child(hud)
@@ -100,6 +108,7 @@ func _start(id: StringName, map: Node3D) -> void:
 	var look: ArenaLook = ArenaLook.of(id)
 	if look != null:
 		look.apply(_environment, _sun, _lens)
+	_music.set_arena(id)
 	var entry: Dictionary = ArenaModes.match_at(id, _match) if arena_matches else {}
 	var own_rule: GameModeRule = ArenaModes.rule_for(entry)
 	if own_rule != null:

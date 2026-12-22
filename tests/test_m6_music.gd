@@ -5,6 +5,8 @@ extends Node
 
 var _checks: int = 0
 var _failures: int = 0
+## Stand-in state tracks and announcer lines: the synthesized ones were removed (PO 2026-12-22).
+const STAND_IN_DIR: String = "res://tests/fixtures/audio/"
 var _music: MusicManager
 var _tracks: Array[StringName] = []
 var _lines: Array[StringName] = []
@@ -17,6 +19,8 @@ func _ready() -> void:
 func _run() -> void:
 	_music = MusicManager.new()
 	_music.headless_silent = false
+	_music.bgm_dir = STAND_IN_DIR + "bgm/"
+	_music.voice_dir = STAND_IN_DIR + "voice/"
 	add_child(_music)
 	_music.track_changed.connect(func(track: StringName) -> void: _tracks.append(track))
 	_music.announced.connect(func(line: StringName) -> void: _lines.append(line))
@@ -37,11 +41,13 @@ func _assets() -> void:
 	var ok: bool = true
 	var lengths: Array[String] = []
 	for track: StringName in MusicManager.TRACKS:
-		var wav := load(MusicManager.BGM_DIR + track + ".wav") as AudioStreamWAV
-		ok = ok and wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.get_length() >= 15.0
+		var wav := load(_music.bgm_dir + track + ".wav") as AudioStreamWAV
+		ok = ok and wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD
 		if wav != null:
 			lengths.append("%s %.1fs" % [track, wav.get_length()])
-	_check(ok, "6 looping tracks: %s" % ", ".join(lengths))
+	_check(ok, "6 looping state tracks (stand-ins): %s" % ", ".join(lengths))
+	var danube := load(MusicManager.BGM_DIR + "danube.ogg") as AudioStreamOggVorbis
+	_check(danube != null and danube.loop and danube.get_length() >= 60.0, "the Bridgit waltz loads and loops (%.0f s)" % (danube.get_length() if danube != null else 0.0))
 	ok = true
 	for line: StringName in MusicManager.LINES:
 		ok = ok and _music.has_line(line)
@@ -50,7 +56,7 @@ func _assets() -> void:
 		var credits: String = FileAccess.get_file_as_string("res://assets/audio/%s/CREDITS.md" % folder)
 		var listed: bool = not credits.is_empty()
 		for name: String in DirAccess.get_files_at("res://assets/audio/%s/" % folder):
-			if name.ends_with(".wav"):
+			if name.ends_with(".wav") or name.ends_with(".ogg"):
 				listed = listed and credits.contains("`%s`" % name)
 		_check(listed, "every %s file is listed in its CREDITS.md" % folder)
 
@@ -103,6 +109,14 @@ func _match_flow() -> void:
 	EventBus.publish_time_remaining(0.0)
 	_check(_music.current_track() == &"epic", "0 s left (no time limit) never switches to final-15")
 	_music.set_match_track(&"battle")
+	_check(_music.set_arena(&"bridgit") and _music.has_track(&"danube"), "Bridgit has its own track (the waltz), loaded and looping")
+	EventBus.publish_round_start(5)
+	_check(_music.current_track() == &"danube", "a Bridgit round plays the waltz instead of battle")
+	EventBus.publish_time_remaining(10.0)
+	_check(_music.current_track() == &"danube", "the waltz keeps playing through the last 15 s")
+	EventBus.publish_round_end([1] as Array[int])
+	_check(_music.current_track() == &"results", "round end still plays the results track")
+	_check(not _music.set_arena(&"shroom") and _music.round_track() == &"battle", "other arenas keep the battle track")
 	_check(not _music.set_match_track(&"menu") and not _music.set_match_track(&"nope"), "only battle, epic or coop can be match tracks")
 
 

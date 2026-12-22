@@ -6,6 +6,8 @@ extends Node3D
 
 const STEP: float = 1.0 / 60.0
 
+## The T-604 ids on stand-in files: the synthesized sounds were removed (PO 2026-12-22).
+const STAND_IN: String = "res://tests/fixtures/sfx_stand_in.json"
 var _checks: int = 0
 var _failures: int = 0
 var _audio: AudioManager
@@ -43,6 +45,7 @@ func _run() -> void:
 func _new_audio(parent: Node = self) -> AudioManager:
 	var audio := AudioManager.new()
 	audio.rng_seed = 9
+	audio.table_path = STAND_IN
 	audio.headless_silent = false
 	parent.add_child(audio)
 	return audio
@@ -57,7 +60,13 @@ func _fresh() -> void:
 
 
 func _table() -> void:
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AudioManager.TABLE_PATH))
+	var real: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string(AudioManager.TABLE_PATH)) as Dictionary)["sounds"]
+	var probe := AudioManager.new()
+	add_child(probe)
+	_check(probe.sound_ids().size() == real.size() and probe.has_sound(&"voice_fall") and probe.has_sound(&"voice_hurt"),
+		"the real table loads every id it lists (%d: the chosen fall scream and pain grunt)" % real.size())
+	probe.queue_free()
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(STAND_IN))
 	var sounds: Dictionary = data["sounds"]
 	var files: int = 0
 	var wav: bool = true
@@ -66,7 +75,7 @@ func _table() -> void:
 			files += 1
 			wav = wav and load(AudioManager.SFX_DIR + file + ".wav") is AudioStreamWAV
 	_check(_audio.sound_ids().size() == sounds.size() and wav,
-		"sound table: %d ids, %d variant files, all import as AudioStreamWAV" % [sounds.size(), files])
+		"stand-in table: %d ids, %d variant files, all import as AudioStreamWAV" % [sounds.size(), files])
 	var credits: String = FileAccess.get_file_as_string("res://assets/audio/sfx/CREDITS.md")
 	var listed: bool = true
 	for name: String in DirAccess.get_files_at("res://assets/audio/sfx/"):
@@ -101,7 +110,14 @@ func _events() -> void:
 		EventBus.entity_damaged.emit(_actor, tier[0], 0.0, null, &"punch")
 		ok = ok and _log.size() >= 1 and _log[0] == tier[1]
 	_check(ok, "punch hits pick weak / normal / strong by damage (< 10 %, 10–50 %, ≥ 50 %, original)")
-	_check(_log.has(&"voice_hurt"), "a hit of 10 % or more adds a pain voice")
+	_check(_log.has(&"voice_hurt_heavy"), "a hit of 10 % or more adds a pain voice (the heavy one at ≥ 50 %)")
+	await _fresh()
+	EventBus.entity_damaged.emit(_actor, 20.0, 0.0, null, &"punch")
+	var normal: bool = _log.has(&"voice_hurt") and not _log.has(&"voice_hurt_heavy")
+	await _fresh()
+	EventBus.entity_damaged.emit(_actor, 59.9, 0.0, null, &"bomb")
+	_check(normal and _log.has(&"voice_hurt_heavy") and not _log.has(&"voice_hurt"),
+		"a heavy hit (≥ 50 %, any weapon) says the heavy pain voice instead of the normal one")
 	await _fresh()
 	EventBus.entity_damaged.emit(_actor, 40.0, 0.0, null, &"sticky_bomb")
 	_check(not _log.has(&"punch") and _log.has(&"voice_hurt"), "bomb damage: no punch sound, pain voice only")
@@ -127,6 +143,10 @@ func _events() -> void:
 		if not _log.has(case[1]):
 			missing.append(str(case[1]))
 	_check(missing.is_empty(), "punch, throw, jump, land, freeze, shatter, pickup, death, fall, spawn, goal, start and end sounds (missing: %s)" % ", ".join(missing))
+	await _fresh()
+	EventBus.publish_entity_fell_out(_actor)
+	EventBus.publish_entity_fell_out(_actor)
+	_check(_log.count(&"voice_fall") == 1, "falling out while still screaming does not start a second scream")
 	await _fresh()
 	EventBus.publish_landing(_actor, 2.0)
 	_check(_log.is_empty(), "a soft landing (2 m/s) is silent")

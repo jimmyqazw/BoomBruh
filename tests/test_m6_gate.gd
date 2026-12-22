@@ -18,7 +18,9 @@ const BOMB: PackedScene = preload("res://scenes/weapons/bomb_basic.tscn")
 const BOTS: Array[String] = ["res://config/bots/tier1_brawler.tres", "res://config/bots/tier1_bomber.tres",
 	"res://config/bots/tier2_impact.tres", "res://config/bots/tier1_charger.tres"]
 const MEMORY_DRIFT_BYTES: float = 4.0 * 1_048_576.0
-const SFX_TABLE: String = "res://assets/audio/sfx/sfx_table.json"
+## The T-604 ids on stand-in files: the synthesized sounds were removed (PO 2026-12-22).
+const SFX_TABLE: String = "res://tests/fixtures/sfx_stand_in.json"
+const MUSIC_STAND_IN: String = "res://tests/fixtures/audio/"
 
 var _checks: int = 0
 var _failures: int = 0
@@ -50,6 +52,7 @@ func _run() -> void:
 	await _extremes()
 	await _five_rounds()
 	await _decoupling()
+	await _fall_scream()
 	await _cycles()
 	print("T-699 M6_GATE %d/%d checks passed" % [_checks - _failures, _checks])
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -66,8 +69,11 @@ func _build_stack() -> void:
 	add_child(_vfx)
 	_audio = AudioManager.new()
 	_audio.rng_seed = 7
+	_audio.table_path = SFX_TABLE
 	add_child(_audio)
 	_music = MusicManager.new()
+	_music.bgm_dir = MUSIC_STAND_IN + "bgm/"
+	_music.voice_dir = MUSIC_STAND_IN + "voice/"
 	add_child(_music)
 	_voice_pool = _audio.get_child_count()
 
@@ -256,7 +262,7 @@ func _decoupling() -> void:
 	_audio.played.disconnect(on_played)
 	var path: String = "user://t699_sfx_table.json"
 	var table: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SFX_TABLE))
-	(table["sounds"] as Dictionary)["gate_custom_blip"] = {"files": ["tick_1"], "volume": 0.5, "priority": 3,
+	(table["sounds"] as Dictionary)["gate_custom_blip"] = {"files": ["voice_fall_cartoon"], "volume": 0.5, "priority": 3,
 		"per_frame": 1, "positional": false, "source": "T-699 runtime test"}
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(JSON.stringify(table))
@@ -299,6 +305,53 @@ func _cycles() -> void:
 	_check(EventBus.explosion_occurred.get_connections().size() == listeners
 		and is_equal_approx(Engine.time_scale, 1.0) and is_equal_approx(AudioServer.playback_speed_scale, 1.0),
 		"freed stacks leave no EventBus listeners and normal time and sound speed")
+
+
+## PO 2026-12-23: the fall scream is for going off the map only, and recedes as it falls.
+func _fall_scream() -> void:
+	var falls: Array[int] = [0]
+	var on_played := func(id: StringName, _usec: int) -> void:
+		if id == &"voice_fall":
+			falls[0] += 1
+	_audio.played.connect(on_played)
+	var spawn: Vector3 = (_registry.arena.get_node("SpawnPoints/Player1") as Node3D).global_position
+	var land := _spaz(spawn)
+	await _frames(90)
+	falls[0] = 0
+	for part: RigidBody3D in land.parts:
+		part.linear_velocity = Vector3(13.0, 6.0, 0.0)
+	await _frames(40)
+	var flung: int = falls[0]
+	land.dead = true
+	for part: RigidBody3D in land.parts:
+		part.linear_velocity = Vector3(-12.0, 8.0, 0.0)
+	await _frames(60)
+	_check(flung == 0 and falls[0] == 0, "flung or killed over solid ground: no fall scream (%d, %d)" % [flung, falls[0]])
+	var bounds: Vector2 = _registry.arena.get_meta(&"bounds_size")
+	var edge := _spaz(Vector3(bounds.x * 0.5 + 4.0, spawn.y + 2.0, 0.0))
+	for i: int in 120:
+		if falls[0] > 0:
+			break
+		await _frames(1)
+	await _frames(12)
+	var state: Dictionary = _audio._screamers.get(edge.get_instance_id(), {})
+	var voice := state.get("voice") as AudioStreamPlayer3D
+	var sunk: bool = voice != null and voice.global_position.y < edge.head().global_position.y - 0.3
+	var faded: bool = voice != null and voice.volume_db < _audio.level_db(&"voice_fall") - 0.3
+	_check(falls[0] == 1 and _audio.is_screaming(edge) and sunk and faded,
+		"falling off the edge screams once, the voice sinks below the head and fades with distance")
+	_audio.played.disconnect(on_played)
+	land.queue_free()
+	edge.queue_free()
+	await _frames(2)
+
+
+func _spaz(at: Vector3) -> SpazBody:
+	var body := (load("res://scenes/characters/spaz_body.tscn") as PackedScene).instantiate() as SpazBody
+	_registry.arena.add_child(body)
+	body.global_position = at
+	EventBus.publish_character_spawned(body, 1)
+	return body
 
 
 # ------------------------------------------------------------------ helpers
