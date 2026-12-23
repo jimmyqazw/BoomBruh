@@ -20,9 +20,8 @@ var setup: GameSetup
 var playlist: PlaylistManager
 var hud: HudInGame
 var camera: GroupCamera
-## How far the match camera stays back: the smallest area it frames (m) and the room left around the players (m).
-const CAMERA_MIN_FRAME: float = 9.5
-const CAMERA_PADDING: float = 2.0
+## Metres around each player the match camera keeps in the shot (the original's 5).
+const CAMERA_RADIUS: float = 5.0
 var juice: JuiceDirector
 
 var _environment: Environment
@@ -410,11 +409,7 @@ func _bot_model(number: int) -> String:
 ## PO 2026-12-22: the match camera sits further back than the test rooms'. Only the camera's public settings are
 ## set here, so its own code (group_camera.gd, another developer's) can change freely.
 func _pull_back(view: GroupCamera) -> void:
-	view.min_frame_size = maxf(view.min_frame_size, CAMERA_MIN_FRAME)
-	if view.feel != null:
-		var feel: FeelConfig = view.feel.duplicate() as FeelConfig
-		feel.padding_margin = maxf(feel.padding_margin, CAMERA_PADDING)
-		view.feel = feel
+	view.aoi_radius = maxf(view.interest_radius(), CAMERA_RADIUS)
 
 
 func _player_of(seat: int) -> Dictionary:

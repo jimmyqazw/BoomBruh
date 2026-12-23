@@ -169,6 +169,8 @@ func _next_arena() -> void:
 	session.playlist.game_started.connect(func(_n: int, _r: GameModeRule, _a: StringName) -> void: seen.append(session.camera.arena))
 	session.playlist.next_game()
 	await _until(func() -> bool: return not seen.is_empty(), 15.0)
+	_check(session.camera.interest_radius() > MovementComponent.DEFAULT_FEEL.camera_aoi_radius,
+		"the match camera shows more than the test rooms' (PO 2026-12-22)")
 	_check(seen.size() == 1 and session.arena != before and seen[0] == session.arena, "the camera has the new arena when the next game starts")
 	session.queue_free()
 	await get_tree().process_frame
