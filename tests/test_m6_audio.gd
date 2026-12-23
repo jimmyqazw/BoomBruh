@@ -29,7 +29,10 @@ func _run() -> void:
 		_stamps.append(usec))
 	await _frames(2)
 	_table()
+	_check(AudioServer.get_bus_index(&"SFX") > 0 and AudioServer.get_bus_index(&"Music") > 0 and AudioServer.get_bus_volume_db(0) < 0.0,
+		"default_bus_layout.tres loads: SFX and Music buses, and the master volume turned down")
 	await _fuse_hiss()
+	await _distance()
 	await _events()
 	await _latency()
 	await _pitch_and_levels()
@@ -64,8 +67,8 @@ func _table() -> void:
 	var real: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string(AudioManager.TABLE_PATH)) as Dictionary)["sounds"]
 	var probe := AudioManager.new()
 	add_child(probe)
-	_check(probe.sound_ids().size() == real.size() and probe.has_sound(&"voice_fall") and probe.has_sound(&"voice_hurt"),
-		"the real table loads every id it lists (%d: the chosen fall scream and pain grunt)" % real.size())
+	_check(probe.sound_ids().size() == real.size() and probe.has_sound(&"voice_fall") and probe.has_sound(&"fuse"),
+		"the real table loads every id it lists (%d: the fall scream and the fuse)" % real.size())
 	probe.queue_free()
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(STAND_IN))
 	var sounds: Dictionary = data["sounds"]
@@ -97,8 +100,8 @@ func _fuse_hiss() -> void:
 	add_child(probe)
 	var loop := load(AudioManager.SFX_DIR + "fuse_sparkler.wav") as AudioStreamWAV
 	_check(loop != null and loop.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the fuse sound is imported as a loop")
-	var boom := load(AudioManager.SFX_DIR + "explosion_boom.wav") as AudioStream
-	_check(probe.has_sound(&"explosion") and boom.get_length() < 1.0, "the explosion sound is short (%.2f s)" % boom.get_length())
+	_check(not probe.has_sound(&"explosion") and not probe.has_sound(&"voice_hurt") and not probe.has_sound(&"voice_hurt_heavy"),
+		"explosions and hits have no sound (PO 2026-12-23)")
 	var bombs: Array[BombBase] = []
 	for i: int in probe.fuse_voices + 3:
 		var bomb := (load("res://scenes/weapons/bomb_basic.tscn") as PackedScene).instantiate() as BombBase
@@ -110,6 +113,9 @@ func _fuse_hiss() -> void:
 	mine.position = Vector3(0, 60, 0)
 	add_child(mine)
 	await _frames(2)
+	var pitch: float = probe._hisses[0].pitch_scale / probe.base_pitch(&"fuse")
+	_check(probe.base_pitch(&"fuse") > 1.0 and pitch >= probe.pitch_min - 0.001 and pitch <= probe.pitch_max + 0.001,
+		"the hiss plays at the pitch the sound table gives it")
 	_check(probe.hiss_count() == probe.fuse_voices, "many burning fuses share %d looping players" % probe.fuse_voices)
 	while bombs.size() > 1:
 		(bombs.pop_back() as BombBase).queue_free()
@@ -126,6 +132,43 @@ func _fuse_hiss() -> void:
 	await _frames(3)
 	_check(probe.hiss_count() == 0, "the hiss ends with the bomb")
 	probe.queue_free()
+	await _frames(1)
+
+
+## The farther from the camera, the quieter and duller; also while the camera moves.
+func _distance() -> void:
+	var before: Camera3D = get_viewport().get_camera_3d()
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.global_position = Vector3(0, 200, 0)
+	camera.make_current()
+	var probe := AudioManager.new()
+	add_child(probe)
+	var level: float = probe.level_db(&"voice_fall")
+	var volumes: Array[float] = []
+	var cutoffs: Array[float] = []
+	var voice: AudioStreamPlayer3D = null
+	for metres: float in [probe.near_distance * 0.5, 26.0, 31.0, 36.0, 500.0]:
+		probe.play(&"voice_fall", camera.global_position + Vector3.FORWARD * metres)
+		for key: int in probe._owner:
+			if int(probe._owner[key]["order"]) == probe._order:
+				voice = instance_from_id(key) as AudioStreamPlayer3D
+		volumes.append(voice.volume_db)
+		cutoffs.append(voice.attenuation_filter_cutoff_hz)
+		await _frames(1)
+	var falls: bool = true
+	for i: int in range(1, volumes.size()):
+		falls = falls and volumes[i] < volumes[i - 1] and cutoffs[i] < cutoffs[i - 1]
+	_check(falls and is_equal_approx(volumes[0], level), "full level near the camera, then quieter and duller with every step away")
+	_check(volumes[1] - volumes[3] >= 6.0, "from the near to the far edge of an arena a sound at least halves (%.1f dB)" % (volumes[1] - volumes[3]))
+	_check(is_equal_approx(volumes[4], level - probe.far_loss), "however far away, it never loses more than far_loss")
+	camera.global_position = voice.global_position
+	await _frames(2)
+	_check(is_equal_approx(voice.volume_db, level), "a sound still playing follows the camera moving closer")
+	probe.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before):
+		before.make_current()
 	await _frames(1)
 
 

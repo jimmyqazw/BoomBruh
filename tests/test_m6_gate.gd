@@ -346,7 +346,7 @@ func _fall_scream() -> void:
 	var state: Dictionary = _audio._screamers.get(edge.get_instance_id(), {})
 	var voice := state.get("voice") as AudioStreamPlayer3D
 	var sunk: bool = voice != null and voice.global_position.y < edge.head().global_position.y - 0.3
-	var faded: bool = voice != null and voice.volume_db < _audio.level_db(&"voice_fall") - 0.3
+	var faded: bool = voice != null and voice.volume_db + _audio.distance_loss(voice.global_position) < _audio.level_db(&"voice_fall") - 0.3
 	_check(falls[0] == 1 and _audio.is_screaming(edge) and sunk and faded,
 		"falling off the edge screams once, the voice sinks below the head and fades with distance")
 	_audio.played.disconnect(on_played)

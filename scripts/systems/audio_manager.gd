@@ -20,6 +20,9 @@ extends Node
 ##   The scream follows the head and sinks away from it at recede_speed while fading by
 ##   recede_fade_db per second, so it sounds farther and farther off. A scream whose character dies
 ##   over solid ground stops.
+## - Distance (PO 2026-12-23): the farther a sound is from the camera, the quieter and duller it
+##   is. The camera stands some 26–36 m from the action, where Godot's own falloff hardly differs,
+##   so this is a straight loss per metre, kept up to date while a sound or the camera moves.
 ## - Fuse hiss: the bombs whose fuse burns nearest to the camera each get one of fuse_voices looping
 ##   players, which follows the bomb and stops with it (original: a sound node on the bomb).
 ## Epic pitch is global (JuiceDirector sets AudioServer.playback_speed_scale).
@@ -64,9 +67,14 @@ const FULL_HEALTH: float = 100.0
 @export_range(0.1, 100.0) var land_full_speed: float = 15.0
 ## Countdown ticks for the last N seconds; the last 3 use the higher tick.
 @export_range(0, 60) var countdown_from: int = 10
-## 3D attenuation: distance at which a sound plays at full level, and the cut-off.
-@export_range(0.1, 100.0) var unit_size: float = 12.0
-@export_range(1.0, 500.0) var max_distance: float = 80.0
+## Up to near_distance (m) from the camera a sound plays at full level; beyond it loses
+## loss_per_metre (dB), far_loss (dB) at most.
+@export_range(0.0, 200.0) var near_distance: float = 19.0
+@export_range(0.0, 10.0) var loss_per_metre: float = 1.1
+@export_range(0.0, 80.0) var far_loss: float = 24.0
+## Highs above this (Hz) are dulled: near the camera, and at far_loss.
+@export_range(500.0, 20000.0) var near_cutoff: float = 14000.0
+@export_range(500.0, 20000.0) var far_cutoff: float = 1800.0
 @export var rng_seed: int = 0
 ## Under the headless display (Dummy audio driver) players are not started: that driver never
 ## releases finished playbacks. Bookkeeping, limits and `played` still run. Tests of the real
@@ -103,8 +111,7 @@ func _ready() -> void:
 	for i: int in positional_voices:
 		var voice := AudioStreamPlayer3D.new()
 		voice.bus = bus
-		voice.unit_size = unit_size
-		voice.max_distance = max_distance
+		voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 		voice.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 		add_child(voice)
 		_positional.append(voice)
@@ -119,8 +126,7 @@ func _ready() -> void:
 	for i: int in fuse_voices:
 		var hiss := AudioStreamPlayer3D.new()
 		hiss.bus = bus
-		hiss.unit_size = unit_size
-		hiss.max_distance = max_distance
+		hiss.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 		hiss.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 		loops.add_child(hiss)
 		_hisses.append(hiss)
@@ -205,6 +211,27 @@ func level_db(id: StringName) -> float:
 	return linear_to_db(minf(volume, 1.0)) + volume_db
 
 
+## What a sound at `at` loses to its distance from the camera (dB, 0 or more).
+func distance_loss(at: Vector3) -> float:
+	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null or not at.is_finite() or not camera.global_position.is_finite():
+		return 0.0
+	return clampf((camera.global_position.distance_to(at) - near_distance) * loss_per_metre, 0.0, far_loss)
+
+
+## Sets how loud and how dull a voice of the given level (dB) is at the place where it is now.
+func _set_distance(voice: AudioStreamPlayer3D, level: float) -> void:
+	var loss: float = distance_loss(voice.global_position)
+	voice.volume_db = clampf(level - loss, -80.0, 24.0)
+	voice.attenuation_filter_cutoff_hz = lerpf(near_cutoff, far_cutoff, loss / far_loss if far_loss > 0.0 else 0.0)
+
+
+## Pitch the table gives a sound (1 when it gives none).
+func base_pitch(id: StringName) -> float:
+	var pitch: float = float((_sounds.get(id, {}) as Dictionary).get("pitch", 1.0))
+	return clampf(pitch, 0.25, 4.0) if is_finite(pitch) else 1.0
+
+
 func voices_playing() -> int:
 	var count: int = 0
 	for voice: AudioStreamPlayer3D in _positional:
@@ -263,14 +290,15 @@ func play(id: StringName, at: Vector3 = Vector3.INF, scale: float = 1.0) -> bool
 	var streams: Array = _streams[id]
 	var stream: AudioStream = streams[_rng.randi_range(0, streams.size() - 1)]
 	var pitch: float = 1.0 if priority >= CUE_PRIORITY else _rng.randf_range(minf(pitch_min, pitch_max), maxf(pitch_min, pitch_max))
+	pitch *= base_pitch(id)
 	var level: float = clampf(level_db(id) + linear_to_db(minf(scale, 4.0)), -80.0, 24.0)
 	var audible: bool = not (headless_silent and DisplayServer.get_name() == "headless")
 	if positional:
 		var voice := player as AudioStreamPlayer3D
 		voice.stream = stream
 		voice.pitch_scale = pitch
-		voice.volume_db = level
 		voice.global_position = at
+		_set_distance(voice, level)
 		if audible:
 			voice.play()
 	else:
@@ -281,7 +309,7 @@ func play(id: StringName, at: Vector3 = Vector3.INF, scale: float = 1.0) -> bool
 		if audible:
 			cue.play()
 	_order += 1
-	var record: Dictionary = {"id": id, "priority": priority, "frame": _frame, "order": _order, "player": player}
+	var record: Dictionary = {"id": id, "priority": priority, "frame": _frame, "order": _order, "player": player, "level": level}
 	_owner[player.get_instance_id()] = record
 	_frame_plays.append(record)
 	played.emit(id, Time.get_ticks_usec())
@@ -333,17 +361,21 @@ func _update_hiss() -> void:
 			_hissing[slot] = id
 			var hiss: AudioStreamPlayer3D = _hisses[slot]
 			hiss.stream = _streams[&"fuse"][0]
-			hiss.volume_db = level_db(&"fuse")
-			hiss.pitch_scale = _rng.randf_range(minf(pitch_min, pitch_max), maxf(pitch_min, pitch_max))
+			hiss.pitch_scale = base_pitch(&"fuse") * _rng.randf_range(minf(pitch_min, pitch_max), maxf(pitch_min, pitch_max))
 			hiss.global_position = burning[id].global_position
+			_set_distance(hiss, level_db(&"fuse"))
 			if not (headless_silent and DisplayServer.get_name() == "headless"):
 				# Each starts somewhere else in the loop, so several do not crackle in step.
 				hiss.play(_rng.randf() * hiss.stream.get_length())
 		_hisses[slot].global_position = burning[id].global_position
+		_set_distance(_hisses[slot], level_db(&"fuse"))
 
 
 func _process(delta: float) -> void:
 	_update_hiss()
+	for voice: AudioStreamPlayer3D in _positional:
+		if _owner.has(voice.get_instance_id()):
+			_set_distance(voice, float(_owner[voice.get_instance_id()].get("level", 0.0)))
 	if _queue.is_empty():
 		return
 	var dt: float = clampf(delta, 0.0, 1.0) if is_finite(delta) else 0.0
@@ -558,7 +590,7 @@ func _scream(character: Node3D) -> void:
 	state["until"] = _clock + length
 	state["voice"] = voice
 	state["age"] = 0.0
-	state["level"] = voice.volume_db if voice != null else 0.0
+	state["level"] = float((_owner.get(voice.get_instance_id(), {}) as Dictionary).get("level", 0.0)) if voice != null else 0.0
 	state["at"] = at
 	_screamers[id] = state
 
@@ -583,7 +615,8 @@ func _recede(state: Dictionary, body: SpazBody, dt: float) -> void:
 		state["at"] = at
 	if at.is_finite():
 		voice.global_position = at + Vector3.DOWN * recede_speed * age
-	voice.volume_db = clampf(float(state["level"]) - recede_fade_db * age, -80.0, 24.0)
+	record["level"] = clampf(float(state["level"]) - recede_fade_db * age, -80.0, 24.0)
+	_set_distance(voice, record["level"])
 
 
 func _hush(state: Dictionary) -> void:
