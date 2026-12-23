@@ -50,6 +50,9 @@ var team_mode: bool = false
 var team_count: int = 2
 var friendly_fire: bool = true
 var members: Array[Member] = []
+## Team games: the colour and name (a number in TEAM_COLORS) each team goes by, when players picked e.g. red and
+## yellow; teams themselves are always 1, 2, 3... Empty: their own numbers.
+var looks: Array[int] = []
 var _by_actor: Dictionary[int, Member] = {}
 
 
@@ -151,11 +154,15 @@ func team_name(team: int) -> String:
 	if not team_mode:
 		var who: Member = member(team)
 		return who.label() if who != null else "P%d" % team
-	return TEAM_NAMES[clampi(team - 1, 0, TEAM_NAMES.size() - 1)]
+	return TEAM_NAMES[clampi(look_of(team) - 1, 0, TEAM_NAMES.size() - 1)]
 
 
 func team_color(team: int) -> Color:
-	return TEAM_COLORS[posmod(team - 1, TEAM_COLORS.size())]
+	return TEAM_COLORS[posmod(look_of(team) - 1, TEAM_COLORS.size())]
+
+
+func look_of(team: int) -> int:
+	return looks[team - 1] if team_mode and team >= 1 and team <= looks.size() else team
 
 
 ## Teammates may not hurt each other when friendly fire is off. Self-hits always count.

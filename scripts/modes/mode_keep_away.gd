@@ -39,7 +39,8 @@ func setup() -> void:
 
 func round_started() -> void:
 	if not is_instance_valid(countdown):
-		countdown = _make_countdown()
+		countdown = make_countdown()
+		add_child(countdown)
 	flag = null
 	holding_team = 0
 	_second_left = 1.0
@@ -67,7 +68,8 @@ func reset_flag() -> void:
 
 
 
-func _make_countdown() -> Label3D:
+## Also drawn by an online player's machine.
+static func make_countdown() -> Label3D:
 	var label: Label3D = Label3D.new()
 	label.name = "Countdown"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -80,7 +82,6 @@ func _make_countdown() -> Label3D:
 	label.outline_render_priority = 19
 	label.top_level = true
 	label.visible = false
-	add_child(label)
 	return label
 
 

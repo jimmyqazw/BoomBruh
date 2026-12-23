@@ -11,8 +11,6 @@ signal finished(result: Dictionary)
 const HUD: PackedScene = preload("res://scenes/ui/hud_in_game.tscn")
 const PAUSE: PackedScene = preload("res://scenes/ui/pause_settings.tscn")
 const PODIUM: PackedScene = preload("res://scenes/ui/podium_results.tscn")
-const AWARD_NAMES: Dictionary[StringName, String] = {AwardCalc.MVP: "MVP", AwardCalc.MOST_KILLS: "最多擊倒",
-	AwardCalc.MOST_DEATHS: "最多陣亡", AwardCalc.MOST_SUICIDES: "最多自爆"}
 const RING_GROUP: StringName = &"game_session_ring"
 const BOT_OWNER: String = "Bot"
 
@@ -20,9 +18,10 @@ var setup: GameSetup
 var playlist: PlaylistManager
 var hud: HudInGame
 var camera: GroupCamera
-## Metres around each player the match camera keeps in the shot (the original's 5).
-const CAMERA_RADIUS: float = 5.0
 var juice: JuiceDirector
+## Sound effects and music (T-721). Both listen to EventBus themselves.
+var audio: AudioManager
+var music: MusicManager
 
 var _environment: Environment
 var _sun: DirectionalLight3D
@@ -58,6 +57,7 @@ func _ready() -> void:
 	playlist.games.assign(setup.games.duplicate(true))
 	playlist.series = setup.series
 	playlist.shuffle = setup.shuffle
+	playlist.team_looks = setup.looks.duplicate()
 	if setup.length > 0:
 		playlist.series_length = setup.length
 		playlist.ffa_series_points = setup.length
@@ -67,11 +67,13 @@ func _ready() -> void:
 	var teams: bool = setup.series == GameSetup.TEAMS
 	for player: Dictionary in setup.players:
 		# Teams picked in the party lobby (T-707); 0 lets the playlist alternate.
-		playlist.add_player(int(player.get("seat", 1)), 1 if coop else (clampi(int(player.get("team", 0)), 0, 2) if teams else 0))
+		playlist.add_player(int(player.get("seat", 1)), 1 if coop else (clampi(int(player.get("team", 0)), 0, PartyRoom.TEAMS) if teams else 0))
 	var bots: Array[Resource] = ContentCatalog.bots()
 	var count: int = 0 if coop else clampi(setup.bots, 0, PlaylistManager.MAX_PLAYERS - setup.players.size())
 	var sides: Array[int] = []
-	if teams and setup.players.all(func(p: Dictionary) -> bool: return int(p.get("team", 0)) > 0):
+	if teams and not setup.bot_sides.is_empty():
+		sides = setup.bot_sides
+	elif teams and setup.players.all(func(p: Dictionary) -> bool: return int(p.get("team", 0)) > 0):
 		sides = GameSetup.bot_teams(setup.players, count)
 	for i: int in count:
 		if bots.is_empty():
@@ -79,6 +81,7 @@ func _ready() -> void:
 		playlist.add_bot(bots[i % bots.size()] as BotProfile, sides[i] if i < sides.size() else 0)
 	playlist.game_started.connect(_on_game_started)
 	playlist.series_finished.connect(_on_series_finished)
+	playlist.auto_advance = setup.series == GameSetup.COOP   # else the standings' button goes on (T-718)
 	playlist.game_finished.connect(_on_game_finished)
 	SaveManager.setting_changed.connect(_on_setting_changed)
 	if not playlist.start():
@@ -129,7 +132,7 @@ func character_of(who: String) -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if _done or is_instance_valid(_podium) or is_paused():
 		return
-	if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"ui_pause"):
+	if InputHub.asks_for_menu(event):
 		get_viewport().set_input_as_handled()
 		pause()
 
@@ -175,7 +178,6 @@ func _build_view() -> void:
 	add_child(_sun)
 	camera = GroupCamera.new()
 	camera.name = "Camera"
-	_pull_back(camera)
 	add_child(camera)
 	camera.make_current()
 	juice = JuiceDirector.new()
@@ -188,6 +190,12 @@ func _build_view() -> void:
 	var hits: HitFeedback = HitFeedback.new()
 	hits.name = "HitFeedback"
 	add_child(hits)
+	audio = AudioManager.new()
+	audio.name = "Audio"
+	add_child(audio)
+	music = MusicManager.new()
+	music.name = "Music"
+	add_child(music)
 	hud = HUD.instantiate() as HudInGame
 	hud.camera = camera
 	for player: Dictionary in setup.players:
@@ -214,6 +222,7 @@ func _build_view() -> void:
 func _on_arena_changed(id: StringName, map: Node3D) -> void:
 	# The arena before is out of the tree but not deleted yet, so the camera would still look at it.
 	camera.arena = map
+	music.set_arena(id)
 	var look: ArenaLook = ArenaLook.of(id)
 	if look != null:
 		look.apply(_environment, _sun)
@@ -231,59 +240,95 @@ func _on_series_finished(result: Dictionary) -> void:
 	var totals: Dictionary = result.get("totals", {})
 	var winner: int = int(result.get("winner", 0))
 	var ffa: bool = setup.series == GameSetup.FFA
-	var records: Array = result.get("players", [])
-	# People of the winning side first, then by points (free-for-all) or score.
-	var order: Array = records.duplicate()
-	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var wa: bool = int(a["team"]) == winner
-		var wb: bool = int(b["team"]) == winner
-		if wa != wb:
-			return wa
-		var pa: int = int(totals.get(int(a["id"]), 0)) if ffa else int(a["score"])
-		var pb: int = int(totals.get(int(b["id"]), 0)) if ffa else int(b["score"])
-		return pa > pb if pa != pb else int(a["id"]) < int(b["id"]))
-	var places: Array[Dictionary] = []
-	for i: int in mini(order.size(), 3):
-		var record: Dictionary = order[i]
-		var look: Dictionary = player_look(int(record["id"]) - 1)
-		if look.is_empty():
-			continue
-		look["place"] = i + 1
-		look["line"] = "%d 分" % (int(totals.get(int(record["id"]), 0)) if ffa else int(record["score"]))
-		places.append(look)
-	var lines: PackedStringArray = []
-	for award: Dictionary in result.get("awards", []):
-		var look: Dictionary = player_look(int(award.get("id", 0)) - 1)
-		lines.append("%s：%s（%d）" % [AWARD_NAMES.get(StringName(str(award.get("award", ""))), str(award.get("award", ""))),
-			look.get("name", "?"), int(award.get("value", 0))])
+	var places: Array[Dictionary] = _ranking(result.get("players", []), totals, winner)
 	var title: String = "%s 獲勝！" % (places[0]["name"] if ffa and not places.is_empty() else \
-		HudInGame.TEAM_WORDS[clampi(winner - 1, 0, HudInGame.TEAM_WORDS.size() - 1)])
+		HudInGame.TEAM_WORDS[clampi(setup.look_of(winner) - 1, 0, HudInGame.TEAM_WORDS.size() - 1)])
 	# Deferred: the playlist is still inside its own result handler and uses its match right after.
-	_show_podium.call_deferred(title, places, lines, result)
+	_show_podium.call_deferred(title, places, "", result)
 
 
-## A co-op level ends after each game: the players on the podium with the stars it earned.
+## A co-op level ends after each game: the players in order with the stars it earned.
 func _on_game_finished(result: Dictionary) -> void:
-	if setup.series != GameSetup.COOP or _done or is_instance_valid(_podium):
+	if setup.series != GameSetup.COOP:
+		_show_standings.call_deferred(result)
 		return
-	var records: Array = (result.get("players", []) as Array).duplicate()
-	records.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["score"]) > int(b["score"]))
-	var places: Array[Dictionary] = []
-	for i: int in mini(records.size(), 3):
-		var look: Dictionary = player_look(int(records[i]["id"]) - 1)
-		if not look.is_empty():
-			look["place"] = i + 1
-			look["line"] = "%d 分" % int(records[i]["score"])
-			places.append(look)
+	if _done or is_instance_valid(_podium):
+		return
+	var places: Array[Dictionary] = _ranking(result.get("players", []), {}, 0)
 	var won: bool = (result.get("winners", []) as Array).has(1)
 	# PlaylistManager.record_coop_score: {rank, total, rating, stars, best_rating, best_stars}.
 	var rating: Variant = result.get("rating", {})
 	var stars: int = clampi(int((rating as Dictionary).get("stars", 0)), 0, 3) if rating is Dictionary else 0
-	var lines: PackedStringArray = ["評價：%s" % ("★".repeat(stars) + "☆".repeat(3 - stars))]
-	_show_podium.call_deferred("過關！" if won else "失敗", places, lines, result)
+	var note: String = "評價：%s" % ("★".repeat(stars) + "☆".repeat(3 - stars))
+	_show_podium.call_deferred("過關！" if won else "失敗", places, note, result)
 
 
-func _show_podium(title: String, places: Array[Dictionary], lines: PackedStringArray, result: Dictionary) -> void:
+## Everyone in the match, best first (PodiumResults.show_results): the winning side, then by its series points, then by
+## their own knock-outs (their score in co-op); equals share a place. A free-for-all counts each player's series points.
+## Not the score in a team series: each mode counts something else there (seconds held, milliseconds, nothing).
+func _ranking(records: Array, totals: Dictionary, winner: int) -> Array[Dictionary]:
+	var ffa: bool = setup.series == GameSetup.FFA
+	var worth: Callable = func(record: Dictionary) -> Array:
+		var team: int = int(record["team"])
+		return [1 if team == winner else 0, int(totals.get(team, 0)), 0 if ffa else int(record["kills" if setup.series == GameSetup.TEAMS else "score"])]
+	var order: Array = records.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var one: Array = worth.call(a)
+		var other: Array = worth.call(b)
+		return one > other if one != other else int(a["id"]) < int(b["id"]))
+	var places: Array[Dictionary] = []
+	var place: int = 0
+	for i: int in order.size():
+		var record: Dictionary = order[i]
+		if i == 0 or worth.call(record) != worth.call(order[i - 1]):
+			place = i + 1
+		var index: int = int(record["id"]) - 1
+		var look: Dictionary = player_look(index)
+		if look.is_empty():
+			continue
+		look["person"] = int(playlist.players[index]["seat"]) > 0
+		look["place"] = place
+		look["team"] = setup.look_of(int(record["team"])) if setup.series == GameSetup.TEAMS else 0
+		look["line"] = "%d 分" % (int(totals.get(int(record["team"]), 0)) if ffa else int(record["score"]))
+		if setup.series == GameSetup.TEAMS:
+			look["line"] = "%d 勝・%d 擊倒" % [int(totals.get(int(record["team"]), 0)), int(record["kills"])]
+		places.append(look)
+	return places
+
+
+## Between two games of a series: who won this one and everyone's place so far; its button starts the next game.
+func _show_standings(result: Dictionary) -> void:
+	if _done or result.has("series") or is_instance_valid(_podium) or not is_inside_tree() or not is_instance_valid(playlist):
+		return
+	resume()
+	hud.visible = false
+	var teams: bool = setup.series == GameSetup.TEAMS
+	var won: PackedStringArray = []
+	for id: Variant in result.get("winners", []) as Array:
+		won.append(HudInGame.TEAM_WORDS[clampi(setup.look_of(int(id)) - 1, 0, HudInGame.TEAM_WORDS.size() - 1)] if teams \
+			else str(player_look(int(id) - 1).get("name", "?")))
+	var title: String = "第 %d 場　%s" % [int(result.get("game", 1)), "平手" if won.is_empty() else "%s 獲勝" % "、".join(won)]
+	var note: String = "先贏 %d 場的隊伍拿下勝利" % AwardCalc.team_series_target(playlist.series_length) if teams \
+		else "先得 %d 分的人拿下勝利" % playlist.ffa_series_points
+	_podium = PODIUM.instantiate() as PodiumResults
+	_podium.continued.connect(_next_game)
+	_podium.chose.connect(func(_id: StringName) -> void: leave())
+	_ui.add_child(_podium)
+	_podium.offer(&"leave", "選單")
+	_podium.name_continue("下一場")
+	_podium.show_results(title, _ranking(playlist.series_records(), result.get("totals", {}), 0), note)
+
+
+func _next_game() -> void:
+	if _done or not is_instance_valid(_podium):
+		return
+	_podium.queue_free()
+	_podium = null
+	hud.visible = true
+	playlist.next_game()
+
+
+func _show_podium(title: String, places: Array[Dictionary], note: String, result: Dictionary) -> void:
 	if _done or is_instance_valid(_podium) or not is_inside_tree():
 		return
 	resume()
@@ -305,7 +350,7 @@ func _show_podium(title: String, places: Array[Dictionary], lines: PackedStringA
 		_podium.name_continue("再玩一次")
 		if setup.has_next:
 			_podium.offer(&"next", "下一場")
-	_podium.show_results(title, places, lines)
+	_podium.show_results(title, places, note)
 
 
 ## The result with what the players want next: "again", "next" or "leave".
@@ -350,7 +395,9 @@ func _skin(body: SpazBody) -> void:
 	body.set_meta(&"game_session_model", _cast[who])
 	body.model = _model(_cast[who])
 	ThemeManager.dress(body, str(look["owner"]))
-	_add_ring(body)
+	var now: MatchDirector = director()
+	if now != null and now.active_rule().team_mode and now.active_rule().teams() >= 2:
+		add_ring(body)
 
 
 ## The look of the series' player number `index` (from 0): {model, owner (ThemeManager), name}; empty when none.
@@ -406,12 +453,6 @@ func _bot_model(number: int) -> String:
 	return pool[posmod(number, pool.size())].model_path if not pool.is_empty() else ""
 
 
-## PO 2026-12-22: the match camera sits further back than the test rooms'. Only the camera's public settings are
-## set here, so its own code (group_camera.gd, another developer's) can change freely.
-func _pull_back(view: GroupCamera) -> void:
-	view.aoi_radius = maxf(view.interest_radius(), CAMERA_RADIUS)
-
-
 func _player_of(seat: int) -> Dictionary:
 	for player: Dictionary in setup.players:
 		if int(player.get("seat", 0)) == seat:
@@ -434,10 +475,7 @@ func _model(base: String) -> PackedScene:
 
 
 ## Team games: a light in the team's colour on the floor under each character.
-func _add_ring(body: SpazBody) -> void:
-	var now: MatchDirector = director()
-	if now == null or not now.active_rule().team_mode or now.active_rule().teams() < 2:
-		return
+static func add_ring(body: SpazBody) -> void:
 	var ring: FloorGlow = FloorGlow.create(0.8, body.body_color, 0.65, 0.0)
 	ring.name = "TeamRing"
 	ring.top_level = true
@@ -446,7 +484,11 @@ func _add_ring(body: SpazBody) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	for node: Node in get_tree().get_nodes_in_group(RING_GROUP):
+	follow_rings(get_tree())
+
+
+static func follow_rings(tree: SceneTree) -> void:
+	for node: Node in tree.get_nodes_in_group(RING_GROUP):
 		var ring: FloorGlow = node as FloorGlow
 		if ring == null or not ring.is_inside_tree():
 			continue

@@ -80,6 +80,24 @@ func device_of_event(event: InputEvent) -> StringName:
 	return &""
 
 
+## Whether `event` is one of the buttons a seat plays with: in a match it belongs to the character, not to the menus.
+func plays(event: InputEvent) -> bool:
+	for seat: int in _seats:
+		for action: StringName in InputLayout.ACTIONS:
+			var name: StringName = _action_name(seat, action)
+			if InputMap.has_action(name) and event.is_action(name):
+				return true
+	return false
+
+
+## Whether `event` asks for the menu during a match: Esc, P or Start. A pad's B is "back" in menus but the bomb in a
+## match, so it never does.
+func asks_for_menu(event: InputEvent) -> bool:
+	if event.is_echo() or plays(event):
+		return false
+	return event.is_action_pressed(&"ui_pause") or (event.is_action_pressed(&"ui_cancel") and not event is InputEventJoypadButton)
+
+
 ## A friendly name for menus: the layout's name or the pad's.
 func device_name(device: StringName) -> String:
 	var id: String = String(device)

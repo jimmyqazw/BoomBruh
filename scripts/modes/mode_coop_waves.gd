@@ -99,12 +99,7 @@ func setup() -> void:
 	waves = table.get(str(_initial_players), []) as Array
 	if variant == &"survival":
 		rng.seed = rule.option_int(&"seed", 0, 0, 2147483647) if rule.option_int(&"seed", 0, 0, 2147483647) != 0 else randi()
-	_warning_material = StandardMaterial3D.new()
-	_warning_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_warning_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_warning_material.albedo_texture = SPAWN_MARK
-	_warning_material.albedo_color = Color(1.0, 1.0, 1.0, 0.9)
-	_warning_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_warning_material = mark_material()
 	EventBus.entity_damaged.connect(_on_damaged)
 
 
@@ -353,20 +348,41 @@ func _queue_bot(after: float, kind: String, at: Vector3, walker: bool, lane: flo
 
 
 func _warning(at: Vector3) -> MeshInstance3D:
-	# A stitched felt ring on the floor (tools/blender/ui_build.py), breathing until the enemy comes.
+	var disc: MeshInstance3D = make_mark(_warning_material)
+	add_child(disc)
+	disc.global_position = at + Vector3.DOWN * 0.62
+	breathe(disc)
+	return disc
+
+
+## A stitched felt ring on the floor (tools/blender/ui_build.py), breathing until the enemy comes. Also drawn by an
+## online player's machine (NetThings).
+static func make_mark(material: StandardMaterial3D) -> MeshInstance3D:
 	var disc: MeshInstance3D = MeshInstance3D.new()
 	var mesh: PlaneMesh = PlaneMesh.new()
 	mesh.size = Vector2(1.2, 1.2)
-	mesh.material = _warning_material
+	mesh.material = material
 	disc.mesh = mesh
 	disc.name = "SpawnWarning"
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(disc)
-	disc.global_position = at + Vector3.DOWN * 0.62
+	disc.set_meta(NetThings.KIND, "mark")
+	return disc
+
+
+static func breathe(disc: MeshInstance3D) -> void:
 	var breath: Tween = disc.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
 	breath.tween_property(disc, ^"scale", Vector3.ONE * 0.86, 0.55)
 	breath.tween_property(disc, ^"scale", Vector3.ONE, 0.55)
-	return disc
+
+
+static func mark_material() -> StandardMaterial3D:
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_texture = SPAWN_MARK
+	material.albedo_color = Color(1.0, 1.0, 1.0, 0.9)
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return material
 
 
 func _spawn_bot(kind_name: String, at: Vector3, walker: bool, lane: float, warning: WeakRef) -> void:

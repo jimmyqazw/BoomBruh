@@ -6,6 +6,9 @@ extends Node3D
 ## rings softly, the mouths they come out of slowly light up and, at the end, a horn sounds.
 ## The numbers come from tools/blender/arena_build.py (RAIL_*).
 
+## A train was added to the coming group.
+signal coming(on_track: int, way: float, delay: float)
+
 enum State { IDLE, WARNING, RUNNING }
 
 const TRAIN: PackedScene = preload("res://scenes/items/rail_train.tscn")
@@ -157,7 +160,40 @@ func warn(on_track: int, way: float) -> bool:
 		_horned = false
 		_bell.global_position = _mouth_position(on_track, -signf(way)) + Vector3.UP
 		_play(_bell)
+	coming.emit(on_track, signf(way), float(_coming[-1]["delay"]))
 	return true
+
+
+## Online every machine runs the same trains: the server's line says when (`coming`), the players' lines are run from
+## the match's clock with `advance` and never start a group themselves.
+func follow() -> void:
+	enabled = false
+	set_physics_process(false)
+	for train: RailTrain in trains:
+		train.set_physics_process(false)
+
+
+func advance(seconds: float) -> void:
+	var left: float = clampf(seconds, 0.0, 2.0) if is_finite(seconds) else 0.0
+	while left > 0.0001:
+		var step: float = minf(left, 1.0 / 60.0)
+		left -= step
+		_physics_process(step)
+		for train: RailTrain in trains:
+			train._physics_process(step)
+
+
+func warn_as_told(on_track: int, way: float, delay: float) -> void:
+	if warn(on_track, way):
+		_coming[-1]["delay"] = maxf(delay, 0.0) if is_finite(delay) else 0.0
+
+
+## No train runs or comes; the first one takes its time again.
+func clear() -> void:
+	for train: RailTrain in trains:
+		train.park()
+	_finish()
+	_left = first_delay
 
 
 ## Tracks (indices in TRACKS) a train is coming or running on.

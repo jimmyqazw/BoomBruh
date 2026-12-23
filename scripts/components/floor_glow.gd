@@ -38,6 +38,11 @@ func set_color(color: Color) -> void:
 	_paint.set_shader_parameter(&"tint", color)
 
 
+## A number or colour of its paint, as given to create().
+func paint(what: StringName) -> Variant:
+	return _paint.get_shader_parameter(what)
+
+
 ## Fits the glow to the floor around `at` once: it follows ramps and ends where the floor does. For places that stay.
 func lay(at: Vector3) -> void:
 	if not at.is_finite() or not is_inside_tree():

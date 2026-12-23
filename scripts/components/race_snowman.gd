@@ -166,6 +166,26 @@ func _physics_process(delta: float) -> void:
 	if not walking:
 		_stride = move_toward(_stride, 0.0, delta * 5.0)
 	_facing += clampf(angle_difference(_facing, _look), -TURN_SPEED * delta, TURN_SPEED * delta)
+	_sway()
+
+
+func facing() -> float:
+	return _facing
+
+
+## An online player's machine: he goes where the server says.
+func follow(at: Vector3, turned: float, delta: float) -> void:
+	var gone: float = Vector2(at.x - position.x, at.z - position.z).length()
+	position = at
+	_facing = turned
+	_busy = 0.0
+	if gone < 0.5 and delta > 0.0:
+		_steps += gone / STEP_LENGTH
+		_stride = move_toward(_stride, clampf(gone / delta, 0.0, SPEED), delta * 5.0)
+	_sway()
+
+
+func _sway() -> void:
 	# Waddle: he rocks from side to side and lifts a little with every step.
 	var life: float = clampf(_stride / SPEED, 0.0, 1.0)
 	_skin.rotation = Vector3(0.05 * life, _facing, sin(_steps * PI) * 0.11 * life)

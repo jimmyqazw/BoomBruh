@@ -34,6 +34,8 @@ const ARENA_TRACKS: Dictionary[StringName, StringName] = {
 	&"lake": &"moldau",
 	&"rail": &"figaro",
 }
+## Played in a match whose own track has no file yet (PO 2026-12-23: the waltz on every map).
+const FALLBACK_TRACK: StringName = &"danube"
 const SILENT_DB: float = -60.0
 const MIN_SPEED: float = 0.25
 
@@ -154,6 +156,8 @@ func round_track() -> StringName:
 	var own: bool = _match_track != &"battle" and (_streams.has(_match_track) or not is_node_ready())
 	if not own and _arena_track != &"" and (_streams.has(_arena_track) or not is_node_ready()):
 		return _arena_track
+	if not _streams.has(_match_track) and _streams.has(FALLBACK_TRACK):
+		return FALLBACK_TRACK
 	return _match_track
 
 

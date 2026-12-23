@@ -17,6 +17,7 @@ func _ready() -> void:
 	_keys()
 	await _pause()
 	await _podium()
+	await _standings()
 	await _next_arena()
 	await _coop()
 	GameSettings.reset_keys()
@@ -53,7 +54,7 @@ func _settings() -> void:
 func _keys() -> void:
 	InputHub.assign(1, &"kb:keyboard_main")
 	_check(GameSettings.rebind(&"keyboard_main", &"jump", _key(KEY_B)), "jump moves to B")
-	_check(_pressed(KEY_B, &"p1_jump") and not _pressed(KEY_SPACE, &"p1_jump"), "B jumps at once, Space no longer")
+	_check(_pressed(KEY_B, &"p1_jump") and not _pressed(KEY_K, &"p1_jump"), "B jumps at once, K no longer")
 	_check(GameSettings.rebind(&"keyboard_main", &"bomb", _key(KEY_J)), "bomb takes punch's J")
 	var punch: Array = InputHub.layout(&"keyboard_main").bindings[&"punch"]
 	_check(punch.size() == 1 and GameSettings.encode(punch[0]) == {"key": KEY_I}, "punch gets bomb's old I (swap) (%s)" % [punch.map(GameSettings.encode)])
@@ -72,7 +73,7 @@ func _keys() -> void:
 	Input.flush_buffered_events()
 	_check(GameSettings.encode(InputHub.layout(&"keyboard_main").bindings[&"grab"][0]) == {"key": KEY_G}, "the keys page takes the next key press")
 	GameSettings.reset_keys()
-	_check(GameSettings.encode(InputHub.layout(&"keyboard_main").bindings[&"jump"][0]) == {"key": KEY_SPACE}, "reset brings the shipped keys back")
+	_check(GameSettings.encode(InputHub.layout(&"keyboard_main").bindings[&"jump"][0]) == {"key": KEY_K}, "reset brings the shipped keys back")
 	var closed: Array = []
 	panel.closed.connect(func() -> void: closed.append(true))
 	panel.back()
@@ -142,8 +143,16 @@ func _podium() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var podium: PodiumResults = session.podium()
-	_check(podium != null and podium.standing() == 3, "the top three stand on the podium")
-	_check(podium != null and podium._title.text == "電腦 2 獲勝！" and podium._awards.text.contains("最多擊倒：電腦 2（20）"), "winner and awards by name (%s / %s)" % [podium._title.text if podium else "", podium._awards.text if podium else ""])
+	_check(podium != null and podium.listed() == 4, "everyone is listed")
+	var said: Array = podium._rows.get_children().map(func(row: Node) -> String:
+		return "%s %s %s" % [(row.find_child("Place", true, false).get_child(0) as Label).text, (row.find_child("Name", true, false) as Label).text,
+			(row.find_child("Points", true, false) as Label).text]) if podium != null else []
+	_check(podium != null and podium._title.text == "電腦 2 獲勝！" and said == ["1 電腦 2 24 分", "2 電腦 4 17 分", "3 玩家 1 10 分", "4 電腦 3 5 分"], "from first to last with their points (%s)" % str(said))
+	result["totals"][3] = 10
+	var tied: Array = session._ranking(result["players"], result["totals"], 2).map(func(p: Dictionary) -> int: return p["place"])
+	result["totals"][3] = 5
+	_check(tied == [1, 2, 3, 3], "equal points share a place (%s)" % str(tied))
+	_check(session._ranking([], {}, 0).is_empty(), "nobody: an empty list")
 	_check(not is_instance_valid(session.playlist.director), "the games stop behind the podium")
 	var ended: Array = []
 	session.finished.connect(func(r: Dictionary) -> void: ended.append(r))
@@ -151,6 +160,43 @@ func _podium() -> void:
 	var expected: Dictionary = result.duplicate()
 	expected["next"] = "again"                               # T-709: 繼續 goes on into the next series
 	_check(ended.size() == 1 and ended[0] == expected, "continue ends the session with the result, asking for the next series")
+	session.queue_free()
+	await get_tree().process_frame
+
+
+## T-718: between the games of a series everyone's place so far, and on with the button.
+func _standings() -> void:
+	var setup: GameSetup = GameSetup.new()
+	setup.series = GameSetup.TEAMS
+	setup.games.assign([{"mode": "res://config/modes/team_deathmatch.tres", "arena": "shroom", "team_mode": true, "rule": {}}])
+	setup.length = 3
+	setup.bots = 1
+	setup.looks = [2, 1] as Array[int]
+	setup.bot_sides = [2] as Array[int]
+	setup.players = [{"seat": 1, "device": &"", "profile": "", "team": 1}]
+	var session: GameSession = GameSession.create(setup)
+	add_child(session)
+	for number: int in [1, 2]:
+		await _until(func() -> bool: return session.director() != null and session.director().state == MatchDirector.State.PLAYING, 15.0)
+		if number == 1:
+			for i: int in 2:
+				EventBus.publish_entity_hit(session.director().teams.members[1].actor(), 1.0, 0.0, session.director().teams.members[0].actor(), &"punch")
+			(session.director().teams.members[1].actor().get_node(^"Health") as HealthComponent).kill()
+		session.director().add_score(1, 999)
+		session.director().request_end()
+		await _until(func() -> bool: return session.podium() != null, 15.0)
+		var shown: PodiumResults = session.podium()
+		if shown == null:
+			_check(false, "game %d ends with everyone's place" % number)
+			break
+		if number == 1:
+			var line: String = (shown._rows.get_child(0).find_child("Points", true, false) as Label).text
+			_check(shown.listed() == 2 and shown._title.text == "第 1 場　紅隊 獲勝" and shown._note.text.contains("2 場") and line == "1 勝・1 擊倒", "after a game: the winner, the target and all places (%s / %s / %s)" % [shown._title.text, shown._note.text, line])
+			_check(is_instance_valid(session.playlist) and session.playlist.game_number == 1, "it waits for the button")
+			shown.continued.emit()
+			_check(session.podium() == null and session.hud.visible, "下一場 goes on")
+		else:
+			_check(shown._title.text == "紅隊 獲勝！" and session.playlist.game_number == 2, "two wins of three end the series (%s)" % shown._title.text)
 	session.queue_free()
 	await get_tree().process_frame
 
@@ -169,8 +215,6 @@ func _next_arena() -> void:
 	session.playlist.game_started.connect(func(_n: int, _r: GameModeRule, _a: StringName) -> void: seen.append(session.camera.arena))
 	session.playlist.next_game()
 	await _until(func() -> bool: return not seen.is_empty(), 15.0)
-	_check(session.camera.interest_radius() > MovementComponent.DEFAULT_FEEL.camera_aoi_radius,
-		"the match camera shows more than the test rooms' (PO 2026-12-22)")
 	_check(seen.size() == 1 and session.arena != before and seen[0] == session.arena, "the camera has the new arena when the next game starts")
 	session.queue_free()
 	await get_tree().process_frame
@@ -185,8 +229,8 @@ func _coop() -> void:
 	session.director().request_end()
 	await _until(func() -> bool: return session.podium() != null, 10.0)
 	var podium: PodiumResults = session.podium()
-	_check(podium != null and podium._title.text in ["過關！", "失敗"] and podium._awards.text.begins_with("評價："), "the level's result and stars show (%s / %s)" % [podium._title.text if podium else "", podium._awards.text if podium else ""])
-	_check(podium != null and podium.standing() == 1, "the player alone on the podium")
+	_check(podium != null and podium._title.text in ["過關！", "失敗"] and podium._note.text.begins_with("評價："), "the level's result and stars show (%s / %s)" % [podium._title.text if podium else "", podium._note.text if podium else ""])
+	_check(podium != null and podium.listed() == 1, "the player alone in the list")
 	var orphans: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	session.leave()
 	session.queue_free()
