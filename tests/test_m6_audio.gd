@@ -29,6 +29,7 @@ func _run() -> void:
 		_stamps.append(usec))
 	await _frames(2)
 	_table()
+	await _fuse_hiss()
 	await _events()
 	await _latency()
 	await _pitch_and_levels()
@@ -88,6 +89,44 @@ func _table() -> void:
 		voices += 1 if child is AudioStreamPlayer3D else 0
 		cues += 1 if child is AudioStreamPlayer else 0
 	_check(voices == 24 and cues == 8, "pools built once: 24 positional voices, 8 cue voices")
+
+
+## The burning fuse of each bomb hisses in a loop, follows it and stops with it.
+func _fuse_hiss() -> void:
+	var probe := AudioManager.new()
+	add_child(probe)
+	var loop := load(AudioManager.SFX_DIR + "fuse_sparkler.wav") as AudioStreamWAV
+	_check(loop != null and loop.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the fuse sound is imported as a loop")
+	var boom := load(AudioManager.SFX_DIR + "explosion_boom.wav") as AudioStream
+	_check(probe.has_sound(&"explosion") and boom.get_length() < 1.0, "the explosion sound is short (%.2f s)" % boom.get_length())
+	var bombs: Array[BombBase] = []
+	for i: int in probe.fuse_voices + 3:
+		var bomb := (load("res://scenes/weapons/bomb_basic.tscn") as PackedScene).instantiate() as BombBase
+		bomb.freeze = true
+		bomb.position = Vector3(i * 2.0, 50.0, 0.0)
+		add_child(bomb)
+		bombs.append(bomb)
+	var mine := (load("res://scenes/weapons/bomb_mine.tscn") as PackedScene).instantiate() as Node3D
+	mine.position = Vector3(0, 60, 0)
+	add_child(mine)
+	await _frames(2)
+	_check(probe.hiss_count() == probe.fuse_voices, "many burning fuses share %d looping players" % probe.fuse_voices)
+	while bombs.size() > 1:
+		(bombs.pop_back() as BombBase).queue_free()
+	await _frames(3)
+	bombs[0].global_position = Vector3(5, 55, 5)
+	await _frames(2)
+	var slot: int = 0
+	while slot < probe._hissing.size() - 1 and probe._hissing[slot] == 0:
+		slot += 1
+	_check(probe.hiss_count() == 1 and probe._hisses[slot].global_position.distance_to(bombs[0].global_position) < 0.6,
+		"one bomb left (and a mine without a fuse): one hiss, and it follows the bomb")
+	bombs[0].queue_free()
+	mine.queue_free()
+	await _frames(3)
+	_check(probe.hiss_count() == 0, "the hiss ends with the bomb")
+	probe.queue_free()
+	await _frames(1)
 
 
 func _events() -> void:

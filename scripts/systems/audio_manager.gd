@@ -20,6 +20,8 @@ extends Node
 ##   The scream follows the head and sinks away from it at recede_speed while fading by
 ##   recede_fade_db per second, so it sounds farther and farther off. A scream whose character dies
 ##   over solid ground stops.
+## - Fuse hiss: the bombs whose fuse burns nearest to the camera each get one of fuse_voices looping
+##   players, which follows the bomb and stops with it (original: a sound node on the bomb).
 ## Epic pitch is global (JuiceDirector sets AudioServer.playback_speed_scale).
 
 signal played(id: StringName, usec: int)
@@ -34,6 +36,7 @@ const FULL_HEALTH: float = 100.0
 @export var table_path: String = TABLE_PATH
 @export_range(1, 64) var positional_voices: int = 24
 @export_range(1, 32) var cue_voices: int = 8
+@export_range(0, 16) var fuse_voices: int = 6
 ## Plays allowed in one frame across all sounds.
 @export_range(1, 64) var max_per_frame: int = 10
 @export_range(0.5, 2.0) var pitch_min: float = 0.95
@@ -74,6 +77,9 @@ var _sounds: Dictionary[StringName, Dictionary] = {}
 var _streams: Dictionary[StringName, Array] = {}
 var _positional: Array[AudioStreamPlayer3D] = []
 var _cues: Array[AudioStreamPlayer] = []
+var _hisses: Array[AudioStreamPlayer3D] = []
+## Which BombFuse (instance id) each hiss follows, 0 for none.
+var _hissing: Array[int] = []
 ## player instance id → {"id", "priority", "frame", "order"}
 var _owner: Dictionary[int, Dictionary] = {}
 var _frame: int = -1
@@ -107,6 +113,18 @@ func _ready() -> void:
 		cue.bus = bus
 		add_child(cue)
 		_cues.append(cue)
+	var loops := Node.new()
+	loops.name = "FuseHiss"
+	add_child(loops)
+	for i: int in fuse_voices:
+		var hiss := AudioStreamPlayer3D.new()
+		hiss.bus = bus
+		hiss.unit_size = unit_size
+		hiss.max_distance = max_distance
+		hiss.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+		loops.add_child(hiss)
+		_hisses.append(hiss)
+		_hissing.append(0)
 
 
 func _enter_tree() -> void:
@@ -210,6 +228,8 @@ func stop_all() -> void:
 		voice.stop()
 	for cue: AudioStreamPlayer in _cues:
 		cue.stop()
+	for i: int in _hisses.size():
+		_quiet(i)
 	_owner.clear()
 	_queue.clear()
 	_frame_plays.clear()
@@ -276,7 +296,54 @@ func play_later(id: StringName, seconds: float, at: Vector3 = Vector3.INF) -> bo
 	return true
 
 
+## Bombs whose fuse is heard now.
+func hiss_count() -> int:
+	return _hissing.size() - _hissing.count(0)
+
+
+func _quiet(index: int) -> void:
+	_hissing[index] = 0
+	if is_instance_valid(_hisses[index]):
+		_hisses[index].stop()
+
+
+## Keeps the hiss on the burning fuses nearest to the camera. A bomb keeps its player while it burns.
+func _update_hiss() -> void:
+	var burning: Dictionary[int, BombFuse] = {}
+	if enabled and _sounds.has(&"fuse") and is_inside_tree():
+		for node: Node in get_tree().get_nodes_in_group(BombFuse.GROUP):
+			var fuse := node as BombFuse
+			if fuse != null and fuse.is_burning() and fuse.global_position.is_finite():
+				burning[fuse.get_instance_id()] = fuse
+	if burning.size() > _hisses.size():
+		var camera: Camera3D = get_viewport().get_camera_3d()
+		var ear: Vector3 = camera.global_position if camera != null else Vector3.ZERO
+		var ids: Array = burning.keys()
+		ids.sort_custom(func(a: int, b: int) -> bool:
+			return ear.distance_squared_to(burning[a].global_position) < ear.distance_squared_to(burning[b].global_position))
+		for id: int in ids.slice(_hisses.size()):
+			burning.erase(id)
+	for i: int in _hisses.size():
+		if _hissing[i] != 0 and not burning.has(_hissing[i]):
+			_quiet(i)
+	for id: int in burning:
+		var slot: int = _hissing.find(id)
+		if slot < 0:
+			slot = _hissing.find(0)
+			_hissing[slot] = id
+			var hiss: AudioStreamPlayer3D = _hisses[slot]
+			hiss.stream = _streams[&"fuse"][0]
+			hiss.volume_db = level_db(&"fuse")
+			hiss.pitch_scale = _rng.randf_range(minf(pitch_min, pitch_max), maxf(pitch_min, pitch_max))
+			hiss.global_position = burning[id].global_position
+			if not (headless_silent and DisplayServer.get_name() == "headless"):
+				# Each starts somewhere else in the loop, so several do not crackle in step.
+				hiss.play(_rng.randf() * hiss.stream.get_length())
+		_hisses[slot].global_position = burning[id].global_position
+
+
 func _process(delta: float) -> void:
+	_update_hiss()
 	if _queue.is_empty():
 		return
 	var dt: float = clampf(delta, 0.0, 1.0) if is_finite(delta) else 0.0

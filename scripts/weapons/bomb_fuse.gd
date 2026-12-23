@@ -9,6 +9,8 @@ const SHADER: Shader = preload("res://assets/materials/bomb_fuse.gdshader")
 const STREAK_SHADER: Shader = preload("res://assets/materials/bomb_spark.gdshader")
 const SPARK_COLOR: Color = Color(1.0, 0.75, 0.3)
 const POINTS: int = 10
+## AudioManager gives every burning fuse in this group its hiss.
+const GROUP: StringName = &"burning_fuse"
 ## The cord is drawn this many times its modelled size (thicker and longer), grown from the cap.
 const CORD_SCALE: float = 1.6
 ## And this many times longer upwards on top of that (PO 2026-12-23: a longer fuse).
@@ -48,6 +50,7 @@ func _init(bomb: BombBase, skin: ModelSkin, fuse_base: float, shell_metal: float
 	base = fuse_base
 	_metal = shell_metal
 	name = &"Fuse"
+	add_to_group(GROUP)
 
 
 func _ready() -> void:
@@ -189,6 +192,11 @@ func _burn() -> void:
 		_glow.position = tip
 		_sparks.position = tip
 		_light.position = tip
+
+
+## Whether the cord still burns (for its sound; also without a model to show it on).
+func is_burning() -> bool:
+	return is_instance_valid(_bomb) and not _bomb.is_queued_for_deletion() and _bomb.get_fuse_time_left() > 0.0
 
 
 ## Where the spark is now, in the bomb's space (for tests).
