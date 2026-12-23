@@ -26,6 +26,8 @@ uniform vec4 rim_color : source_color = vec4(1.0);
 uniform float rim_strength : hint_range(0.0, 2.0) = 0.0;
 uniform float rim_power : hint_range(0.5, 8.0) = 3.0;
 uniform float flash : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 death_tint = vec3(1.0);  // burnt to black when dead (SpazVisual.set_dead_look), linear
+uniform float char_amount : hint_range(0.0, 1.0) = 0.0;  // 1 = charcoal: matte, no rim light
 // Colour added on top (the original's add_color): the red blink of a hurt character.
 uniform vec3 glow = vec3(0.0);
 
@@ -74,10 +76,11 @@ void fragment() {
 			+ normalize(cloth_turn * vec3(0.0, 1.0, 0.0)) * lean.y * pattern_bump * cloth
 			+ normalize(cloth_turn * vec3(0.0, 0.0, 1.0)) * lean.z * pattern_bump * cloth);
 	}
+	paint *= death_tint;
 	ALBEDO = mix(paint, vec3(1.0), flash);
 	float rim = rim_strength * pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), rim_power);
-	EMISSION = vec3(flash * 0.8) + glow + rim_color.rgb * rim * (0.25 + 0.75 * paint);
-	ROUGHNESS = roughness_value;
-	SPECULAR = specular_value;
+	EMISSION = vec3(flash * 0.8) + glow + rim_color.rgb * rim * (0.25 + 0.75 * paint) * (1.0 - char_amount);
+	ROUGHNESS = mix(roughness_value, 1.0, char_amount);
+	SPECULAR = mix(specular_value, 0.05, char_amount);
 	METALLIC = metallic_value * cloth;
 }

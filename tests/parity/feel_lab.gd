@@ -41,6 +41,8 @@ const BLAST_FRACTIONS: Array[float] = [0.10, 0.25, 0.50, 0.75, 0.95]
 const PARAMS: Array[Dictionary] = [
 	{"id": "walk_speed", "label": "走多快", "owner": "feel", "min": 1.0, "max": 6.0, "step": 0.1, "st": [0]},
 	{"id": "run_speed", "label": "跑多快", "owner": "feel", "min": 2.0, "max": 12.0, "step": 0.1, "st": [0]},
+	{"id": "camera_aoi_radius", "label": "鏡頭貼多近（越小人越大，原版 5）", "owner": "feel", "min": 1.5, "max": 8.0, "step": 0.1, "st": [0]},
+	{"id": "camera_distance", "label": "鏡頭距離（原版 1，越小越近、越跟著你）", "owner": "feel", "min": 0.3, "max": 1.0, "step": 0.05, "st": [0]},
 	{"id": "brake_acceleration", "label": "放手停多快（越大滑越短）", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
 	{"id": "gravity", "label": "下墜快慢（重力）", "owner": "world", "min": 5.0, "max": 40.0, "step": 0.5, "st": [1, 2]},
 	{"id": "jump_height", "label": "跳多高", "owner": "feel", "min": 0.1, "max": 1.5, "step": 0.01, "st": [1]},
@@ -665,8 +667,8 @@ func _selftest_save() -> void:
 	for i: int in range(STATIONS.size()):
 		_station = i
 		restore_station()
-	_check(save_tuning() and (_load_tuning().get("tuned", {"x": 1}) as Dictionary).is_empty(),
-		"restoring the original clears the record")
+	var left_over: Dictionary = _load_tuning().get("tuned", {"x": 1}) if save_tuning() else {"save": 1}
+	_check(left_over.is_empty(), "restoring the original clears the record %s" % [left_over.keys()])
 	# A missing key must abort before any file is written.
 	var broken: FileAccess = FileAccess.open(scratch.path_join("config/weapons/ice_bomb.tres"), FileAccess.WRITE)
 	broken.store_string("[resource]\n")

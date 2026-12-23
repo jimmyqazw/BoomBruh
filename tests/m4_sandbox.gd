@@ -19,7 +19,10 @@ var rule: GameModeRule
 ## Set before adding to the tree.
 var arena_matches: bool = false
 var bot_count: int = 6
-var _camera: Camera3D
+## The original's follow camera (GroupCamera): players are framed, bots are not.
+var _camera: GroupCamera
+var _lens: LensEffects
+var _music: MusicManager
 var _environment: Environment
 var _sun: DirectionalLight3D
 var _match: int = 0
@@ -74,8 +77,19 @@ func _build_view() -> void:
 	sun.rotation_degrees = Vector3(-55, -30, 0)
 	add_child(sun)
 	_sun = sun
-	_camera = Camera3D.new()
-	_camera.fov = 45.0
+	_camera = GroupCamera.new()
+	_camera.auto_arena = false
+	# Keyboard seat 2 usually stands idle here: follow seat 1 only.
+	_camera.lead_seat = 1
+	_lens = LensEffects.new()
+	add_child(_lens)
+	# Sound effects and music, as in the real match scene (main_graybox.tscn).
+	var audio := AudioManager.new()
+	audio.name = &"Audio"
+	add_child(audio)
+	_music = MusicManager.new()
+	_music.name = &"Music"
+	add_child(_music)
 	add_child(_camera)
 	var hud: CanvasLayer = CanvasLayer.new()
 	add_child(hud)
@@ -98,7 +112,8 @@ func _build_view() -> void:
 func _start(id: StringName, map: Node3D) -> void:
 	var look: ArenaLook = ArenaLook.of(id)
 	if look != null:
-		look.apply(_environment, _sun)
+		look.apply(_environment, _sun, _lens)
+	_music.set_arena(id)
 	var entry: Dictionary = ArenaModes.match_at(id, _match) if arena_matches else {}
 	var own_rule: GameModeRule = ArenaModes.rule_for(entry)
 	if own_rule != null:
@@ -109,6 +124,9 @@ func _start(id: StringName, map: Node3D) -> void:
 	director.rule = rule
 	director.arena = map
 	director.spawn_registry = self
+	_camera.clear_targets()
+	_camera.arena = map
+	director.score_label = _score
 	_score.hide()
 	if not is_instance_valid(_hud):
 		_hud = load("res://scenes/ui/hud_in_game.tscn").instantiate() as HudInGame
@@ -122,11 +140,7 @@ func _start(id: StringName, map: Node3D) -> void:
 		director.add_bot(load(BOTS[i % BOTS.size()]) as BotProfile)
 	_hud.bind(director)
 	director.start()
-	var size: Vector2 = map.get_meta(&"focus_size", Vector2(20, 14))
-	var centre: Vector3 = director.arena_centre() - Vector3(0, 0.6, 0)
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	var span: float = maxf(size.y, size.x / maxf(viewport_size.x / maxf(1.0, viewport_size.y), 0.1))
-	_camera.look_at_from_position(centre + Vector3(0, 0.68, 0.74).normalized() * span * 1.2, centre)
+	_camera.snap()
 	if own_rule != null:
 		var count: int = ArenaModes.matches(id).size()
 		match_started.emit(entry, posmod(_match, count) + 1, count)

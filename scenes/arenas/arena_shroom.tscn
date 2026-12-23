@@ -11,6 +11,8 @@ size = Vector3(128, 16, 128)
 
 [node name="Shroom" type="Node3D"]
 metadata/focus_size = Vector2(21.35, 14.67)
+metadata/camera_spot = Vector3(-0.33, 20.68, 25.51)
+metadata/focus_height = Vector2(-2.63, 7.63)
 metadata/bounds_size = Vector2(27.75, 22.99)
 
 [node name="Cap" type="StaticBody3D" parent="."]

@@ -26,7 +26,7 @@ func get_physics_body() -> RigidBody3D:
 
 
 func set_carried(carried: bool) -> bool:
-	if not _usable(_actor) or (carried and _actor.dead):
+	if not _usable(_actor):
 		return false
 	_actor.carried = carried
 	if carried:

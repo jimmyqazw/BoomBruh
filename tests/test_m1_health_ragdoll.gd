@@ -19,6 +19,7 @@ func _run() -> void:
 	await _ground_recovery()
 	await _air_and_fall()
 	await _burst_and_lifecycle()
+	await _dead_look()
 	print("T-103 HP/STUN/RAGDOLL %d/%d checks passed" % [_checks - _failures, _checks])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -196,6 +197,32 @@ func _burst_and_lifecycle() -> void:
 func _delete_on_hit(entity: Node3D, _damage: float, _stun: float) -> void:
 	if _live(entity):
 		entity.queue_free()
+
+
+## A dead body stays whole (like the original), burns to charcoal by 1.6 s and shrinks away from
+## 1.75 s, gone at 2 s like the original (N:4740-4760).
+func _dead_look() -> void:
+	var actor: SpazBody = _spawn(Vector3(-9.0, 0.6, 4.0))
+	await _steps(60)
+	var torso_to_head: float = actor.torso().global_position.distance_to(actor.head().global_position)
+	EventBus.publish_entity_hit(actor, 1000.0, 100.0)
+	await _steps(2)
+	var health: HealthComponent = actor.get_node("Health") as HealthComponent
+	_check(health.is_dead and actor.dead, "a lethal hit kills")
+	await _steps(roundi(1.0 * Engine.physics_ticks_per_second))
+	var whole: bool = actor.torso().global_position.distance_to(actor.head().global_position) < torso_to_head + 0.1
+	_check(whole, "the dead body stays in one piece (head %.2f m from the torso, %.2f alive)" % [
+		actor.torso().global_position.distance_to(actor.head().global_position), torso_to_head])
+	var burnt: float = float(actor.visual.get("_burnt"))
+	_check(burnt > 0.3 and burnt < 0.9 and actor.visual.death_scale == 1.0,
+		"at 1 s it is burning (%.2f), still full size" % burnt)
+	await _steps(roundi(0.7 * Engine.physics_ticks_per_second))
+	burnt = float(actor.visual.get("_burnt"))
+	_check(burnt == 1.0 and actor.visual.death_scale == 1.0, "at 1.7 s it is charcoal black, not yet shrinking")
+	await _steps(roundi(0.2 * Engine.physics_ticks_per_second))
+	_check(actor.visual.death_scale < 0.7, "at 1.9 s it shrinks away (scale %.2f)" % actor.visual.death_scale)
+	actor.queue_free()
+	await get_tree().process_frame
 
 
 func _spawn(at: Vector3, config: CharacterConfig = null, override_config: bool = false) -> SpazBody:

@@ -129,7 +129,7 @@ func reset() -> void:
 	_foot = global_position if is_inside_tree() and global_position.is_finite() else Vector3.ZERO
 	_points.resize(COUNT)
 	for i: int in COUNT:
-		_points[i] = _foot + _flat(i)
+		_points[i] = _foot + _lean() * _flat(i)
 	_before = _points.duplicate()
 
 
@@ -199,11 +199,18 @@ func _blow() -> void:
 	_pin()
 
 
+## How the pole leans.
+func _lean() -> Basis:
+	var turn: Basis = global_basis if is_inside_tree() else Basis.IDENTITY
+	return turn.orthonormalized() if turn.is_finite() and absf(turn.determinant()) > 0.001 else Basis.IDENTITY
+
+
 ## The hoist edge runs down the middle of the pole, inside its sleeve.
 func _pin() -> void:
+	var lean: Basis = _lean()
 	for row: int in ROWS:
 		var i: int = row * COLUMNS
-		_points[i] = _foot + _flat(i)
+		_points[i] = _foot + lean * _flat(i)
 		_before[i] = _points[i]
 
 
@@ -239,7 +246,7 @@ func _bodies() -> Array[Vector4]:
 	var box: AABB = AABB(_points[0], Vector3.ZERO)
 	for point: Vector3 in _points:
 		box = box.expand(point)
-	_query.transform = Transform3D(Basis.IDENTITY, _foot + Vector3.UP * (BOTTOM + SIZE.y * 0.5))
+	_query.transform = Transform3D(Basis.IDENTITY, _foot + _lean().y * (BOTTOM + SIZE.y * 0.5))
 	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(_query, MAX_TOUCH):
 		var body: RigidBody3D = hit["collider"] as RigidBody3D
 		if body == null or not body.global_position.is_finite():

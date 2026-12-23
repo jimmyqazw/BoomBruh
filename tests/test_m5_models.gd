@@ -122,6 +122,9 @@ func _placement() -> void:
 	var bomb: BombBase = (load("res://scenes/weapons/bomb_basic.tscn") as PackedScene).instantiate() as BombBase
 	bomb.freeze = true
 	add_child(bomb)
+	# A new bomb pops in from nothing (BombBase.pop_scale); measure it at full size.
+	while bomb.drawn_scale() < 1.0 or not is_equal_approx(bomb.drawn_scale(), 1.0):
+		await get_tree().physics_frame
 	var ball: AABB = _bounds(bomb)
 	var radius: float = ((bomb.get_node(^"Collision") as CollisionShape3D).shape as SphereShape3D).radius
 	_check(absf(ball.position.y + radius) < 0.02 and absf(ball.size.x * 0.5 - radius) < 0.02 and absf(ball.get_center().x) < 0.02 and absf(ball.get_center().z) < 0.02,
@@ -133,8 +136,9 @@ func _placement() -> void:
 		flag.freeze = true
 		add_child(flag)
 		var cloth: AABB = _bounds(flag)
-		var pole: CylinderShape3D = (flag.get_node(^"Collision") as CollisionShape3D).shape as CylinderShape3D
-		_check(absf(cloth.position.y + pole.height * 0.5) < 0.02 and cloth.end.y > pole.height * 0.5 and cloth.size.y < 2.1 and cloth.position.x > -0.2,
+		var post: CollisionShape3D = flag.get_node(^"Collision") as CollisionShape3D
+		var half: float = (post.shape as CapsuleShape3D).height * 0.5
+		_check(absf(cloth.position.y - post.position.y + half) < 0.02 and cloth.end.y > post.position.y + half and cloth.size.y < 2.1 and cloth.position.x > -0.2,
 			"flag stands on the foot of its collision pole and rises above it %s" % cloth)
 		await _remove(flag)
 

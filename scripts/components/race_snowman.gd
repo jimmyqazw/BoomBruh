@@ -6,8 +6,9 @@ extends AnimatableBody3D
 ## a missing model or a change of quality never holds up the race.
 ## The model is made by tools/blender/snowman_build.py. Parts move on joints built here; the collision shape never turns.
 
-const TICK: AudioStream = preload("res://assets/audio/sfx/tick_1.wav")
-const CLICK: AudioStream = preload("res://assets/audio/sfx/activate_1.wav")
+## Optional sounds: a missing file is silent (PO 2026-12-22 removed the synthesized sounds).
+const TICK_PATH: String = "res://assets/audio/sfx/tick_1.wav"
+const CLICK_PATH: String = "res://assets/audio/sfx/activate_1.wav"
 ## From the call of `press` until the button is down.
 const PRESS_SECONDS: float = 0.6
 const FOLD_SECONDS: float = 0.16
@@ -179,7 +180,7 @@ func show_number(value: int) -> void:
 		return
 	var first: bool = number == 0
 	number = value
-	_play(TICK, -4.0)
+	_play(_sound(TICK_PATH), -4.0)
 	_bounce()
 	if not is_instance_valid(_sign):
 		return
@@ -225,7 +226,7 @@ func press() -> void:
 
 
 func _click() -> void:
-	_play(CLICK, -6.0)
+	_play(_sound(CLICK_PATH), -6.0)
 	_bounce()
 	if is_instance_valid(_button):
 		_button.position = _button_home - _button.basis.y * 0.03
@@ -245,8 +246,12 @@ func _bounce() -> void:
 	_hop.tween_property(_skin, "scale", Vector3.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+static func _sound(path: String) -> AudioStream:
+	return load(path) as AudioStream if ResourceLoader.exists(path) else null
+
+
 func _play(sound: AudioStream, level: float) -> void:
-	if is_instance_valid(_voice) and _voice.is_inside_tree() and DisplayServer.get_name() != "headless":
+	if sound != null and is_instance_valid(_voice) and _voice.is_inside_tree() and DisplayServer.get_name() != "headless":
 		_voice.stream = sound
 		_voice.volume_db = level
 		_voice.play()
