@@ -89,7 +89,7 @@
 			"label": "鏡頭貼多近（越小人越大，原版 5）",
 			"file": "config/feel_config.tres",
 			"key": "camera_aoi_radius",
-			"value": 2.8,
+			"value": 4.2,
 			"original": 5.0
 		},
 		"camera_distance": {

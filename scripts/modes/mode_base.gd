@@ -45,7 +45,12 @@ func on_member_spawned(_member: TeamManager.Member, _actor: SpazBody) -> void:
 	pass
 
 
-## `killer` is null for falls and world hazards. `suicide` is true for the member's own bombs.
+## The person playing `member` is gone and a computer player drives the character on from here (online matches).
+func on_member_taken_over(_member: TeamManager.Member, _actor: SpazBody) -> void:
+	pass
+
+
+## `killer` is null when nobody else had a hand in it: `suicide` is then true (own bombs, falls, world hazards).
 func on_member_died(_member: TeamManager.Member, _killer: TeamManager.Member, _suicide: bool) -> void:
 	pass
 

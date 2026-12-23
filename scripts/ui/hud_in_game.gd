@@ -111,7 +111,7 @@ func rows() -> Array:
 func team_name(team: int) -> String:
 	var teams: TeamManager = director.teams
 	if teams.team_mode:
-		return TEAM_WORDS[clampi(team - 1, 0, TEAM_WORDS.size() - 1)]
+		return TEAM_WORDS[clampi(teams.look_of(team) - 1, 0, TEAM_WORDS.size() - 1)]
 	var who: TeamManager.Member = teams.member(team)
 	if who == null:
 		return "玩家 %d" % team

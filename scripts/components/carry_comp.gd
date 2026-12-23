@@ -354,6 +354,8 @@ func _attach(body: RigidBody3D) -> void:
 	_held_seconds = 0.0
 	_back_lob = false
 	body.tree_exiting.connect(_on_held_exiting, CONNECT_ONE_SHOT)
+	if character != null:
+		EventBus.character_handled.emit(character, _actor)
 	held_changed.emit(body)
 
 
@@ -413,6 +415,9 @@ func _detach(leaving_tree: bool = false, keep_exception: bool = false) -> RigidB
 		else:
 			_ignore(body, false)
 	body.can_sleep = _could_sleep
+	var character: SpazBody = SpazBody.of(body)
+	if character != null and _usable(character) and _usable(_actor) and not leaving_tree:
+		EventBus.character_handled.emit(character, _actor)
 	return body if _usable(body) and not leaving_tree else null
 
 

@@ -182,7 +182,7 @@ func _attribution_and_ties() -> void:
 	_hit(_actor(director, 1), null, &"bomb")
 	EventBus.publish_entity_fell_out(_actor(director, 2))
 	await _frames(2)
-	_check(mode.deaths == ["1<-!", "2<-"], "own bomb is a suicide, a plain fall has no killer: %s" % str(mode.deaths))
+	_check(mode.deaths == ["1<-!", "2<-!"], "an own bomb and a plain fall are both their own doing: %s" % str(mode.deaths))
 	_check(director.score(1) == -1, "suicide scoring reaches the mode (%d)" % director.score(1))
 	director.queue_free()
 	await _frames(2)

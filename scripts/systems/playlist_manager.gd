@@ -12,6 +12,8 @@ extends Node
 ##   rate each game with stars against the local best scores instead.
 ## - Player stats (score, kills, deaths, self-kills) add up over the series for the awards.
 
+## A game is built and about to start: nobody has spawned yet.
+signal game_prepared(what: MatchDirector)
 signal game_started(number: int, rule: GameModeRule, arena_id: StringName)
 signal game_finished(result: Dictionary)
 signal series_finished(result: Dictionary)
@@ -35,6 +37,8 @@ const MAX_LOCAL_SCORES: int = 100
 var games: Array[Dictionary] = []
 var series: StringName = &"teams"
 var players: Array[Dictionary] = []
+## TeamManager.looks of every team game.
+var team_looks: Array[int] = []
 var totals: Dictionary[int, int] = {}
 var game_number: int = 0
 var director: MatchDirector
@@ -225,6 +229,7 @@ func _launch(arena: Node3D) -> void:
 	director.arena = arena
 	director.spawn_registry = registry
 	director.auto_next_round = false
+	director.teams.looks = team_looks.duplicate()
 	director.score_label = score_label
 	director.banner_label = banner_label
 	arena.add_child(director)
@@ -235,9 +240,13 @@ func _launch(arena: Node3D) -> void:
 			if player["seat"] == 0 else director.add_player(int(player["seat"]), team)
 		_members.append(member)
 	director.round_finished.connect(_on_round_finished)
+	game_prepared.emit(director)
 	if not director.start():
 		_skip_failed()
 		return
+	var drops: PowerupSpawner = PowerupSpawner.for_match(director)
+	if drops != null:
+		director.add_child(drops)
 	_failed_starts = 0
 	game_number += 1
 	game_started.emit(game_number, rule, StringName(str(current["arena"])))
