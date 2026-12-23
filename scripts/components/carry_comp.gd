@@ -39,6 +39,14 @@ const PICKUP_COOLDOWN: float = 44.0 * 0.008
 const CHARACTER_HOLD_HEIGHT: float = 0.95
 const CHARACTER_HOLD_BACK: float = 0.1
 
+## The catch sphere sits between head and torso, this far the way the head faces (spaz_node.cc:3529).
+const CATCH_AHEAD: float = 0.3
+## Grabbing a person or what they hold: the hands close this far ahead (m), held things are offered
+## this far in front of the chest (m), and a reach to the side costs this much per radian.
+const HANDS_CLOSE_AT: float = 0.5
+const HANDS_AHEAD: float = 0.3
+const SIDE_COST: float = 0.3
+
 ## How fast (rad/s, per kg of bomb) pulling a bomb out starts the body bowing forward; 0 turns it off.
 @export_range(0.0, 20.0) var pull_nod_speed: float = 6.5
 @export var bomb_scene: PackedScene = DEFAULT_BOMB
@@ -52,9 +60,6 @@ const CHARACTER_HOLD_BACK: float = 0.1
 
 var _drop_pending: bool = false
 var _catch_in: float = -1.0
-## Body height at the press: reaching arms lift the torso a little, and the catch sphere (tuned with
-## PO's grab radius) should not rise with it.
-var _catch_height: float = INF
 var _pickup_cooldown_left: float = 0.0
 var _held: RigidBody3D
 var _held_ragdoll: RagdollComponent
@@ -148,7 +153,6 @@ func _handle_press(grab: bool, bomb: bool, punch: bool) -> bool:
 		# Original: the hands reach out first and the catch happens a moment later.
 		_pickup_cooldown_left = PICKUP_COOLDOWN
 		_catch_in = PICKUP_CATCH_DELAY
-		_catch_height = _actor.global_position.y
 		_actor.start_pickup()
 		return true
 	elif not _usable(_held) and bomb:
@@ -221,34 +225,38 @@ func _commit(action: Action) -> void:
 
 func _grab_nearest() -> void:
 	(_query.shape as SphereShape3D).radius = _grab_radius()
-	var forward: Vector3 = _forward()
-	var base: Vector3 = _actor.global_position
-	base.y = minf(base.y, _catch_height)
-	_catch_height = INF
-	var center: Vector3 = base + forward * 0.30 + Vector3.UP * 0.11
+	var center: Vector3 = _catch_center()
+	if not center.is_finite():
+		return
 	_query.transform = Transform3D(Basis.IDENTITY, center)
 	var nearest: RigidBody3D
 	var best_distance: float = INF
 	var best_dead: bool = false
+	# Things in reach that someone else is holding, by their holder.
+	var in_hands: Dictionary[SpazBody, RigidBody3D] = {}
 	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(_query, 64):
 		var target: RigidBody3D = hit.get("collider") as RigidBody3D
 		if not _usable(target):
 			continue
-		var distance: float = center.distance_squared_to(target.global_position)
 		var character: SpazBody = SpazBody.of(target)
 		if character != null:
-			# The original holds the part it touched, but its pickup sphere only touches the head,
-			# torso and pelvis (object_material, spazfactory.py:168; the limbs carry extras_material,
-			# spaz_node.cc:6742), and the pelvis is swapped for the torso (spaz.py PickupMessage).
-			# Holding a head lets a player on a ledge catch someone falling past, or hang from them.
+			# The original's pickup sphere only touches the head, torso and pelvis (object_material,
+			# spazfactory.py:168; the limbs carry extras_material, spaz_node.cc:6742) and swaps the
+			# pelvis for the torso (spaz.py PickupMessage). Here a head counts as the torso as well:
+			# people are always held by the body (PO 2026-12-23).
 			var part: int = character.parts.find(target)
 			if part != SpazBody.Part.HEAD and part != SpazBody.Part.TORSO and part != SpazBody.Part.PELVIS:
 				continue
-			if part == SpazBody.Part.PELVIS:
-				target = character.torso()
-				distance = center.distance_squared_to(target.global_position)
+			target = character.torso()
 		elif not (target is BombBase or target.is_in_group(GRABBABLE_GROUP)):
 			continue
+		else:
+			var holder: CarryComponent = _holder_of(target)
+			if holder != null:
+				if _can_snatch(holder, target) and _grip_clear(target):
+					in_hands[holder._actor] = target
+				continue
+		var distance: float = center.distance_squared_to(target.global_position)
 		# Bodies of the dead can be picked up until they are gone, but anything else goes first
 		# (spaz.py PickupMessage: "corpses should have lower priority").
 		var is_corpse: bool = character != null and character.dead
@@ -257,12 +265,76 @@ func _grab_nearest() -> void:
 			best_distance = distance
 			best_dead = is_corpse
 			nearest = target
+	var person: SpazBody = SpazBody.of(nearest) if nearest != null else null
+	if nearest == null or best_dead:
+		# Only the thing itself is in reach, not whoever holds it.
+		var least: float = INF
+		for holder: SpazBody in in_hands:
+			var cost: float = _reach_cost(in_hands[holder].global_position)
+			if cost < least:
+				least = cost
+				nearest = in_hands[holder]
+	elif person != null:
+		# Whoever can be reached, so can what they hold, even up over their head.
+		var theirs: CarryComponent = person.get_node_or_null("Carry") as CarryComponent
+		var item: RigidBody3D = theirs.held_body() if _usable(theirs) else null
+		if item != null and SpazBody.of(item) == null and _can_snatch(theirs, item) and _grip_clear(item) \
+				and _reach_cost(theirs._hands_offer()) < _reach_cost(nearest.global_position):
+			nearest = item
 	if not _usable(nearest):
 		return
 	# The original lets players grab anyone who is not invincible. A grabbed character only loses its
 	# balance (spaz_node.cc:1671 kPickedUp); it is not knocked out and keeps its hands: it can punch,
 	# throw a bomb, or grab its holder back (spaz.py on_pickup_press only checks knockout).
+	var loser: CarryComponent = _holder_of(nearest)
+	if loser != null:
+		loser._release(false)
 	_attach(nearest)
+
+
+## Middle of the catch sphere, as the original places it.
+func _catch_center() -> Vector3:
+	var head: RigidBody3D = _actor.head()
+	var torso: RigidBody3D = _actor.torso()
+	if not _usable(head) or not _usable(torso):
+		return _actor.global_position + _forward() * CATCH_AHEAD
+	return (head.global_position + torso.global_position) * 0.5 - head.global_basis.z.normalized() * CATCH_AHEAD
+
+
+## How badly `at` lies for a grab: how far it is from where the hands close, and how far off to the
+## side the grabber has to reach. Decides between a person and what is in their hands (PO 2026-12-23).
+func _reach_cost(at: Vector3) -> float:
+	var away: Vector3 = at - _actor.torso().global_position
+	away.y = 0.0
+	if away.length_squared() < 0.0001:
+		return HANDS_CLOSE_AT
+	return absf(away.length() - HANDS_CLOSE_AT) + SIDE_COST * _forward().angle_to(away)
+
+
+## Where a character's hands offer what they hold: in front of the chest, whatever it is and however
+## it swings. So face to face at arm's length a grab takes the thing; up close or from behind, the person.
+func _hands_offer() -> Vector3:
+	return _actor.torso().global_position + _forward() * HANDS_AHEAD
+
+
+## The component of the character holding `body`, or null when nobody does.
+func _holder_of(body: RigidBody3D) -> CarryComponent:
+	if not is_instance_valid(body) or not body.has_meta(HOLDER_META):
+		return null
+	var ref: WeakRef = body.get_meta(HOLDER_META) as WeakRef
+	var holder: CarryComponent = ref.get_ref() as CarryComponent if ref != null else null
+	return holder if _usable(holder) and holder.held_body() == body else null
+
+
+## Bombs, flags and props can be taken out of someone's hands, unless spawn protection covers them.
+func _can_snatch(holder: CarryComponent, item: RigidBody3D) -> bool:
+	if holder == self or not _usable(holder._actor):
+		return false
+	var health: HealthComponent = holder._health
+	if _usable(health) and not health.is_dead and health.is_invincible():
+		return false
+	var bomb: BombBase = item as BombBase
+	return bomb == null or bomb.get_fuse_time_left() > 0.0
 
 
 func _spawn_bomb() -> void:

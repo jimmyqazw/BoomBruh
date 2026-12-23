@@ -300,6 +300,9 @@ func unignore(body: PhysicsBody3D) -> void:
 			part.remove_collision_exception_with(body)
 
 
+## Half the width between the hands under a held bomb or prop (prop_node.cc:785-795).
+const PROP_GRIP_WIDTH: float = 0.15
+
 ## Holds `body` overhead with a spring (N:7940-7985). `handle` is the grip point on the held body.
 ## `offset` moves the hold point off the torso's vertical axis (torso space); `turn` is how the held
 ## body rests, seen from the torso.
@@ -311,10 +314,11 @@ func hold(body: RigidBody3D, height: float, handle: Vector3, offset: Vector3 = V
 	_held = body
 	_hold_handle = handle
 	if visual != null:
+		# Bombs and props are held up on both hands at the grip point: the drawn arms reach all the way.
 		var grip: float = _grip_width(body)
-		visual.grip_body = body if grip > 0.0 else null
-		visual.grip_width = grip
-		visual.grip_at = _grip_at(body)
+		visual.grip_body = body
+		visual.grip_width = grip if grip > 0.0 else PROP_GRIP_WIDTH
+		visual.grip_at = _grip_at(body) if grip > 0.0 else handle
 	_hold_joint = _raw_joint(parts[Part.TORSO].get_rid(), Transform3D(turn, Vector3(0.0, height, 0.0) + handle + offset),
 		body.get_rid(), Transform3D(Basis.IDENTITY, handle))
 	_set_linear(_hold_joint, config.hold_linear)
@@ -411,6 +415,11 @@ func is_punch_live() -> bool:
 func fist_position() -> Vector3:
 	var arm: int = Part.LOWER_ARM_R if _punch_right else Part.LOWER_ARM_L
 	return _states[arm].transform * _v(0.0, 0.0, 0.07) if not _states.is_empty() else global_position
+
+
+## The level way the character punches (original punch_dir).
+func facing() -> Vector3:
+	return _facing
 
 
 ## How fast the swinging fist moves (original punch_velocity: the hit is pushed the way the fist goes).

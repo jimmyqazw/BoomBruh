@@ -53,6 +53,7 @@ func _run() -> void:
 	add_child(_fixtures)
 	EventBus.entity_hit.connect(_capture_hit)
 	await _scaling_and_bounds()
+	await _direction()
 	await _input_and_interruptions()
 	await _targets_and_lifecycle()
 	await _latency()
@@ -155,6 +156,31 @@ func _scaling_and_bounds() -> void:
 			and (_launch.length() > 10.0 if extreme > 0.0 else _launch.length() < 0.15) and victim.velocity.length() <= victim.config.max_speed * 1.05,
 			"extreme push %s stays bounded (%.2f m/s)" % [extreme, _launch.length()])
 		await _reset()
+
+
+## PO 2026-12-23: a hit goes where the attacker punches, whichever hand lands it and however late.
+func _direction() -> void:
+	for late: bool in [false, true]:
+		var angles: Array[float] = []
+		for right: bool in [true, false, true, false]:
+			var actor: SpazBody = _actor(Vector3(0.0, 1.0, 0.0), 1, true)
+			var target: SpazBody = _actor(Vector3(0.0, 1.0, -4.0 if late else -0.7), 2, true)
+			await _steps(60)
+			_hits.clear()
+			_launch = Vector3.ZERO
+			_focus = target
+			var way: Vector3 = actor.facing()
+			(actor.get_node("Punch") as PunchComponent).try_punch()
+			actor._punch_right = right
+			if late:
+				await _steps(20)
+				target.global_position = actor.global_position + way * 0.7
+			await _steps(30)
+			var sent: Vector3 = Vector3(_launch.x, 0.0, _launch.z)
+			angles.append(rad_to_deg(way.angle_to(sent)) if not _hits.is_empty() and sent.length() > 0.05 else INF)
+			await _reset()
+		_check(angles.max() < 12.0, "%s hits push where the punch goes, with either hand (degrees off: %s)"
+			% ["late" if late else "square", ", ".join(angles.map(func(a: float) -> String: return "%.0f" % a))])
 
 
 func _input_and_interruptions() -> void:

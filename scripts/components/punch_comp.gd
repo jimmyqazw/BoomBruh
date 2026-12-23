@@ -18,6 +18,10 @@ const FIST_DROP: Vector3 = Vector3(0.0, -0.1, 0.0)
 const PUNCH_WEAPON_ID: StringName = &"punch"
 ## Below this fist speed (m/s) a hit goes the way the punch was thrown.
 const SWEEP_SPEED: float = 1.0
+## How fast the fist goes the way the character punches, next to what the body's own motion adds (m/s).
+const SWING_SPEED: float = 10.0
+## How much a hit also pushes straight away from the attacker, next to the way of the punch.
+const AWAY_SHARE: float = 0.5
 ## Speed (m/s) a bomb gains per point of punch damage. The original gives bombs and characters the
 ## same force for one 8 ms step (rigid_body.cc ApplyImpulse: 1.8 x magnitude); damage is 0.22 x 5 x
 ## that magnitude out of 1000, and a bomb weighs 0.565 kg: 10 / 1.1 x 1.8 x 0.008 / 0.565.
@@ -234,10 +238,7 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 
 
 func _apply_push(body: Node3D) -> void:
-	# The way the fist moves (original force_direction = punch_velocity): a spun fist bats sideways.
-	var sweep: Vector3 = _actor.fist_velocity()
-	sweep.y = 0.0
-	var way: Vector3 = sweep.normalized() if sweep.is_finite() and sweep.length() > SWEEP_SPEED else _forward
+	var way: Vector3 = _hit_direction(body)
 	var push: Vector3 = (way + Vector3.UP * 0.12).limit_length() * _impulse
 	if body is SpazBody:
 		# Head or torso, whichever the fist is nearer to (N:1793-1830).
@@ -255,15 +256,38 @@ func _apply_push(body: Node3D) -> void:
 				(rigid as GameFlag).knock(_actor.fist_position(), push)
 
 
+## The level way a hit sends `body` (PO 2026-12-23): where the attacker punches, plus how the body carries
+## the fist (running, and spinning, which bats sideways as in the original), and a bit straight away
+## from the attacker. The arm's own velocity is not used: it always swings inward, to a side that
+## depends on the hand, and it bounces off what it hits.
+func _hit_direction(body: Node3D) -> Vector3:
+	var facing: Vector3 = _actor.facing()
+	var torso: RigidBody3D = _actor.torso()
+	var carry: Vector3 = torso.linear_velocity \
+		+ torso.angular_velocity.cross(_actor.fist_position() - torso.global_position)
+	var way: Vector3 = facing * SWING_SPEED + (carry if carry.is_finite() else Vector3.ZERO)
+	way.y = 0.0
+	way = way.normalized() if way.length() > SWEEP_SPEED else _forward
+	var victim: SpazBody = body as SpazBody
+	var away: Vector3 = (victim.torso() if victim != null else body).global_position - torso.global_position
+	away.y = 0.0
+	if away.is_finite() and away.length() > 0.05:
+		var mixed: Vector3 = way + away.normalized() * AWAY_SHARE
+		if mixed.length() > 0.1:
+			way = mixed.normalized()
+	return way
+
+
 ## Bats a bomb away the way the fist moves. Bombs are light, so they fly much farther than a
 ## character hit by the same punch, and a hit above their middle sets them spinning.
 func _bat_bomb(bomb: RigidBody3D) -> void:
 	if bomb.freeze or _damage <= 0.0:
 		return
 	var sweep: Vector3 = _actor.fist_velocity()
-	var way: Vector3 = _forward
+	var way: Vector3 = _hit_direction(bomb)
 	if sweep.is_finite() and Vector2(sweep.x, sweep.z).length() > SWEEP_SPEED:
-		way = sweep.normalized()
+		way.y = sweep.normalized().y
+		way = (Vector3(way.x, 0.0, way.z) * sqrt(maxf(1.0 - way.y * way.y, 0.0))) + Vector3.UP * way.y
 	# The original doubles the vertical part; a fist on its way down must not nail the bomb down.
 	way.y = maxf(way.y, 0.12) * 2.0
 	var push: Vector3 = way * _damage * BOMB_SPEED_PER_DAMAGE
