@@ -6,7 +6,7 @@ extends Camera3D
 ## 5 m radius (spaz_node.h area_of_interest_radius_) — is clamped into the map's area-of-interest
 ## box; the camera aims at the middle of them and opens its field of view until all of them fit,
 ## widening 2.5× faster than it narrows. With none it looks at the middle of the box with the base
-## 45°×30°. The radius is FeelConfig.camera_aoi_radius (PO 3.5). Bots are no areas of interest (spazbot.py), and a dead player stays one until its body
+## 45°×30°. The radius is FeelConfig.camera_aoi_radius (the original 5). Bots are no areas of interest (spazbot.py), and a dead player stays one until its body
 ## is removed (the original keeps the node 2 s). Shake stays with JuiceDirector (h/v offsets).
 ##
 ## Maps give `focus_size` (X × Z of the box, centred on the map origin), and from the original map
@@ -48,7 +48,7 @@ const SPAWN_HEIGHT: float = 0.6
 		_floor_y = NAN
 		_smooth_next = false
 ## Radius of a player's area of interest; 0 or less takes FeelConfig.camera_aoi_radius (original 5,
-## spaz_node.h area_of_interest_radius_; the PO plays with a tighter 3.5).
+## spaz_node.h area_of_interest_radius_).
 @export var aoi_radius: float = -1.0
 ## Track characters announced on EventBus.character_spawned (players, not bots).
 @export var track_spawns: bool = true

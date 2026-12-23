@@ -81,16 +81,21 @@ func _flow() -> void:
 	_check(mode.wave_number == 1, "the wave waits for its enemies to fall")
 	var mines_ok: bool = true
 	var clear: bool = true
+	var home: Transform3D = director.teams.member(1).actor().global_transform
 	for wave: int in range(2, 6):
 		for step: int in 400:
-			_protect(director)
+			_hold(director, home)
 			_kill_bots(mode)
 			await _frames(4)
 			if mode.wave_number >= wave:
 				break
-		_check(mode.wave_number == wave and not mode.victory and _ends.is_empty(), "clearing every enemy opens wave %d" % wave)
-		await _seconds(2.5)  # the bonus pause, then the wave and its mines
-		_protect(director)
+		_check(mode.wave_number == wave and not mode.victory and _ends.is_empty(),
+			"clearing every enemy opens wave %d (at wave %d, player %s, rounds ended %d)" % [wave, mode.wave_number,
+			"alive" if director.teams.member(1).alive else "dead", _ends.size()])
+		for step: int in 38:  # 2.5 s: the bonus pause, then the wave and its mines
+			_hold(director, home)
+			await _frames(4)
+		_hold(director, home)
 		mines_ok = mines_ok and mode.live_mines().size() == mode.mines_for(wave)
 		var player: SpazBody = director.teams.member(1).actor()
 		for mine: BombMine in mode.live_mines():
@@ -180,6 +185,15 @@ func _protect(director: MatchDirector) -> void:
 		var actor: SpazBody = member.actor()
 		if actor != null:
 			(actor.get_node("Health") as HealthComponent).grant_spawn_protection(60.0)
+
+
+## Protection stops damage, not the push of a blast: a bomb thrown before its bomber was cleared can still send the
+## standing player off the cap, which ends a one-player round. So the player is also put back where it stood.
+func _hold(director: MatchDirector, home: Transform3D) -> void:
+	_protect(director)
+	var actor: SpazBody = director.teams.member(1).actor()
+	if actor != null and actor.global_position.distance_to(home.origin) > 0.3:
+		actor.teleport(home)
 
 
 func _unprotect(director: MatchDirector) -> void:
