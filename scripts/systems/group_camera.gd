@@ -374,7 +374,7 @@ func _box_local() -> AABB:
 
 
 func _focus_height() -> Vector2:
-	if is_instance_valid(arena) and arena.get_meta(&"focus_height", null) is Vector2:
+	if is_instance_valid(arena) and arena.has_meta(&"focus_height") and arena.get_meta(&"focus_height") is Vector2:
 		var height: Vector2 = arena.get_meta(&"focus_height")
 		if height.is_finite() and height.y > height.x:
 			return height
@@ -384,7 +384,7 @@ func _focus_height() -> Vector2:
 
 ## The camera's place in map space (the original's world (0, 20.5, 22) moved into the map's frame).
 func _spot_local() -> Vector3:
-	if is_instance_valid(arena) and arena.get_meta(&"camera_spot", null) is Vector3:
+	if is_instance_valid(arena) and arena.has_meta(&"camera_spot") and arena.get_meta(&"camera_spot") is Vector3:
 		var spot_at: Vector3 = arena.get_meta(&"camera_spot")
 		if spot_at.is_finite():
 			return spot_at

@@ -27,6 +27,7 @@ func _run() -> void:
 	await _elimination()
 	await _team_elimination()
 	await _edges()
+	await _credit()
 	print("T-402 DEATHMATCH %d/%d checks passed" % [_checks - _failures, _checks])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -45,7 +46,7 @@ func _free_for_all() -> void:
 	_check(director.score(3) == 0, "suicide never goes below 0")
 	await _seconds(1.2)
 	_kill(director, 2, 0)
-	_check(director.score(2) == 0 and director.score(1) == 0, "a fall without a killer scores nothing")
+	_check(director.score(2) == 0 and director.score(1) == 0, "a fall without a killer takes nothing below 0")
 	await _seconds(1.2)
 	_check(_actor(director, 2) != null, "killer-less death still respawns")
 	_ends.clear()
@@ -198,6 +199,36 @@ func _edges() -> void:
 		await _frames(1)
 	await _frames(150)
 	_check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == orphans, "50 mode cycles leave no orphans")
+
+
+## T-718: in teams every death gives somebody a point: falls, a dead bomber's bomb, and being thrown off.
+func _credit() -> void:
+	var rule: GameModeRule = _rule("team_deathmatch")
+	rule.respawn_multiplier = 0.0
+	var director: MatchDirector = await _start(rule, 2, [1, 2] as Array[int])
+	_kill(director, 1, 0)
+	_check(director.score(2) == 1 and director.score(1) == 0, "falling off gives the other side a point (%d)" % director.score(2))
+	await _seconds(1.2)
+	_unprotect(director)
+	var bomber: SpazBody = _actor(director, 2)
+	var bomb: BombBase = (load("res://scenes/weapons/bomb_basic.tscn") as PackedScene).instantiate() as BombBase
+	bomb.source = bomber
+	_kill(director, 2, 0)
+	_check(director.score(1) == 1, "and the other way round")
+	bomber.free()
+	await _seconds(1.2)
+	_unprotect(director)
+	var victim: SpazBody = _actor(director, 1)
+	EventBus.publish_entity_hit(victim, 10000.0, 0.0, null, &"bomb", bomb._source_id)
+	_check(director.score(2) == 2 and director.teams.member(2).kills == 1 and director.teams.member(1).suicides == 1, "a dead bomber's bomb still counts for them")
+	bomb.free()
+	await _seconds(1.2)
+	_unprotect(director)
+	EventBus.character_handled.emit(_actor(director, 1), _actor(director, 2))
+	_kill(director, 1, 0)
+	_check(director.score(2) == 3 and director.teams.member(2).kills == 2, "thrown off the edge counts for the thrower")
+	director.queue_free()
+	await _frames(2)
 
 
 func _rule(id: String) -> GameModeRule:

@@ -69,6 +69,16 @@ func show_time(place: int, seconds: float) -> void:
 	_show("%d   %d:%04.1f" % [place, int(time) / 60, fmod(time, 60.0)], FINISH, FINISH_SIZE, true)
 
 
+## A badge's `text` on another machine: a place, a lap ("2/3") or, over the line, a time.
+func show_text(words: String, over_line: bool = false) -> void:
+	if over_line:
+		_show(words, FINISH, FINISH_SIZE, true)
+	elif words.contains("/"):
+		show_lap(words.get_slice("/", 0).to_int(), words.get_slice("/", 1).to_int())
+	elif words.is_valid_int():
+		show_place(words.to_int())
+
+
 func _show(words: String, cell: Rect2, size: float, written: bool) -> void:
 	if words == text or not is_instance_valid(_cloth):
 		return

@@ -26,15 +26,32 @@ func is_online() -> bool:
 	return false
 
 
+## Where the match's physics run (PO 2026-12-23): on the server as soon as someone from another device is in the room,
+## so nobody has an advantage; here when everyone plays on this device, alone or side by side, so nothing lags.
+func needs_server() -> bool:
+	return room.members.keys().any(func(seat: int) -> bool: return not local.has(seat))
+
+
+## Whether this device runs the room: it may change the rules, add computer players and start.
+func is_host() -> bool:
+	return true
+
+
+## Why the game cannot start (PartyRoom.why_not); "" when it can.
+func why_not() -> String:
+	return room.why_not()
+
+
 ## Opens a new room with these rules; it is there when `changed` comes.
 func create_room(rules: Dictionary) -> void:
 	leave_all()
+	send({"do": "clear"})
 	room.code = PartyRoom.new_code()
 	send({"do": "rules", "rules": rules})
 
 
 ## Into someone else's room by its code: the room comes with take_state(), or join_failed says why not.
-func join_room(text: String) -> void:
+func join_room(text: String, _with: StringName = &"") -> void:
 	if PartyRoom.clean_code(text).is_empty():
 		join_failed.emit("房間代碼是 %d 個英文字母或數字" % PartyRoom.CODE_LENGTH)
 	else:
@@ -161,12 +178,18 @@ func seats() -> Array[int]:
 	return out
 
 
-func bot_count() -> int:
-	return 0 if room.kind() == String(GameSetup.COOP) else int(room.rules["bots"])
-
-
 func name_of(seat: int) -> String:
+	var said: String = str(room.members.get(seat, {}).get("name", ""))
+	if not said.is_empty():
+		return said
 	return str(SaveManager.profile(str(room.members.get(seat, {}).get("profile", ""))).get("name", "訪客"))
+
+
+## What the room is called: the host's words, or "someone's game".
+func title() -> String:
+	if not room.title.is_empty():
+		return room.title
+	return "%s的遊戲" % name_of(room.host()) if room.host() > 0 else "新的遊戲"
 
 
 func _tell(before: PartyRoom.Phase) -> void:

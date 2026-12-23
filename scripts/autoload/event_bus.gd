@@ -15,6 +15,8 @@ signal character_spawned(character: Node3D, seat: int)
 ## `killer` is the last character that damaged it, or null.
 signal character_died(character: Node3D, killer: Node3D)
 signal punch_thrown(attacker: Node3D)
+## `holder` picked the character up, or let it go or threw it: a fall soon after is their doing.
+signal character_handled(character: Node3D, holder: Node3D)
 signal character_jumped(character: Node3D)
 ## Vertical speed at touchdown in m/s, always >= 0.
 signal character_landed(character: Node3D, impact_speed: float)
@@ -32,6 +34,9 @@ const MAX_REPORTED_SPEED: float = 1000.0
 ## predate entity_damaged (HealthComponent uses it to credit kills).
 var hit_source: Node3D
 var hit_weapon_id: StringName = &""
+## Instance id of the character that caused the hit being published (entity_hit and entity_damaged), known even when that
+## body is gone, like a dead bomber's; 0 for the world.
+var hit_source_id: int = 0
 
 
 func publish_explosion(world_position: Vector3, radius: float) -> bool:
@@ -42,7 +47,7 @@ func publish_explosion(world_position: Vector3, radius: float) -> bool:
 
 
 func publish_entity_hit(entity: Node3D, damage: float, stun_amount: float,
-		source: Node3D = null, weapon_id: StringName = &"") -> bool:
+		source: Node3D = null, weapon_id: StringName = &"", source_id: int = 0) -> bool:
 	if not _can_publish_entity(entity):
 		return false
 	if not is_finite(damage) or not is_finite(stun_amount) or damage < 0.0 or stun_amount < 0.0:
@@ -50,13 +55,16 @@ func publish_entity_hit(entity: Node3D, damage: float, stun_amount: float,
 	var cause: Node3D = source if _can_publish_entity(source) else null
 	var outer_source: Node3D = hit_source
 	var outer_weapon: StringName = hit_weapon_id
+	var outer_id: int = hit_source_id
 	hit_source = cause
 	hit_weapon_id = weapon_id
+	hit_source_id = cause.get_instance_id() if cause != null else source_id
 	entity_hit.emit(entity, damage, stun_amount)
 	hit_source = outer_source if is_instance_valid(outer_source) else null
 	hit_weapon_id = outer_weapon
 	if _can_publish_entity(entity):
 		entity_damaged.emit(entity, damage, stun_amount, cause, weapon_id)
+	hit_source_id = outer_id
 	return true
 
 

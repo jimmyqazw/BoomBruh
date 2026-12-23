@@ -199,7 +199,7 @@ func _delete_on_hit(entity: Node3D, _damage: float, _stun: float) -> void:
 		entity.queue_free()
 
 
-## A dead body stays whole (like the original), burns to charcoal by 1.6 s and shrinks away from
+## A dead body stays whole (like the original), burns to charcoal by 0.8 s and shrinks away from
 ## 1.75 s, gone at 2 s like the original (N:4740-4760).
 func _dead_look() -> void:
 	var actor: SpazBody = _spawn(Vector3(-9.0, 0.6, 4.0))
@@ -209,16 +209,19 @@ func _dead_look() -> void:
 	await _steps(2)
 	var health: HealthComponent = actor.get_node("Health") as HealthComponent
 	_check(health.is_dead and actor.dead, "a lethal hit kills")
-	await _steps(roundi(1.0 * Engine.physics_ticks_per_second))
+	await _steps(roundi(0.4 * Engine.physics_ticks_per_second))
+	var burnt: float = float(actor.visual.get("_burnt"))
+	_check(burnt > 0.2 and burnt < 0.9 and actor.visual.death_scale == 1.0,
+		"at 0.4 s it is burning (%.2f), still full size" % burnt)
+	await _steps(roundi(0.6 * Engine.physics_ticks_per_second))
 	var whole: bool = actor.torso().global_position.distance_to(actor.head().global_position) < torso_to_head + 0.1
 	_check(whole, "the dead body stays in one piece (head %.2f m from the torso, %.2f alive)" % [
 		actor.torso().global_position.distance_to(actor.head().global_position), torso_to_head])
-	var burnt: float = float(actor.visual.get("_burnt"))
-	_check(burnt > 0.3 and burnt < 0.9 and actor.visual.death_scale == 1.0,
-		"at 1 s it is burning (%.2f), still full size" % burnt)
+	burnt = float(actor.visual.get("_burnt"))
+	_check(burnt == 1.0, "at 1 s it is charcoal black (%.2f)" % burnt)
 	await _steps(roundi(0.7 * Engine.physics_ticks_per_second))
 	burnt = float(actor.visual.get("_burnt"))
-	_check(burnt == 1.0 and actor.visual.death_scale == 1.0, "at 1.7 s it is charcoal black, not yet shrinking")
+	_check(burnt == 1.0 and actor.visual.death_scale == 1.0, "at 1.7 s it is still black, not yet shrinking")
 	await _steps(roundi(0.2 * Engine.physics_ticks_per_second))
 	_check(actor.visual.death_scale < 0.7, "at 1.9 s it shrinks away (scale %.2f)" % actor.visual.death_scale)
 	actor.queue_free()

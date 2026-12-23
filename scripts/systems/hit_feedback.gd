@@ -11,6 +11,8 @@ extends Node3D
 
 const SOURCE_STEP: float = 0.008
 const ORIGINAL_FULL_HEALTH: float = 1000.0
+## Every damage count, a lethal hit too (PO 2026-12-23; the original greys that one).
+const COUNT_COLOR := Color(1.0, 0.25, 0.25)
 const FLASH_COLOR := Color(1.0, 0.8, 0.4)
 const FLASH_SECONDS: float = 0.06
 const SWEAT_MAX: int = 30
@@ -100,7 +102,7 @@ func _on_damaged(entity: Node3D, damage: float, _stun: float, source: Node3D, we
 	_sweat(at, along, amount)
 	_flash(at + along * 0.02, amount)
 	if amount >= DAMAGE_COUNT_FROM:
-		_damage_count("-%d%%" % int(amount / 10.0), at, along, health.is_dead)
+		_damage_count("-%d%%" % int(amount / 10.0), at, along)
 
 
 func _track(entity: Node3D, health: HealthComponent) -> void:
@@ -295,7 +297,7 @@ func _flash(at: Vector3, amount: float) -> void:
 	_bursts.append({"node": flash, "left": FLASH_SECONDS})
 
 
-func _damage_count(text: String, at: Vector3, along: Vector3, dead: bool) -> void:
+func _damage_count(text: String, at: Vector3, along: Vector3) -> void:
 	if _bursts.size() >= MAX_BURSTS:
 		return
 	var label := Label3D.new()
@@ -308,7 +310,7 @@ func _damage_count(text: String, at: Vector3, along: Vector3, dead: bool) -> voi
 	label.pixel_size = 0.0035
 	label.outline_size = 12
 	label.outline_modulate = Color(0, 0, 0, 0.7)
-	label.modulate = Color(0.2, 0.2, 0.2) if dead else Color(1.0, 0.25, 0.25)
+	label.modulate = COUNT_COLOR
 	label.render_priority = 20
 	label.outline_render_priority = 19
 	add_child(label)

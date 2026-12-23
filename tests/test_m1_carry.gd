@@ -38,6 +38,7 @@ func _run() -> void:
 	await _controls()
 	await _throws()
 	await _grapple()
+	await _grab_choice()
 	await _cleanup_and_collision()
 	await _ledge_hold()
 	await _latency()
@@ -206,6 +207,69 @@ func _grapple() -> void:
 	# Held by the head, the head swings back toward the body; the body as a whole flies up.
 	_check(carry.held_body() == null and victim.torso().linear_velocity.y > 0.0
 		and victim.torso().linear_velocity.is_finite(), "the stunned character is thrown as a live rig")
+	await _reset()
+
+
+## PO 2026-12-23: people are held by the body, never the head. When they hold something, a grab face
+## to face at arm's length takes the thing; up close, or from the side or behind, the person.
+func _grab_choice() -> void:
+	var by_body: bool = true
+	for gap: float in [0.6, 0.8, 1.0]:
+		var hunter: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+		var prey: SpazBody = _actor(Vector3(0.0, 0.52, -gap), 2)
+		await _steps(30)
+		_tap(&"p1_grab")
+		await _catch()
+		by_body = by_body and (hunter.get_node("Carry") as CarryComponent).held_body() == prey.torso()
+		await _reset()
+	_check(by_body, "a character is held by the body, not the head")
+	# [distance, way the holder faces, whether the thing is taken]
+	var cases: Array[Array] = [[0.95, PI, true], [0.5, PI, false], [0.95, 0.0, false], [0.95, PI * 0.5, false]]
+	var wrong: PackedStringArray = []
+	for thing: String in ["bomb", "flag"]:
+		for entry: Array in cases:
+			var taker: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+			var holder: SpazBody = _actor(Vector3(0.0, 0.52, -1.6), 2)
+			holder.rotation.y = entry[1]
+			await _steps(20)
+			var carry: CarryComponent = holder.get_node("Carry") as CarryComponent
+			var item: RigidBody3D
+			if thing == "bomb":
+				item = _bomb(carry.global_position)
+			else:
+				item = (load("res://scenes/items/game_flag.tscn") as PackedScene).instantiate() as RigidBody3D
+				item.position = carry.global_position
+				_fixtures.add_child(item)
+				CarryComponent.register_grabbable(item)
+			carry._attach(item)
+			await _steps(40)
+			# Put the taker at the wanted distance from where the holder ended up.
+			var shift: Vector3 = holder.torso().global_position + Vector3(0.0, 0.0, entry[0]) - taker.torso().global_position
+			shift.y = 0.0
+			for part: RigidBody3D in taker.parts:
+				part.global_position += shift
+			await _steps(1)
+			_tap(&"p1_grab")
+			await _catch()
+			var got: RigidBody3D = (taker.get_node("Carry") as CarryComponent).held_body()
+			var fine: bool = got == item and carry.held_body() == null if entry[2] else got == holder.torso() and carry.held_body() == item
+			if not fine:
+				wrong.append("%s %.2f m %d deg" % [thing, entry[0], roundi(rad_to_deg(entry[1]))])
+			await _reset()
+	_check(wrong.is_empty(), "face to face at arm's length takes the bomb or flag, up close or from elsewhere the person (wrong: %s)" % ", ".join(wrong))
+	var thief: SpazBody = _actor(Vector3(0.0, 0.52, 0.0))
+	var safe: SpazBody = _actor(Vector3(0.0, 0.52, -0.95), 2)
+	safe.rotation.y = PI
+	await _steps(20)
+	var safe_carry: CarryComponent = safe.get_node("Carry") as CarryComponent
+	var kept: BombBase = _bomb(safe_carry.global_position)
+	safe_carry._attach(kept)
+	(safe.get_node("Health") as HealthComponent).grant_spawn_protection()
+	await _steps(10)
+	_tap(&"p1_grab")
+	await _catch()
+	_check((thief.get_node("Carry") as CarryComponent).held_body() == null and safe_carry.held_body() == kept,
+		"nothing is taken from a spawn-protected holder")
 	await _reset()
 
 

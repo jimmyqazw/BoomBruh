@@ -20,18 +20,23 @@ const LONGEST: Dictionary[StringName, int] = {GameSetup.TEAMS: 99, GameSetup.FFA
 
 ## What is kept between visits: {modes: [titles], arenas: [ids]}.
 const PICKS_KEY: String = "room_ticks"
-const BOTS_KEY: String = "room_bots"
+const ONLINE_PICKS_KEY: String = "room_ticks_online"
+const ONLINE_KEY: String = "room_online"
+
+## Changing a room that is open already (T-713): computer players are the room's own then.
+var editing: bool = false
 
 var _arena_grid: GridContainer
 var _mode_grid: GridContainer
 var _info: Label
 var _shuffle: CheckButton
 var _epic: CheckButton
-var _length_rows: Dictionary[StringName, HBoxContainer] = {}
-var _length_labels: Dictionary[StringName, Label] = {}
-var _bots_row: HBoxContainer
-var _bots_label: Label
+## 線上房間 (T-723): on the server, with what can be played there.
+var _online: CheckButton
+var _length_row: HBoxContainer
+var _length_label: Label
 var _go: Button
+var _title: Label
 var _modes: Array[Dictionary] = []
 var _arenas: Array[StringName] = []
 var _ticked_modes: Array[String] = []
@@ -39,7 +44,6 @@ var _ticked_arenas: Array[StringName] = []
 ## What the ticks make now, from GameSetup.from_picks().
 var _made: Dictionary = {}
 var _lengths: Dictionary[StringName, int] = {}
-var _bots: int = 3
 
 
 func _ready() -> void:
@@ -55,7 +59,7 @@ func _ready() -> void:
 	var rows: VBoxContainer = VBoxContainer.new()
 	rows.add_theme_constant_override(&"separation", 5)
 	window.add_child(rows)
-	MenuStyle.back_bar(rows, "創建房間", func() -> void: back.emit())
+	_title = MenuStyle.back_bar(rows, "創建房間", func() -> void: back.emit())
 	var sides: HBoxContainer = HBoxContainer.new()
 	sides.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sides.add_theme_constant_override(&"separation", 22)
@@ -71,16 +75,17 @@ func _ready() -> void:
 	numbers.alignment = BoxContainer.ALIGNMENT_CENTER
 	numbers.add_theme_constant_override(&"separation", 40)
 	rows.add_child(numbers)
-	for each: StringName in [GameSetup.FFA, GameSetup.TEAMS]:
-		_length_rows[each] = HBoxContainer.new()
-		numbers.add_child(_length_rows[each])
-		_length_labels[each] = _stepper(_length_rows[each], func(step: int) -> void: change_length(each, step))
-	_bots_row = HBoxContainer.new()
-	numbers.add_child(_bots_row)
-	_bots_label = _stepper(_bots_row, change_bots)
+	_length_row = HBoxContainer.new()
+	numbers.add_child(_length_row)
+	_length_label = _stepper(_length_row, func(step: int) -> void: change_length(GameSetup.TEAMS, step))
 	var bottom: HBoxContainer = HBoxContainer.new()
 	bottom.add_theme_constant_override(&"separation", 14)
 	rows.add_child(bottom)
+	_online = _switch(bottom, "線上房間", bool(SaveManager.get_setting(ONLINE_KEY, false)))
+	_online.toggled.connect(func(on: bool) -> void:
+		if not editing:
+			SaveManager.set_setting(ONLINE_KEY, on)
+		load_picks())
 	_shuffle = _switch(bottom, "隨機順序", true)
 	_epic = _switch(bottom, "史詩慢動作", false)
 	var gap: Control = Control.new()
@@ -89,11 +94,27 @@ func _ready() -> void:
 	_go = MenuStyle.button("創建房間", confirm)
 	_go.custom_minimum_size = Vector2(190, 0)
 	bottom.add_child(_go)
+	_load_lengths()
+	load_picks()
+
+
+func _load_lengths() -> void:
 	for each: StringName in LENGTHS:
 		_lengths[each] = clampi(int(SaveManager.get_setting("series_" + String(each), LENGTHS[each])), 1, LONGEST[each])
 		change_length(each, 0)
-	_bots = clampi(int(SaveManager.get_setting(BOTS_KEY, GameSetup.DEFAULT_BOTS[GameSetup.TEAMS])), 0, PartyRoom.MAX_MEMBERS - 1)
-	change_bots(0)
+
+
+## For a new room, or with an open room's rules to change them.
+func open(rules_now: Dictionary = {}, on_server: bool = false) -> void:
+	editing = not rules_now.is_empty()
+	_online.set_pressed_no_signal(on_server if editing else bool(SaveManager.get_setting(ONLINE_KEY, false)))
+	_online.visible = not editing
+	_title.text = "更換地圖與模式" if editing else "創建房間"
+	_go.text = "確定" if editing else "創建房間"
+	_load_lengths()
+	if editing:
+		_shuffle.button_pressed = bool(rules_now.get("shuffle", true))
+		_epic.button_pressed = bool(rules_now.get("epic", false))
 	load_picks()
 
 
@@ -104,11 +125,12 @@ func focus_first() -> void:
 
 ## The ticks from last time; at first everything people play against each other.
 func load_picks() -> void:
-	_modes = GameSetup.all_modes()
+	_modes = NetRules.modes() if online() else GameSetup.all_modes()
+	_epic.visible = not online()
 	_arenas = GameSetup.arenas_for(_modes)
 	_ticked_modes.assign(_modes.filter(func(m: Dictionary) -> bool: return str(m["games"][0]["kind"]) != String(GameSetup.COOP)).map(func(m: Dictionary) -> String: return str(m["title"])))
 	_ticked_arenas = _arenas.duplicate()
-	var before: Variant = SaveManager.get_setting(PICKS_KEY, {})
+	var before: Variant = SaveManager.get_setting(_picks_key(), {})
 	if not GameSetup.from_picks(before, _modes).is_empty():
 		_ticked_modes.assign(mode_titles().filter(func(t: String) -> bool: return (before["modes"] as Array).has(t)))
 		_ticked_arenas.assign(_arenas.filter(func(a: StringName) -> bool: return (before["arenas"] as Array).has(String(a))))
@@ -161,6 +183,19 @@ func tick_all_arenas() -> void:
 	_sync()
 
 
+func online() -> bool:
+	return _online.button_pressed
+
+
+func _picks_key() -> String:
+	return ONLINE_PICKS_KEY if online() else PICKS_KEY
+
+
+## Words under the cards: how the connection goes.
+func say(text: String) -> void:
+	_info.text = text
+
+
 func picks() -> Dictionary:
 	return {"modes": ticked_modes(), "arenas": _ticked_arenas.map(func(a: StringName) -> String: return String(a))}
 
@@ -171,15 +206,17 @@ func games() -> Array:
 
 
 func rules() -> Dictionary:
-	return {"title": _made.get("title", ""), "games": games(), "shuffle": _shuffle.button_pressed, "epic": _epic.button_pressed,
-		"length": _lengths[GameSetup.TEAMS], "points": _lengths[GameSetup.FFA], "bots": _bots}
+	var out: Dictionary = {"title": _made.get("title", ""), "games": games(), "picks": picks(), "shuffle": _shuffle.button_pressed, "epic": _epic.button_pressed and not online(),
+		"length": _lengths[GameSetup.TEAMS], "points": _lengths[GameSetup.FFA]}
+	if not editing:
+		out["bots"] = 0  # Added per team in the room.
+	return out
 
 
 func confirm() -> void:
 	if games().is_empty():
 		return
-	SaveManager.set_setting(PICKS_KEY, picks())
-	SaveManager.set_setting(BOTS_KEY, _bots)
+	SaveManager.set_setting(_picks_key(), picks())
 	for each: StringName in _lengths:
 		SaveManager.set_setting("series_" + String(each), _lengths[each])
 	confirmed.emit(rules())
@@ -189,12 +226,12 @@ func confirm() -> void:
 func change_length(which: StringName, step: int) -> void:
 	var length: int = clampi(_lengths[which] + step * (2 if which == GameSetup.TEAMS else 1), 1, LONGEST[which])
 	_lengths[which] = length
-	_length_labels[which].text = "多人 %d 戰 %d 勝" % [length, AwardCalc.team_series_target(length)] if which == GameSetup.TEAMS else "單人先得 %d 分" % length
+	if which == GameSetup.TEAMS:
+		_length_label.text = series_text(length)
 
 
-func change_bots(step: int) -> void:
-	_bots = clampi(_bots + step, 0, PartyRoom.MAX_MEMBERS - 1)
-	_bots_label.text = "電腦 %d 位" % _bots
+static func series_text(length: int) -> String:
+	return "%d 戰 %d 勝" % [length, AwardCalc.team_series_target(length)]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -225,8 +262,6 @@ func _fill() -> void:
 		card.pressed.connect(func() -> void: set_mode(title, not _ticked_modes.has(title)))
 		card.set_meta(&"plain", words)
 		var goal: String = "%s：%s" % [title, mode["goal"]]
-		if not str(mode["solo_goal"]).is_empty():
-			goal = "%s　單人：%s\n多人：%s" % [title, mode["solo_goal"], mode["goal"]]
 		card.focus_entered.connect(_describe.bind(goal))
 		card.mouse_entered.connect(_describe.bind(goal))
 		_mode_grid.add_child(card)
@@ -241,9 +276,7 @@ func _describe(goal: String) -> void:
 func _sync() -> void:
 	_made = GameSetup.from_picks(picks(), _modes)
 	var played: Array = games()
-	_length_rows[GameSetup.FFA].visible = kind(true) == String(GameSetup.FFA)
-	_length_rows[GameSetup.TEAMS].visible = kind(false) == String(GameSetup.TEAMS)
-	_bots_row.visible = not played.is_empty() and kind(false) != String(GameSetup.COOP)
+	_length_row.visible = kind(false) == String(GameSetup.TEAMS)
 	for i: int in _arenas.size():
 		var used: bool = played.any(func(g: Dictionary) -> bool: return str(g.get("arena", "")) == String(_arenas[i]))
 		_show_tick(_arena_grid.get_child(i) as Button, _ticked_arenas.has(_arenas[i]), used)
@@ -257,11 +290,9 @@ func _sync() -> void:
 		_info.text = "左邊至少勾一個場景，右邊至少勾一個模式" if _ticked_modes.is_empty() or _ticked_arenas.is_empty() \
 			else "勾選的場景裡沒有這些模式，換一個試試"
 	else:
-		_info.text = "共 %d 場比賽" % played.size()
+		_info.text = "共 %d 種玩法輪流" % played.size() if played.size() > 1 else "只玩這一種"
 		if kind(false) == "mixed":
 			_info.text += "，每場各自分勝負"
-		elif kind(true) == "mixed":
-			_info.text += "，單人玩時每場各自分勝負"
 		if played.any(func(g: Dictionary) -> bool: return str(g["kind"]) == String(GameSetup.COOP)):
 			_info.text += "（有合作模式，最多 %d 人）" % PartyRoom.MAX_COOP
 

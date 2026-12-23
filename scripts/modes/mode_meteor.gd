@@ -61,10 +61,7 @@ func setup() -> void:
 		_drop_max = _option_vector(&"drop_max", _drop_max)
 	_drop_y = maxf(rule.option_float(&"drop_height", 11.0, -100.0, 100.0), spawn_y + 4.0)
 	_floor_y = spawn_y - 0.6
-	_ring_material = StandardMaterial3D.new()
-	_ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring_material.albedo_color = Color(1.0, 0.25, 0.15, 0.45)
+	_ring_material = ring_material()
 
 
 func _option_vector(key: StringName, fallback: Vector2) -> Vector2:
@@ -146,6 +143,15 @@ func _warn(bomb: BombBase, local: Vector3, velocity: Vector3) -> void:
 	if g > 0.0 and drop > 0.0:
 		t = (velocity.y + sqrt(velocity.y * velocity.y + 2.0 * g * drop)) / g
 	var landing: Vector3 = Vector3(local.x + velocity.x * t, _floor_y + 0.03, local.z + velocity.z * t)
+	var ring: MeshInstance3D = make_ring(_ring_material)
+	ring.name = "Warning%d" % dropped
+	add_child(ring)
+	ring.global_position = _world(landing)
+	_rings.append([ring, weakref(bomb)])
+
+
+## Also drawn by an online player's machine (NetThings).
+static func make_ring(material: StandardMaterial3D) -> MeshInstance3D:
 	var ring: MeshInstance3D = MeshInstance3D.new()
 	var mesh: CylinderMesh = CylinderMesh.new()
 	mesh.top_radius = RING_RADIUS
@@ -153,12 +159,18 @@ func _warn(bomb: BombBase, local: Vector3, velocity: Vector3) -> void:
 	mesh.height = 0.02
 	mesh.radial_segments = 16
 	mesh.rings = 1
-	mesh.material = _ring_material
+	mesh.material = material
 	ring.mesh = mesh
-	ring.name = "Warning%d" % dropped
-	add_child(ring)
-	ring.global_position = _world(landing)
-	_rings.append([ring, weakref(bomb)])
+	ring.set_meta(NetThings.KIND, "ring")
+	return ring
+
+
+static func ring_material() -> StandardMaterial3D:
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(1.0, 0.25, 0.15, 0.45)
+	return material
 
 
 func _prune() -> void:

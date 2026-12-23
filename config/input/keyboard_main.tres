@@ -32,21 +32,6 @@ physical_keycode = 75
 [sub_resource type="InputEventKey" id="InputEventKey_06kjd"]
 physical_keycode = 4194325
 
-[sub_resource type="InputEventKey" id="InputEventKey_ktkv0"]
-physical_keycode = 32
-
-[sub_resource type="InputEventKey" id="InputEventKey_t5cx3"]
-physical_keycode = 74
-
-[sub_resource type="InputEventKey" id="InputEventKey_q8d7s"]
-physical_keycode = 76
-
-[sub_resource type="InputEventKey" id="InputEventKey_vdlgg"]
-physical_keycode = 73
-
-[sub_resource type="InputEventKey" id="InputEventKey_wk5fr"]
-physical_keycode = 32
-
 [sub_resource type="InputEventKey" id="InputEventKey_sk48o"]
 physical_keycode = 74
 
@@ -64,11 +49,11 @@ order = 10
 bindings = Dictionary[StringName, Array]({
 &"bomb": [SubResource("InputEventKey_jdmuh")],
 &"grab": [SubResource("InputEventKey_ekits")],
-&"jump": [SubResource("InputEventKey_wk5fr")],
+&"jump": [SubResource("InputEventKey_2l7ob")],
 &"move_down": [SubResource("InputEventKey_dv8hs"), SubResource("InputEventKey_lxj2b")],
 &"move_left": [SubResource("InputEventKey_wg7h2"), SubResource("InputEventKey_rbbwg")],
 &"move_right": [SubResource("InputEventKey_p8bgq"), SubResource("InputEventKey_y6i24")],
 &"move_up": [SubResource("InputEventKey_2ojpa"), SubResource("InputEventKey_dicdd")],
 &"punch": [SubResource("InputEventKey_sk48o")],
-&"run": [SubResource("InputEventKey_2l7ob"), SubResource("InputEventKey_06kjd"), SubResource("InputEventKey_ktkv0"), SubResource("InputEventKey_t5cx3"), SubResource("InputEventKey_q8d7s"), SubResource("InputEventKey_vdlgg")]
+&"run": [SubResource("InputEventKey_06kjd")]
 })

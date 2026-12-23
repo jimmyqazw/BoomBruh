@@ -46,6 +46,12 @@ func _assets() -> void:
 		if wav != null:
 			lengths.append("%s %.1fs" % [track, wav.get_length()])
 	_check(ok, "6 looping state tracks (stand-ins): %s" % ", ".join(lengths))
+	var bad: PackedStringArray = []
+	for id: StringName in ArenaRegistry._maps():
+		var piece := load(MusicManager.BGM_DIR + String(MusicManager.ARENA_TRACKS.get(id, &"none")) + ".ogg") as AudioStreamOggVorbis
+		if piece == null or piece.get_length() < 60.0:
+			bad.append(id)
+	_check(bad.is_empty(), "every arena has its own piece of music (missing: %s)" % ", ".join(bad))
 	var danube := load(MusicManager.BGM_DIR + "danube.ogg") as AudioStreamOggVorbis
 	_check(danube != null and danube.loop and danube.get_length() >= 60.0, "the Bridgit waltz loads and loops (%.0f s)" % (danube.get_length() if danube != null else 0.0))
 	ok = true
@@ -116,7 +122,8 @@ func _match_flow() -> void:
 	_check(_music.current_track() == &"danube", "the waltz keeps playing through the last 15 s")
 	EventBus.publish_round_end([1] as Array[int])
 	_check(_music.current_track() == &"results", "round end still plays the results track")
-	_check(not _music.set_arena(&"shroom") and _music.round_track() == &"battle", "other arenas keep the battle track")
+	_check(_music.set_arena(&"shroom") and _music.round_track() == &"mozart_40", "another arena plays its own piece")
+	_check(not _music.set_arena(&"nowhere") and _music.round_track() == &"battle", "an arena without a piece keeps the battle track")
 	_check(not _music.set_match_track(&"menu") and not _music.set_match_track(&"nope"), "only battle, epic or coop can be match tracks")
 
 

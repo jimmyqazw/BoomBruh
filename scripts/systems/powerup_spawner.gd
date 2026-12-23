@@ -3,10 +3,20 @@ extends Node3D
 ## Drops weighted powerup boxes at its Marker3D children: one at start, then every 8 s (original).
 ## A curse is always followed by a health pack, as in the original draw.
 
+## In a match (for_match) every ItemPoints marker of the arena keeps its own irregular time instead: as many boxes as in
+## the original, which fills all its points every 8 s, but nobody can count down to the next one (PO 2026-12-23).
+
 signal box_spawned(box: PowerupBox)
 
 const BOX: PackedScene = preload("res://scenes/items/powerup_box.tscn")
 const MAX_BOXES: int = 32
+## A point's next box comes after the interval times one of these.
+const EARLY: float = 0.75
+const LATE: float = 1.25
+## The first boxes come within this many seconds of the start.
+const FIRST_WITHIN: float = 3.0
+## No box falls onto one that still lies there.
+const CLEAR_DISTANCE: float = 1.0
 
 var spawn_registry: ArenaRegistry
 @export var catalog: Array[PowerupResource] = StatusComponent.DEFAULT_CATALOG
@@ -20,6 +30,19 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _left: float = 0.0
 var _force_health: bool = false
 var _boxes: Array[PowerupBox] = []
+var _match: MatchDirector
+## Match only: item point -> seconds until its next box.
+var _waits: Dictionary[Node3D, float] = {}
+
+
+## The boxes of one match, dropped only while it is played. Null when its mode has none (option `powerups` false).
+static func for_match(director: MatchDirector) -> PowerupSpawner:
+	if not is_instance_valid(director) or not director.active_rule().option_bool(&"powerups", true):
+		return null
+	var made: PowerupSpawner = PowerupSpawner.new()
+	made.name = "Powerups"
+	made._match = director
+	return made
 
 
 func _ready() -> void:
@@ -84,6 +107,7 @@ func reset_round() -> void:
 	_boxes.clear()
 	_force_health = false
 	_left = 0.0 if spawn_on_start else _interval()
+	_waits.clear()
 
 
 func live_box_count() -> int:
@@ -92,6 +116,9 @@ func live_box_count() -> int:
 
 func _physics_process(delta: float) -> void:
 	if not active or not is_finite(delta) or delta <= 0.0:
+		return
+	if _match != null:
+		_drop_for_match(minf(delta, 0.1))
 		return
 	_left -= minf(delta, 0.1)
 	if _left > 0.0:
@@ -111,6 +138,23 @@ func _physics_process(delta: float) -> void:
 	if anchors.is_empty():
 		return
 	spawn_box(anchors[_rng.randi_range(0, anchors.size() - 1)].global_position)
+
+
+func _drop_for_match(step: float) -> void:
+	if not is_instance_valid(_match) or not _match.is_playing():
+		return
+	for point: Node3D in _match.anchors(&"ItemPoints"):
+		if not _waits.has(point):
+			_waits[point] = _rng.randf_range(0.0, FIRST_WITHIN)
+		_waits[point] -= step
+		if _waits[point] > 0.0:
+			continue
+		var at: Vector3 = point.global_position
+		if _live_boxes().any(func(box: PowerupBox) -> bool: return box.global_position.distance_to(at) < CLEAR_DISTANCE):
+			_waits[point] = 0.5
+			continue
+		spawn_box(at)
+		_waits[point] = _interval() * _rng.randf_range(EARLY, LATE)
 
 
 func _interval() -> float:

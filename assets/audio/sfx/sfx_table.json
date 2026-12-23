@@ -1,10 +1,11 @@
 {
-	"_note": "T-604 sound table. volume = original bs.Sound.play() volume (OpenAL caps the effective gain at 1.0, so values above 1 play at full level). priority: 3 announcer-level cue, 2 hit feedback, 1 movement, 0 debris. per_frame: plays of this id allowed in one frame. variants: files assets/audio/sfx/<id>_<n>.wav, picked at random.",
+	"_note": "T-604 sound table. volume = original bs.Sound.play() volume (OpenAL caps the effective gain at 1.0, so values above 1 play at full level). priority: 3 announcer-level cue, 2 hit feedback, 1 movement, 0 debris. pitch: playback speed, 1 when left out. per_frame: plays of this id allowed in one frame. variants: files assets/audio/sfx/<id>_<n>.wav, picked at random.",
 	"sounds": {
-		"explosion": {"files": ["explosion_boom"], "volume": 1.0, "priority": 2, "per_frame": 2, "positional": true, "source": "Freesound 587183 derplayer, CC0 (PO 2026-12-23; shortened; role: bomb.py explode_sounds)"},
-		"fuse": {"files": ["fuse_sparkler"], "volume": 0.35, "priority": 0, "per_frame": 1, "positional": true, "source": "Freesound 870291 funkysandwich, CC0 (PO 2026-12-23; seamless loop while a fuse burns; role: bomb.py fuse_sound)"},
-		"voice_hurt": {"files": ["voice_hurt_grunt", "voice_hurt_yell", "voice_hurt_scream", "voice_hurt_groan"], "volume": 0.8, "priority": 1, "per_frame": 2, "positional": true, "source": "Freesound 547209 MrFossy, 823508 riippumattog, 272023 aldenroth2, 416839 tonsil5; CC0 (role: spazfactory impact/pain sounds)"},
-		"voice_hurt_heavy": {"files": ["voice_hurt_heavy"], "volume": 0.9, "priority": 2, "per_frame": 2, "positional": true, "source": "Freesound 416838 tonsil5, CC0 (PO 2026-12-23: heavy hits, >= strong-punch share)"},
+		"explosion": {"files": ["explosion_1", "explosion_2", "explosion_3", "explosion_4"], "volume": 0.65, "priority": 2, "per_frame": 2, "positional": true, "source": "tools/audio/explosions.py, synthesized (PO 2026-12-23; role: bomb.py explode_sounds)"},
+		"punch_weak": {"files": ["punch_weak_1", "punch_weak_2", "punch_weak_3"], "volume": 0.6, "priority": 2, "per_frame": 3, "positional": true, "source": "tools/audio/punches.py from Freesound 118513, 244513, 111739, 399183, 344669, 114683; CC0 (PO 2026-12-23; role: spaz.py punch sounds)"},
+		"punch": {"files": ["punch_normal_1", "punch_normal_2", "punch_normal_3"], "volume": 0.6, "priority": 2, "per_frame": 3, "positional": true, "source": "tools/audio/punches.py from Freesound 118513, 244513, 111739, 399183, 344669, 114683; CC0 (PO 2026-12-23; role: spaz.py punch sounds)"},
+		"punch_strong": {"files": ["punch_strong_1", "punch_strong_2", "punch_strong_3"], "volume": 0.6, "priority": 2, "per_frame": 3, "positional": true, "source": "tools/audio/punches.py from Freesound 118513, 244513, 111739, 399183, 344669, 114683; CC0 (PO 2026-12-23; role: spaz.py punch sounds)"},
+		"fuse": {"files": ["fuse_sparkler"], "volume": 0.14, "pitch": 1.35, "priority": 0, "per_frame": 1, "positional": true, "source": "Freesound 870291 funkysandwich, CC0 (PO 2026-12-23; seamless loop while a fuse burns; role: bomb.py fuse_sound)"},
 		"voice_fall": {"files": ["voice_fall_cartoon", "voice_fall_victim", "voice_fall_cartoon2"], "volume": 1.0, "priority": 2, "per_frame": 2, "positional": true, "source": "Freesound 751702 el_boss, 813310 qubodup, 416840 tonsil5; CC0 (role: spazfactory fall_sounds)"}
 	}
 }

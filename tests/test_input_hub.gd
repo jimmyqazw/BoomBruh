@@ -10,6 +10,7 @@ var _failures: int = 0
 func _ready() -> void:
 	InputHub.release_all()
 	_devices()
+	_no_conflicts()
 	await _keyboard_seat()
 	await _pad_seats()
 	_touch_seat()
@@ -121,19 +122,47 @@ func _custom_keys() -> void:
 	Input.flush_buffered_events()
 	_check(Input.is_action_pressed(&"p7_jump"), "the new jump key works at once")
 	Input.parse_input_event(_key(KEY_B, false))
-	Input.parse_input_event(_key(KEY_SPACE, true))
+	Input.parse_input_event(_key(KEY_K, true))
 	Input.flush_buffered_events()
 	_check(not Input.is_action_pressed(&"p7_jump"), "the old one no longer jumps")
-	Input.parse_input_event(_key(KEY_SPACE, false))
+	Input.parse_input_event(_key(KEY_K, false))
 	Input.flush_buffered_events()
 	var broken: InputLayout = custom.duplicate(true) as InputLayout
 	broken.bindings.erase(&"bomb")
 	InputHub.set_custom_layout(broken)
 	_check(InputHub.layout(&"keyboard_main").bindings.has(&"bomb"), "a layout missing an action is refused")
 	InputHub.clear_custom_layouts()
-	_check(InputHub.layout(&"keyboard_main").bindings[&"jump"].size() == 1 and (InputHub.layout(&"keyboard_main").bindings[&"jump"][0] as InputEventKey).physical_keycode == KEY_SPACE, "clearing goes back to the shipped keys")
+	_check(InputHub.layout(&"keyboard_main").bindings[&"jump"].size() == 1 and (InputHub.layout(&"keyboard_main").bindings[&"jump"][0] as InputEventKey).physical_keycode == KEY_K, "clearing goes back to the shipped keys")
 	InputHub.release(7)
 	await get_tree().process_frame
+
+
+## No key or button does two things, within a layout, between two people on one keyboard, or with the menu's own keys.
+func _no_conflicts() -> void:
+	var main: InputLayout = InputHub.layout(&"keyboard_main")
+	var want: Dictionary = {&"move_up": KEY_W, &"move_left": KEY_A, &"move_down": KEY_S, &"move_right": KEY_D, &"run": KEY_SHIFT, &"punch": KEY_J, &"bomb": KEY_I, &"jump": KEY_K, &"grab": KEY_L}
+	for action: StringName in want:
+		_check((main.bindings[action][0] as InputEventKey).physical_keycode == want[action], "%s is on %s" % [action, OS.get_keycode_string(want[action])])
+	var keys: Dictionary = {}
+	for layout: InputLayout in InputHub.layouts():
+		var here: Dictionary = {}
+		for action: StringName in layout.bindings:
+			for event: InputEvent in layout.bindings[action]:
+				var id: String = str(GameSettings.encode(event))
+				if layout.layout_id != &"keyboard_numpad":   # there every action key also runs, as in the original
+					_check(not here.has(id), "%s: %s does one thing (%s)" % [layout.layout_id, id, action])
+				here[id] = action
+				_check(layout.kind != InputLayout.Kind.KEYBOARD or not keys.has(id) or keys[id] == layout.layout_id, "%s belongs to one keyboard zone" % id)
+				keys[id] = layout.layout_id
+				_check(not event.is_action(&"ui_pause") and (event is InputEventJoypadButton or not event.is_action(&"ui_cancel")), "%s does not open the menu" % id)
+	for action: StringName in InputLayout.ACTIONS:
+		var shipped: Array = InputMap.action_get_events(StringName("p1_%s" % action)).filter(func(e: InputEvent) -> bool: return e is InputEventKey).map(func(e: InputEvent) -> Dictionary: return GameSettings.encode(e))
+		_check(shipped == main.bindings[action].map(func(e: InputEvent) -> Dictionary: return GameSettings.encode(e)), "project.godot's p1_%s is the same" % action)
+	InputHub.assign(2, &"pad:0")
+	InputHub.assign(3, &"kb:keyboard_main")
+	_check(not InputHub.asks_for_menu(_button(0, JOY_BUTTON_B)) and not InputHub.asks_for_menu(_button(1, JOY_BUTTON_B)), "B is the bomb, not the menu")
+	_check(InputHub.asks_for_menu(_button(0, JOY_BUTTON_START)) and InputHub.asks_for_menu(_key(KEY_ESCAPE)) and InputHub.asks_for_menu(_key(KEY_P)), "Start, Esc and P open the menu")
+	InputHub.release_all()
 
 
 func _extremes() -> void:

@@ -30,6 +30,9 @@ var title: String = ""
 ## Who plays: {seat, device, profile} for each person (profile "" is a guest).
 var players: Array[Dictionary] = []
 var bots: int = 0
+## Teams picked in a room: which of them each bot plays on, and the colour (TeamManager.looks) each goes by.
+var bot_sides: Array[int] = []
+var looks: Array[int] = []
 
 
 ## Takes a choice from choices().
@@ -118,6 +121,8 @@ static func all_modes() -> Array[Dictionary]:
 				into["solo_goal"] = mode["goal"]
 			for game: Dictionary in mode["games"]:
 				game["kind"] = String(kind)
+				if kind == TEAMS and two_sided(game):
+					game["two_sides"] = true
 				var both: Variant = _game_on(into, StringName(str(game["arena"])))
 				if both == null:
 					(into["games"] as Array[Dictionary]).append(game)
@@ -144,12 +149,40 @@ static func from_room(room: PartyRoom) -> GameSetup:
 	setup.title = str(room.rules["title"])
 	setup.shuffle = bool(room.rules["shuffle"])
 	setup.epic = bool(room.rules["epic"])
-	setup.bots = 0 if setup.series == COOP else int(room.rules["bots"])
+	setup.bots = 0 if setup.series == COOP else room.bot_total()
 	var seats: Array = room.members.keys()
 	seats.sort()
 	for seat: int in seats:
-		setup.players.append(room.members[seat].duplicate())
+		if int(room.members[seat]["team"]) != PartyRoom.WATCH:
+			setup.players.append(room.members[seat].duplicate())
+	if setup.series == TEAMS:
+		# Only the teams with someone on them play, numbered from 1; they keep their colours.
+		setup.looks = room.sides()
+		for player: Dictionary in setup.players:
+			player["team"] = setup.looks.find(int(player["team"])) + 1
+		for side: int in setup.looks.size():
+			for i: int in room.bots_on(setup.looks[side]):
+				setup.bot_sides.append(side + 1)
+		for game: Dictionary in setup.games:
+			var fields: Dictionary = (game.get("rule", {}) as Dictionary).duplicate()
+			fields["team_count"] = setup.looks.size()
+			game["rule"] = fields
 	return setup
+
+
+func look_of(team: int) -> int:
+	return looks[team - 1] if team >= 1 and team <= looks.size() else team
+
+
+## Flags and goals: each side has its own end of the arena, so a third team has no place.
+static func two_sided(game: Dictionary) -> bool:
+	var rule: GameModeRule = PlaylistManager.build_rule(game)
+	var script: Script = rule.mode_script if rule != null else null
+	while script != null:
+		if script == CtfMode or script == BallSportsMode:
+			return true
+		script = script.get_base_script()
+	return false
 
 
 ## The games of a room from what was ticked for it ({modes: titles, arenas: ids}): {title, games}; {} when nothing of
@@ -169,7 +202,7 @@ static func from_picks(picks: Variant, from: Array[Dictionary] = all_modes()) ->
 				games_made.append((game as Dictionary).duplicate(true))
 	if games_made.is_empty():
 		return {}
-	return {"title": str(games_made[0].get("title", "")) if games_made.size() == 1 else "%d 場比賽" % games_made.size(), "games": games_made}
+	return {"title": str(games_made[0].get("title", "")) if games_made.size() == 1 else "%d 種玩法" % games_made.size(), "games": games_made}
 
 
 ## The arenas that host at least one of `ticked` modes, in catalog order.

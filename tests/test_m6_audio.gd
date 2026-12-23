@@ -29,7 +29,12 @@ func _run() -> void:
 		_stamps.append(usec))
 	await _frames(2)
 	_table()
+	# An effect, because the settings menu (GameSettings) owns the volume of all three buses.
+	var quieter: AudioEffectAmplify = AudioServer.get_bus_effect(0, 0) as AudioEffectAmplify if AudioServer.get_bus_effect_count(0) > 0 else null
+	_check(AudioServer.get_bus_index(&"SFX") > 0 and AudioServer.get_bus_index(&"Music") > 0 and quieter != null and quieter.volume_db < 0.0,
+		"default_bus_layout.tres loads: SFX and Music buses, and everything turned down after the volume sliders")
 	await _fuse_hiss()
+	await _distance()
 	await _events()
 	await _latency()
 	await _pitch_and_levels()
@@ -64,8 +69,8 @@ func _table() -> void:
 	var real: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string(AudioManager.TABLE_PATH)) as Dictionary)["sounds"]
 	var probe := AudioManager.new()
 	add_child(probe)
-	_check(probe.sound_ids().size() == real.size() and probe.has_sound(&"voice_fall") and probe.has_sound(&"voice_hurt"),
-		"the real table loads every id it lists (%d: the chosen fall scream and pain grunt)" % real.size())
+	_check(probe.sound_ids().size() == real.size() and probe.has_sound(&"voice_fall") and probe.has_sound(&"fuse"),
+		"the real table loads every id it lists (%d: the fall scream and the fuse)" % real.size())
 	probe.queue_free()
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(STAND_IN))
 	var sounds: Dictionary = data["sounds"]
@@ -97,8 +102,9 @@ func _fuse_hiss() -> void:
 	add_child(probe)
 	var loop := load(AudioManager.SFX_DIR + "fuse_sparkler.wav") as AudioStreamWAV
 	_check(loop != null and loop.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the fuse sound is imported as a loop")
-	var boom := load(AudioManager.SFX_DIR + "explosion_boom.wav") as AudioStream
-	_check(probe.has_sound(&"explosion") and boom.get_length() < 1.0, "the explosion sound is short (%.2f s)" % boom.get_length())
+	_check(probe.has_sound(&"explosion") and probe.has_sound(&"punch_weak") and probe.has_sound(&"punch") \
+		and probe.has_sound(&"punch_strong") and not probe.has_sound(&"voice_hurt") and not probe.has_sound(&"voice_hurt_heavy"),
+		"explosions and punches are heard, there is no pain voice (PO 2026-12-23)")
 	var bombs: Array[BombBase] = []
 	for i: int in probe.fuse_voices + 3:
 		var bomb := (load("res://scenes/weapons/bomb_basic.tscn") as PackedScene).instantiate() as BombBase
@@ -110,6 +116,9 @@ func _fuse_hiss() -> void:
 	mine.position = Vector3(0, 60, 0)
 	add_child(mine)
 	await _frames(2)
+	var pitch: float = probe._hisses[0].pitch_scale / probe.base_pitch(&"fuse")
+	_check(probe.base_pitch(&"fuse") > 1.0 and pitch >= probe.pitch_min - 0.001 and pitch <= probe.pitch_max + 0.001,
+		"the hiss plays at the pitch the sound table gives it")
 	_check(probe.hiss_count() == probe.fuse_voices, "many burning fuses share %d looping players" % probe.fuse_voices)
 	while bombs.size() > 1:
 		(bombs.pop_back() as BombBase).queue_free()
@@ -126,6 +135,43 @@ func _fuse_hiss() -> void:
 	await _frames(3)
 	_check(probe.hiss_count() == 0, "the hiss ends with the bomb")
 	probe.queue_free()
+	await _frames(1)
+
+
+## The farther from the camera, the quieter and duller; also while the camera moves.
+func _distance() -> void:
+	var before: Camera3D = get_viewport().get_camera_3d()
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.global_position = Vector3(0, 200, 0)
+	camera.make_current()
+	var probe := AudioManager.new()
+	add_child(probe)
+	var level: float = probe.level_db(&"voice_fall")
+	var volumes: Array[float] = []
+	var cutoffs: Array[float] = []
+	var voice: AudioStreamPlayer3D = null
+	for metres: float in [probe.near_distance * 0.5, 26.0, 31.0, 36.0, 500.0]:
+		probe.play(&"voice_fall", camera.global_position + Vector3.FORWARD * metres)
+		for key: int in probe._owner:
+			if int(probe._owner[key]["order"]) == probe._order:
+				voice = instance_from_id(key) as AudioStreamPlayer3D
+		volumes.append(voice.volume_db)
+		cutoffs.append(voice.attenuation_filter_cutoff_hz)
+		await _frames(1)
+	var falls: bool = true
+	for i: int in range(1, volumes.size()):
+		falls = falls and volumes[i] < volumes[i - 1] and cutoffs[i] < cutoffs[i - 1]
+	_check(falls and is_equal_approx(volumes[0], level), "full level near the camera, then quieter and duller with every step away")
+	_check(volumes[1] - volumes[3] >= 6.0, "from the near to the far edge of an arena a sound at least halves (%.1f dB)" % (volumes[1] - volumes[3]))
+	_check(is_equal_approx(volumes[4], level - probe.far_loss), "however far away, it never loses more than far_loss")
+	camera.global_position = voice.global_position
+	await _frames(2)
+	_check(is_equal_approx(voice.volume_db, level), "a sound still playing follows the camera moving closer")
+	probe.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before):
+		before.make_current()
 	await _frames(1)
 
 
@@ -146,12 +192,14 @@ func _events() -> void:
 	var ok: bool = true
 	for tier: Array in tiers:
 		await _fresh()
-		EventBus.entity_damaged.emit(_actor, tier[0], 0.0, null, &"punch")
-		ok = ok and _log.size() >= 1 and _log[0] == tier[1]
+		_hit(tier[0])
+		for other: Array in tiers:
+			ok = ok and _log.count(other[1]) == (1 if other == tier else 0)
 	_check(ok, "punch hits pick weak / normal / strong by damage (< 10 %, 10–50 %, ≥ 50 %, original)")
 	_check(_log.has(&"voice_hurt_heavy"), "a hit of 10 % or more adds a pain voice (the heavy one at ≥ 50 %)")
 	await _fresh()
-	EventBus.entity_damaged.emit(_actor, 20.0, 0.0, null, &"punch")
+	await _crowd_checks()
+	_hit(20.0)
 	var normal: bool = _log.has(&"voice_hurt") and not _log.has(&"voice_hurt_heavy")
 	await _fresh()
 	EventBus.entity_damaged.emit(_actor, 59.9, 0.0, null, &"bomb")
@@ -217,7 +265,7 @@ func _latency() -> void:
 	await _fresh()
 	var frame: int = Engine.get_process_frames()
 	var before: int = Time.get_ticks_usec()
-	EventBus.entity_damaged.emit(_actor, 59.9, 0.0, null, &"punch")
+	_hit(59.9)
 	var delay: int = _stamps[0] - before if not _stamps.is_empty() else 999999
 	var playing: bool = false
 	for child: Node in _audio.get_children():
@@ -366,3 +414,44 @@ func _check(ok: bool, label: String) -> void:
 	else:
 		_failures += 1
 		print("T-604 FAIL: %s" % label)
+
+
+## Many punches in a row get quieter instead of rattling; after a pause a punch is at full level again.
+func _crowd_checks() -> void:
+	await _physics_wait(1.0)
+	_log.clear()
+	for damage: float in [20.0, 59.9, 20.0]:
+		EventBus.entity_damaged.emit(_actor, damage, 0.0, null, &"punch")
+	await _physics_wait(0.2)
+	_check(_log.count(&"punch_strong") == 1 and not _log.has(&"punch"), "one punch through three people is one sound, the strongest")
+	await _physics_wait(3.0)
+	var levels: Array[float] = []
+	for i: int in 6:
+		_hit(20.0)
+		levels.append(_punch_level())
+		await _physics_wait(0.1)
+	await _physics_wait(3.0)
+	_hit(20.0)
+	var rested: float = _punch_level()
+	var falls: bool = levels[1] < levels[0] - 1.0 and levels[5] < levels[1] and levels[5] >= levels[0] - _audio.punch_crowd_max - 0.01
+	_check(falls and absf(rested - levels[0]) < 0.5,
+		"punches in a row get quieter, one after a pause is at full level (%.1f, %.1f … %.1f, then %.1f dB)" % [levels[0], levels[1], levels[5], rested])
+	_log.clear()
+
+
+## A punch hit, with its sound started now instead of at the end of the step.
+func _hit(damage: float) -> void:
+	EventBus.entity_damaged.emit(_actor, damage, 0.0, null, &"punch")
+	_audio._play_punch()
+
+
+func _punch_level() -> float:
+	for entry: Dictionary in _audio._frame_plays:
+		if entry["id"] == &"punch":
+			return entry["level"]
+	return -INF
+
+
+func _physics_wait(seconds: float) -> void:
+	for i: int in int(seconds * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
