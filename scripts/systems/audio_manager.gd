@@ -75,6 +75,15 @@ const FULL_HEALTH: float = 100.0
 ## Highs above this (Hz) are dulled: near the camera, and at far_loss.
 @export_range(500.0, 20000.0) var near_cutoff: float = 14000.0
 @export_range(500.0, 20000.0) var far_cutoff: float = 1800.0
+## Many punches at once must not rattle like firecrackers (PO 2026-12-23): each hit within
+## punch_crowd_seconds after others is quieter by punch_crowd_step (dB) per hit, punch_crowd_max at
+## most; a strong hit loses half as much.
+@export_range(0.05, 5.0) var punch_crowd_seconds: float = 0.45
+@export_range(0.0, 12.0) var punch_crowd_step: float = 3.5
+@export_range(0.0, 40.0) var punch_crowd_max: float = 10.0
+## Hits landing together (one punch through several people) are one sound, the strongest: those
+## within this time (s) of the last one are left out. Stacked copies are heard as a pop.
+@export_range(0.0, 0.5) var punch_together_seconds: float = 0.04
 @export var rng_seed: int = 0
 ## Under the headless display (Dummy audio driver) players are not started: that driver never
 ## releases finished playbacks. Bookkeeping, limits and `played` still run. Tests of the real
@@ -102,6 +111,11 @@ var _rng := RandomNumberGenerator.new()
 ## "voice": AudioStreamPlayer3D or null, "age": s, "level": dB, "at": last spot}.
 var _screamers: Dictionary[int, Dictionary] = {}
 var _clock: float = 0.0
+## How many punches were just heard; fades to 0 over punch_crowd_seconds.
+var _punch_crowd: float = 0.0
+## Hits of this physics step, waiting for the strongest: {"share": of full health, "at": spot}.
+var _punch_waiting: Dictionary = {}
+var _punch_last: float = -INF
 
 
 func _ready() -> void:
@@ -260,6 +274,9 @@ func stop_all() -> void:
 	_owner.clear()
 	_queue.clear()
 	_frame_plays.clear()
+	_punch_waiting = {}
+	_punch_last = -INF
+	_punch_crowd = 0.0
 	for state: Dictionary in _screamers.values():
 		state["voice"] = null
 		state["until"] = -INF
@@ -447,12 +464,27 @@ func _on_damaged(entity: Node3D, damage: float, _stun: float, _source: Node3D, w
 		return
 	var at: Vector3 = _spot(entity)
 	if weapon == &"punch":
-		var share: float = damage / FULL_HEALTH
-		var id: StringName = &"punch_strong" if share >= punch_strong_share else (&"punch" if share >= punch_normal_share else &"punch_weak")
-		play(id, at)
+		if _punch_waiting.is_empty():
+			_play_punch.call_deferred()
+		if damage / FULL_HEALTH > float(_punch_waiting.get("share", 0.0)):
+			_punch_waiting = {"share": damage / FULL_HEALTH, "at": at}
 	if damage >= hurt_damage:
 		var heavy: bool = damage / FULL_HEALTH >= punch_strong_share and _sounds.has(&"voice_hurt_heavy")
 		play(&"voice_hurt_heavy" if heavy else &"voice_hurt", at)
+
+
+## Plays the strongest hit of this step.
+func _play_punch() -> void:
+	var hit: Dictionary = _punch_waiting
+	_punch_waiting = {}
+	if hit.is_empty() or _clock - _punch_last < punch_together_seconds:
+		return
+	var share: float = hit["share"]
+	var id: StringName = &"punch_strong" if share >= punch_strong_share else (&"punch" if share >= punch_normal_share else &"punch_weak")
+	var less: float = minf(_punch_crowd * punch_crowd_step, punch_crowd_max) * (0.5 if id == &"punch_strong" else 1.0)
+	if play(id, hit["at"], db_to_linear(-less)):
+		_punch_crowd += 1.0
+		_punch_last = _clock
 
 
 func _on_punch(attacker: Node3D) -> void:
@@ -537,6 +569,7 @@ func over_void(body: SpazBody) -> bool:
 func _physics_process(delta: float) -> void:
 	var dt: float = clampf(delta, 0.0, 1.0) if is_finite(delta) else 0.0
 	_clock += dt
+	_punch_crowd = maxf(0.0, _punch_crowd - _punch_crowd * dt / punch_crowd_seconds)
 	for id: int in _screamers.keys():
 		var state: Dictionary = _screamers[id]
 		var body := (state["body"] as WeakRef).get_ref() as SpazBody

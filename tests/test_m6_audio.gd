@@ -102,8 +102,9 @@ func _fuse_hiss() -> void:
 	add_child(probe)
 	var loop := load(AudioManager.SFX_DIR + "fuse_sparkler.wav") as AudioStreamWAV
 	_check(loop != null and loop.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the fuse sound is imported as a loop")
-	_check(not probe.has_sound(&"explosion") and not probe.has_sound(&"voice_hurt") and not probe.has_sound(&"voice_hurt_heavy"),
-		"explosions and hits have no sound (PO 2026-12-23)")
+	_check(probe.has_sound(&"explosion") and probe.has_sound(&"punch_weak") and probe.has_sound(&"punch") \
+		and probe.has_sound(&"punch_strong") and not probe.has_sound(&"voice_hurt") and not probe.has_sound(&"voice_hurt_heavy"),
+		"explosions and punches are heard, there is no pain voice (PO 2026-12-23)")
 	var bombs: Array[BombBase] = []
 	for i: int in probe.fuse_voices + 3:
 		var bomb := (load("res://scenes/weapons/bomb_basic.tscn") as PackedScene).instantiate() as BombBase
@@ -191,12 +192,14 @@ func _events() -> void:
 	var ok: bool = true
 	for tier: Array in tiers:
 		await _fresh()
-		EventBus.entity_damaged.emit(_actor, tier[0], 0.0, null, &"punch")
-		ok = ok and _log.size() >= 1 and _log[0] == tier[1]
+		_hit(tier[0])
+		for other: Array in tiers:
+			ok = ok and _log.count(other[1]) == (1 if other == tier else 0)
 	_check(ok, "punch hits pick weak / normal / strong by damage (< 10 %, 10–50 %, ≥ 50 %, original)")
 	_check(_log.has(&"voice_hurt_heavy"), "a hit of 10 % or more adds a pain voice (the heavy one at ≥ 50 %)")
 	await _fresh()
-	EventBus.entity_damaged.emit(_actor, 20.0, 0.0, null, &"punch")
+	await _crowd_checks()
+	_hit(20.0)
 	var normal: bool = _log.has(&"voice_hurt") and not _log.has(&"voice_hurt_heavy")
 	await _fresh()
 	EventBus.entity_damaged.emit(_actor, 59.9, 0.0, null, &"bomb")
@@ -262,7 +265,7 @@ func _latency() -> void:
 	await _fresh()
 	var frame: int = Engine.get_process_frames()
 	var before: int = Time.get_ticks_usec()
-	EventBus.entity_damaged.emit(_actor, 59.9, 0.0, null, &"punch")
+	_hit(59.9)
 	var delay: int = _stamps[0] - before if not _stamps.is_empty() else 999999
 	var playing: bool = false
 	for child: Node in _audio.get_children():
@@ -411,3 +414,44 @@ func _check(ok: bool, label: String) -> void:
 	else:
 		_failures += 1
 		print("T-604 FAIL: %s" % label)
+
+
+## Many punches in a row get quieter instead of rattling; after a pause a punch is at full level again.
+func _crowd_checks() -> void:
+	await _physics_wait(1.0)
+	_log.clear()
+	for damage: float in [20.0, 59.9, 20.0]:
+		EventBus.entity_damaged.emit(_actor, damage, 0.0, null, &"punch")
+	await _physics_wait(0.2)
+	_check(_log.count(&"punch_strong") == 1 and not _log.has(&"punch"), "one punch through three people is one sound, the strongest")
+	await _physics_wait(3.0)
+	var levels: Array[float] = []
+	for i: int in 6:
+		_hit(20.0)
+		levels.append(_punch_level())
+		await _physics_wait(0.1)
+	await _physics_wait(3.0)
+	_hit(20.0)
+	var rested: float = _punch_level()
+	var falls: bool = levels[1] < levels[0] - 1.0 and levels[5] < levels[1] and levels[5] >= levels[0] - _audio.punch_crowd_max - 0.01
+	_check(falls and absf(rested - levels[0]) < 0.5,
+		"punches in a row get quieter, one after a pause is at full level (%.1f, %.1f … %.1f, then %.1f dB)" % [levels[0], levels[1], levels[5], rested])
+	_log.clear()
+
+
+## A punch hit, with its sound started now instead of at the end of the step.
+func _hit(damage: float) -> void:
+	EventBus.entity_damaged.emit(_actor, damage, 0.0, null, &"punch")
+	_audio._play_punch()
+
+
+func _punch_level() -> float:
+	for entry: Dictionary in _audio._frame_plays:
+		if entry["id"] == &"punch":
+			return entry["level"]
+	return -INF
+
+
+func _physics_wait(seconds: float) -> void:
+	for i: int in int(seconds * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame

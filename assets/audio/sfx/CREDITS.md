@@ -1,6 +1,6 @@
 # CREDITS — 音效
 
-程式合成的舊音檔已依 PO 2026-12-22 的要求全部刪除（可從 git 歷史找回），目前只有下列下載素材。爆炸聲與被打的叫聲依 PO 2026-12-23 的要求刪除。
+程式合成的舊音檔已依 PO 2026-12-22 的要求全部刪除（可從 git 歷史找回），目前只有下列下載素材。下載的爆炸聲與被打的叫聲依 PO 2026-12-23 的要求刪除；爆炸聲同日改用程式合成的新版。
 
 所有叫聲最後都統一音量：有聲部分的平均音量調成一樣（−19 dB），每個叫聲聽起來一樣大（PO 2026-12-23）。
 
@@ -20,3 +20,25 @@
 | `rail_bell_1.wav` | 火車進站鈴聲 | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `rail_horn_1.wav` | 火車鳴笛 | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `rail_pass_1.wav` | 火車通過聲 | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
+
+## 程式合成（爆炸聲，PO 2026-12-23）
+
+| 檔名 | 用途 | 來源 | 授權 |
+| :--- | :--- | :--- | :--- |
+| `explosion_1.wav` | 炸彈爆炸（隨機，主音色的變化） | `tools/audio/explosions.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
+| `explosion_2.wav` | 炸彈爆炸（隨機，主音色的變化，略低） | `tools/audio/explosions.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
+| `explosion_3.wav` | 炸彈爆炸（隨機，主音色的變化，略高） | `tools/audio/explosions.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
+| `explosion_4.wav` | 炸彈爆炸（隨機，PO 選定的主音色） | `tools/audio/explosions.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
+
+## 拳頭打擊聲（真實錄音疊合，PO 2026-12-23）
+
+`punch_weak_1.wav`、`punch_weak_2.wav`、`punch_weak_3.wav`、`punch_normal_1.wav`、`punch_normal_2.wav`、`punch_normal_3.wav`、`punch_strong_1.wav`、`punch_strong_2.wav`、`punch_strong_3.wav`（輕拳、普通、重拳，各隨機選一）由 `tools/audio/punches.py` 產生：把下列錄音（高品質試聽 MP3）對齊打中的瞬間後疊合，再調整音量起伏和各頻段比例，貼近原版的輕、中、重拳，但依 PO 要求減少超低音、加強中頻、去掉尖銳的爆裂聲並縮短餘音。數值是量測後取整的特徵，不含原版音檔。
+
+| 來源 | 授權 |
+| :--- | :--- |
+| [Freesound 118513](https://freesound.org/people/thefsoundman/sounds/118513/)，thefsoundman，"Punch_02.wav" | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
+| [Freesound 244513](https://freesound.org/people/JewTwinz/sounds/244513/)，JewTwinz，"Realistic Punch" | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
+| [Freesound 111739](https://freesound.org/people/thebondman/sounds/111739/)，thebondman，"indiana-jones-style-punch.wav" | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
+| [Freesound 399183](https://freesound.org/people/janbezouska/sounds/399183/)，janbezouska，"Major punch" | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
+| [Freesound 344669](https://freesound.org/people/daymonjlong/sounds/344669/)，daymonjlong，"Pillow Smash.mp3" | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
+| [Freesound 114683](https://freesound.org/people/Qat/sounds/114683/)，Qat，"whack02.mp3" | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
