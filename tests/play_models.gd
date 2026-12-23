@@ -3,7 +3,7 @@ extends Node
 ## Arenas, bombs, boxes, balls and flags bring their own models (ModelSkin, T-506). Bodies, physics and rules are the
 ## game's own, so mechanics and feel are the real ones.
 ##   godot --path . res://tests/play_models.tscn -- [--arena=football|hockey|bridgit|rampage|shroom|crag|lake] [--bots=0..6]
-##     [--character=teddy_bear|plush_penguin|plush_dog|plush_cow|plush_cat|plush_raccoon|tabby_cat|chubby_penguin|googly_penguin] [--mode=res://config/modes/<mode>.tres]
+##     [--character=<id in config/characters/>] [--mode=res://config/modes/<mode>.tres]
 ## Each arena plays its original matches (config/arena_modes.json): the signature match first, M for the next one.
 ## --match=2 starts with the second; --mode=… keeps one mode on every arena instead.
 ## Without --character everyone gets one of the nine characters and keeps it all match. Several names (--character=plush_dog,plush_penguin) keep the match to those characters.
@@ -16,13 +16,9 @@ extends Node
 ## --grabber makes every bot one that grabs its target, holds it a while and lets go (tests/play_grabber_bot.gd).
 
 const SANDBOX: PackedScene = preload("res://tests/m4_sandbox.tscn")
-const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow", "plush_cat", "plush_raccoon", "tabby_cat", "chubby_penguin", "googly_penguin"]
-const NAMES: Dictionary[String, String] = {
-	"teddy_bear": "泰迪熊", "plush_penguin": "布偶企鵝", "plush_dog": "布偶狗", "plush_cow": "布偶牛",
-	"plush_cat": "布偶貓", "plush_raccoon": "布偶浣熊",
-	"tabby_cat": "虎斑貓", "chubby_penguin": "胖企鵝", "googly_penguin": "大眼企鵝",
-}
-const CHARACTER_DIR: String = "res://assets/models/characters/%s/%s.glb"
+## The characters come from the content catalog (config/characters/, T-700): a new file there shows up here.
+static var CHARACTERS: Array[String] = _catalog_ids()
+static var NAMES: Dictionary[String, String] = _catalog_names()
 const PICKER: PackedScene = preload("res://scenes/ui/theme_picker.tscn")
 const TUNER: GDScript = preload("res://tests/play_tuner.gd")
 const BODY_GROUP: StringName = &"play_models_body"
@@ -46,6 +42,26 @@ var _intro_tween: Tween
 var _grabber: bool = false
 var _picker: ThemePicker
 var _switch: Button
+
+
+static func _catalog_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for entry: CharacterEntry in ContentCatalog.characters():
+		ids.append(String(entry.character_id))
+	return ids
+
+
+static func _catalog_names() -> Dictionary[String, String]:
+	var names: Dictionary[String, String] = {}
+	for entry: CharacterEntry in ContentCatalog.characters(true):
+		names[String(entry.character_id)] = entry.title()
+	return names
+
+
+## The character's model file (low quality; ModelQuality picks the version).
+static func _path(id: String) -> String:
+	var entry: CharacterEntry = ContentCatalog.character(StringName(id))
+	return entry.model_path if entry != null else ""
 
 
 func _ready() -> void:
@@ -78,7 +94,7 @@ func _ready() -> void:
 		OS.set_environment("M4_ARENA", "bridgit")
 	# Read every model now, not in the middle of a fight.
 	for id: String in _roster:
-		_model(CHARACTER_DIR % [id, id])
+		_model(_path(id))
 	get_tree().node_added.connect(_on_node_added)
 	_build_hint()
 	_add_picker({"P1": "玩家 1", "P2": "玩家 2", "Bot": "電腦"})
@@ -131,7 +147,7 @@ func _skin_character(body: SpazBody) -> void:
 		else:
 			_cast[who] = _roster[_next_character % _roster.size()]
 			_next_character += 1
-	body.set_meta(&"play_models_character", CHARACTER_DIR % [_cast[who], _cast[who]])
+	body.set_meta(&"play_models_character", _path(_cast[who]))
 	if who == "P1" and is_instance_valid(_switch):
 		_show_character()
 	var brain: AIBrain = body.get_node_or_null(^"Brain") as AIBrain
@@ -169,7 +185,7 @@ func _add_picker(owners: Dictionary[String, String]) -> void:
 func _model_worn_by(owner_id: String) -> String:
 	for who: String in _cast:
 		if _owner_of(who) == owner_id:
-			return ModelQuality.path(CHARACTER_DIR % [_cast[who], _cast[who]])
+			return ModelQuality.path(_path(_cast[who]))
 	return ""
 
 
@@ -263,26 +279,29 @@ func _build_hint() -> void:
 	layer.layer = 10
 	add_child(layer)
 	_hint = Label.new()
-	_hint.position = Vector2(12, 46)  # under the score line
-	_hint.add_theme_font_size_override(&"font_size", 15)
-	_hint.add_theme_color_override(&"font_outline_color", Color.BLACK)
-	_hint.add_theme_constant_override(&"outline_size", 4)
+	_hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)  # the scoreboard (T-704) has the top left
+	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hint.offset_left = 12.0
+	_hint.offset_bottom = -10.0
+	HudStyle.plain(_hint, 15)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hint.text = _hint_text()
 	layer.add_child(_hint)
 	_intro = Label.new()
-	_intro.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_intro.offset_top = 150.0
-	_intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_intro.add_theme_font_size_override(&"font_size", 30)
-	_intro.add_theme_color_override(&"font_outline_color", Color.BLACK)
-	_intro.add_theme_constant_override(&"outline_size", 8)
+	_intro.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_intro.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_intro.offset_top = 170.0
+	_intro.offset_left = -420.0
+	_intro.offset_right = 420.0
+	_intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	HudStyle.ribbon(_intro, 26)
 	_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_intro.hide()
 	layer.add_child(_intro)
 	_switch = Button.new()
 	_switch.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_switch.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_switch.position = Vector2(-12, 46)
+	_switch.position = Vector2(-12, 64)
 	_switch.focus_mode = Control.FOCUS_NONE  # the keys stay with the game
 	_switch.add_theme_font_size_override(&"font_size", 18)
 	_switch.pressed.connect(next_character)
@@ -298,7 +317,7 @@ func next_character() -> void:
 	for node: Node in get_tree().get_nodes_in_group(BODY_GROUP):
 		var body: SpazBody = node as SpazBody
 		if String(body.name).get_slice("_", 0) == "P1":
-			body.set_meta(&"play_models_character", CHARACTER_DIR % [_player_character, _player_character])
+			body.set_meta(&"play_models_character", _path(_player_character))
 			_dress(body)
 	_picker.refresh()
 	_hint.text = _hint_text()

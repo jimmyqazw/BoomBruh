@@ -1,0 +1,74 @@
+[gd_resource type="Resource" script_class="InputLayout" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/input_layout.gd" id="1_0qawm"]
+
+[sub_resource type="InputEventKey" id="InputEventKey_2ojpa"]
+physical_keycode = 87
+
+[sub_resource type="InputEventKey" id="InputEventKey_dicdd"]
+physical_keycode = 4194320
+
+[sub_resource type="InputEventKey" id="InputEventKey_dv8hs"]
+physical_keycode = 83
+
+[sub_resource type="InputEventKey" id="InputEventKey_lxj2b"]
+physical_keycode = 4194322
+
+[sub_resource type="InputEventKey" id="InputEventKey_wg7h2"]
+physical_keycode = 65
+
+[sub_resource type="InputEventKey" id="InputEventKey_rbbwg"]
+physical_keycode = 4194319
+
+[sub_resource type="InputEventKey" id="InputEventKey_p8bgq"]
+physical_keycode = 68
+
+[sub_resource type="InputEventKey" id="InputEventKey_y6i24"]
+physical_keycode = 4194321
+
+[sub_resource type="InputEventKey" id="InputEventKey_2l7ob"]
+physical_keycode = 75
+
+[sub_resource type="InputEventKey" id="InputEventKey_06kjd"]
+physical_keycode = 4194325
+
+[sub_resource type="InputEventKey" id="InputEventKey_ktkv0"]
+physical_keycode = 32
+
+[sub_resource type="InputEventKey" id="InputEventKey_t5cx3"]
+physical_keycode = 74
+
+[sub_resource type="InputEventKey" id="InputEventKey_q8d7s"]
+physical_keycode = 76
+
+[sub_resource type="InputEventKey" id="InputEventKey_vdlgg"]
+physical_keycode = 73
+
+[sub_resource type="InputEventKey" id="InputEventKey_wk5fr"]
+physical_keycode = 32
+
+[sub_resource type="InputEventKey" id="InputEventKey_sk48o"]
+physical_keycode = 74
+
+[sub_resource type="InputEventKey" id="InputEventKey_ekits"]
+physical_keycode = 76
+
+[sub_resource type="InputEventKey" id="InputEventKey_jdmuh"]
+physical_keycode = 73
+
+[resource]
+script = ExtResource("1_0qawm")
+layout_id = &"keyboard_main"
+display_name = "鍵盤（WASD）"
+order = 10
+bindings = Dictionary[StringName, Array]({
+&"bomb": [SubResource("InputEventKey_jdmuh")],
+&"grab": [SubResource("InputEventKey_ekits")],
+&"jump": [SubResource("InputEventKey_wk5fr")],
+&"move_down": [SubResource("InputEventKey_dv8hs"), SubResource("InputEventKey_lxj2b")],
+&"move_left": [SubResource("InputEventKey_wg7h2"), SubResource("InputEventKey_rbbwg")],
+&"move_right": [SubResource("InputEventKey_p8bgq"), SubResource("InputEventKey_y6i24")],
+&"move_up": [SubResource("InputEventKey_2ojpa"), SubResource("InputEventKey_dicdd")],
+&"punch": [SubResource("InputEventKey_sk48o")],
+&"run": [SubResource("InputEventKey_2l7ob"), SubResource("InputEventKey_06kjd"), SubResource("InputEventKey_ktkv0"), SubResource("InputEventKey_t5cx3"), SubResource("InputEventKey_q8d7s"), SubResource("InputEventKey_vdlgg")]
+})

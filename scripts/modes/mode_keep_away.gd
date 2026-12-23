@@ -134,3 +134,10 @@ func tick(delta: float) -> void:
 
 func hud_text() -> String:
 	return "HOLD %d s" % rule.target_score
+
+
+func hud_targets() -> Dictionary[Node3D, Color]:
+	var out: Dictionary[Node3D, Color] = {}
+	if is_instance_valid(flag):
+		out[flag] = Color(0.95, 0.90, 0.80)
+	return out

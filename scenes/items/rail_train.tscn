@@ -1,0 +1,79 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/components/rail_train.gd" id="train"]
+[ext_resource type="Script" path="res://scripts/components/model_skin.gd" id="skin"]
+
+[sub_resource type="BoxShape3D" id="body"]
+size = Vector3(1.6, 2.1, 22.194)
+
+[sub_resource type="BoxShape3D" id="zone"]
+size = Vector3(1.7, 2.3, 22.494)
+
+[sub_resource type="SphereMesh" id="lamp"]
+radius = 0.18
+height = 0.36
+radial_segments = 12
+rings = 6
+
+[sub_resource type="StandardMaterial3D" id="glow"]
+shading_mode = 0
+albedo_color = Color(1, 0.9, 0.62, 1)
+
+[node name="RailTrain" type="AnimatableBody3D"]
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("train")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.1, 0)
+shape = SubResource("body")
+
+[node name="KillZone" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 12
+monitorable = false
+
+[node name="Collision" type="CollisionShape3D" parent="KillZone"]
+position = Vector3(0, 1.15, 0)
+shape = SubResource("zone")
+
+[node name="Headlight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.4, 0, 1.12, -10.9602)
+cast_shadow = 0
+mesh = SubResource("lamp")
+surface_material_override/0 = SubResource("glow")
+
+[node name="Engine" type="Node3D" parent="."]
+position = Vector3(0, 0, -9.03)
+script = ExtResource("skin")
+path = "res://assets/models/items/rail_engine/rail_engine.glb"
+
+[node name="Wagon1" type="Node3D" parent="."]
+position = Vector3(0, 0, -5.458)
+script = ExtResource("skin")
+path = "res://assets/models/items/rail_wagon_ochre/rail_wagon_ochre.glb"
+
+[node name="Wagon2" type="Node3D" parent="."]
+position = Vector3(0, 0, -2.448)
+script = ExtResource("skin")
+path = "res://assets/models/items/rail_wagon_moss/rail_wagon_moss.glb"
+
+[node name="Wagon3" type="Node3D" parent="."]
+position = Vector3(0, 0, 0.562)
+script = ExtResource("skin")
+path = "res://assets/models/items/rail_wagon_ochre/rail_wagon_ochre.glb"
+
+[node name="Wagon4" type="Node3D" parent="."]
+position = Vector3(0, 0, 3.572)
+script = ExtResource("skin")
+path = "res://assets/models/items/rail_wagon_moss/rail_wagon_moss.glb"
+
+[node name="Wagon5" type="Node3D" parent="."]
+position = Vector3(0, 0, 6.582)
+script = ExtResource("skin")
+path = "res://assets/models/items/rail_wagon_ochre/rail_wagon_ochre.glb"
+
+[node name="Wagon6" type="Node3D" parent="."]
+position = Vector3(0, 0, 9.592)
+script = ExtResource("skin")
+path = "res://assets/models/items/rail_wagon_moss/rail_wagon_moss.glb"

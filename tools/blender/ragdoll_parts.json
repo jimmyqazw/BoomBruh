@@ -8,7 +8,11 @@
 		],
 		"high": {
 			"paint": "sources/plush_penguin/textures/plush_penguin_basecolor_2048.jpg"
-		}
+		},
+		"forearm": [
+			0.5,
+			0.7
+		]
 	},
 	"teddy_bear": {
 		"instep": null,
@@ -20,7 +24,11 @@
 		},
 		"high": {
 			"rounding": 0
-		}
+		},
+		"forearm": [
+			0.85,
+			0.85
+		]
 	},
 	"plush_cat": {
 		"head_size": 0.92,
@@ -41,7 +49,11 @@
 		],
 		"high": {
 			"paint": "sources/plush_cat/textures/plush_cat_basecolor_2048.jpg"
-		}
+		},
+		"forearm": [
+			0.75,
+			0.75
+		]
 	},
 	"plush_raccoon": {
 		"head_size": 0.92,
@@ -62,7 +74,11 @@
 		],
 		"high": {
 			"paint": "sources/plush_raccoon/textures/plush_raccoon_basecolor_2048.jpg"
-		}
+		},
+		"forearm": [
+			0.78,
+			0.78
+		]
 	},
 	"plush_dog": {
 		"hip": 0.085,
@@ -73,7 +89,11 @@
 		],
 		"high": {
 			"paint": "sources/plush_dog/textures/plush_dog_basecolor_2048.jpg"
-		}
+		},
+		"forearm": [
+			0.8,
+			0.8
+		]
 	},
 	"plush_cow": {
 		"hip": 0.085,
@@ -84,7 +104,11 @@
 		],
 		"high": {
 			"paint": "sources/plush_cow/textures/plush_cow_basecolor_2048.jpg"
-		}
+		},
+		"forearm": [
+			0.82,
+			0.82
+		]
 	},
 	"tabby_cat": {
 		"segments": {
@@ -105,7 +129,11 @@
 		"body_width": 0.8,
 		"source_tris": 1525,
 		"hip_rise": 0.04,
-		"leg_low": 0.09
+		"leg_low": 0.09,
+		"forearm": [
+			0.75,
+			0.75
+		]
 	},
 	"chubby_penguin": {
 		"segments": {
@@ -131,7 +159,11 @@
 			"Arm": 0.07,
 			"Foot": 0.055
 		},
-		"leg_low": 0.09
+		"leg_low": 0.09,
+		"forearm": [
+			0.5,
+			0.7
+		]
 	},
 	"googly_penguin": {
 		"segments": {

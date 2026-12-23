@@ -11,13 +11,15 @@ config_version=5
 [application]
 
 config/name="bombgame"
-run/main_scene="res://scenes/arena_match.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://icon.svg"
 
 [autoload]
 
 EventBus="*res://scripts/autoload/event_bus.gd"
+InputHub="*res://scripts/autoload/input_hub.gd"
+SaveManager="*res://scripts/autoload/save_manager.gd"
 MCPRuntimeServer="*res://addons/godot_mcp_toolkit/runtime/mcp_runtime_server.gd"
 
 [display]

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ArenaEntry" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/arena_entry.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/arena_previews/rail.png" id="1_6dngm"]
+
+[resource]
+script = ExtResource("1")
+arena_id = &"rail"
+display_name = "鐵軌"
+subtitle = "玩具火車月台"
+scene_path = "res://scenes/arenas/arena_rail.tscn"
+preview = ExtResource("1_6dngm")
+order = 80

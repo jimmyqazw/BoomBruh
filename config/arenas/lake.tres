@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ArenaEntry" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/arena_entry.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/arena_previews/lake.png" id="1_w4m2o"]
+
+[resource]
+script = ExtResource("1")
+arena_id = &"lake"
+display_name = "冰湖"
+subtitle = "田徑場形賽道"
+scene_path = "res://scenes/arenas/arena_lake.tscn"
+preview = ExtResource("1_w4m2o")
+order = 70

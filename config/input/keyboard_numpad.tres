@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="InputLayout" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/input_layout.gd" id="1_x5hn0"]
+
+[sub_resource type="InputEventKey" id="InputEventKey_pjquu"]
+physical_keycode = 4194446
+
+[sub_resource type="InputEventKey" id="InputEventKey_itv5m"]
+physical_keycode = 4194443
+
+[sub_resource type="InputEventKey" id="InputEventKey_2gbrm"]
+physical_keycode = 4194442
+
+[sub_resource type="InputEventKey" id="InputEventKey_74i0c"]
+physical_keycode = 4194444
+
+[sub_resource type="InputEventKey" id="InputEventKey_3vxb2"]
+physical_keycode = 4194310
+
+[sub_resource type="InputEventKey" id="InputEventKey_v0cd3"]
+physical_keycode = 4194438
+
+[sub_resource type="InputEventKey" id="InputEventKey_kutic"]
+physical_keycode = 4194439
+
+[sub_resource type="InputEventKey" id="InputEventKey_m0ncr"]
+physical_keycode = 4194440
+
+[sub_resource type="InputEventKey" id="InputEventKey_5j43q"]
+physical_keycode = 4194441
+
+[sub_resource type="InputEventKey" id="InputEventKey_npri0"]
+physical_keycode = 4194438
+
+[sub_resource type="InputEventKey" id="InputEventKey_om6js"]
+physical_keycode = 4194439
+
+[sub_resource type="InputEventKey" id="InputEventKey_cw6tb"]
+physical_keycode = 4194440
+
+[sub_resource type="InputEventKey" id="InputEventKey_64kmj"]
+physical_keycode = 4194441
+
+[resource]
+script = ExtResource("1_x5hn0")
+layout_id = &"keyboard_numpad"
+display_name = "鍵盤（數字鍵盤）"
+order = 20
+bindings = Dictionary[StringName, Array]({
+&"bomb": [SubResource("InputEventKey_64kmj")],
+&"grab": [SubResource("InputEventKey_cw6tb")],
+&"jump": [SubResource("InputEventKey_npri0")],
+&"move_down": [SubResource("InputEventKey_itv5m")],
+&"move_left": [SubResource("InputEventKey_2gbrm")],
+&"move_right": [SubResource("InputEventKey_74i0c")],
+&"move_up": [SubResource("InputEventKey_pjquu")],
+&"punch": [SubResource("InputEventKey_om6js")],
+&"run": [SubResource("InputEventKey_3vxb2"), SubResource("InputEventKey_v0cd3"), SubResource("InputEventKey_kutic"), SubResource("InputEventKey_m0ncr"), SubResource("InputEventKey_5j43q")]
+})

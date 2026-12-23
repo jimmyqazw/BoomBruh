@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CharacterEntry" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/character_entry.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/character_portraits/googly_penguin.png" id="1_cd1l0"]
+
+[resource]
+script = ExtResource("1")
+character_id = &"googly_penguin"
+display_name = "大眼企鵝"
+model_path = "res://assets/models/characters/googly_penguin/googly_penguin.glb"
+portrait = ExtResource("1_cd1l0")
+order = 90

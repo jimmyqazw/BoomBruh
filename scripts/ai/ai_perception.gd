@@ -85,6 +85,9 @@ func safe(actor: SpazBody, heading: Vector2, length: float) -> bool:
 	_ray.to = _ray.from + direction * length
 	if not space.intersect_ray(_ray).is_empty():
 		return false
+	for zone: Node in actor.get_tree().get_nodes_in_group(&"ai_avoid"):
+		if zone.has_method(&"blocks") and bool(zone.call(&"blocks", start, start + direction * length)):
+			return false
 	var steps: int = maxi(1, ceili(length / 0.4))
 	var height: float = start.y
 	for i: int in range(1, steps + 1):
@@ -97,3 +100,16 @@ func safe(actor: SpazBody, heading: Vector2, length: float) -> bool:
 			return false
 		height = (hit.position as Vector3).y
 	return true
+
+
+## The way out of an arena hazard about to strike where the actor stands (a railway track before a train), or zero.
+## Hazards join the group "ai_avoid" and answer escape(at: Vector3) -> Vector2 and blocks(from, to) -> bool.
+func escape(actor: SpazBody) -> Vector2:
+	if not live(actor) or not actor.is_inside_tree():
+		return Vector2.ZERO
+	for zone: Node in actor.get_tree().get_nodes_in_group(&"ai_avoid"):
+		if zone.has_method(&"escape"):
+			var out: Vector2 = zone.call(&"escape", actor.global_position)
+			if not out.is_zero_approx():
+				return out
+	return Vector2.ZERO

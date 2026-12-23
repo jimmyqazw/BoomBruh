@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CharacterEntry" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/character_entry.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/character_portraits/tabby_cat.png" id="1_unk3w"]
+
+[resource]
+script = ExtResource("1")
+character_id = &"tabby_cat"
+display_name = "虎斑貓"
+model_path = "res://assets/models/characters/tabby_cat/tabby_cat.glb"
+portrait = ExtResource("1_unk3w")
+order = 70
