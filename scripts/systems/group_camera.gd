@@ -1,81 +1,101 @@
 class_name GroupCamera
 extends Camera3D
-## Dynamic group camera (T-601, DESIGN_ACTIVE §5.3). Frames every live tracked character:
-## pads their bounding box, clamps its centre to the arena's focus box, then backs off along a
-## fixed pitch until the box fits both the horizontal and the vertical FOV of the current aspect.
-## Distance eases out faster than in (half-lives, `1 − 2^(−Δt/t½)`). With nobody alive it eases
-## back to the arena's focus box. Layer 8 `camera_blocker` hits move it to a higher backup angle.
-## Characters join on EventBus.character_spawned and leave on character_died or death; any node
-## can be framed with add_target(). Shake is not applied here: h_offset / v_offset stay free for
-## T-602's JuiceDirector.
+## The original's follow camera (game_camera.cc, ballistica v1.8.7, UpdatePosition / Update /
+## ApplyToFrameDef). It stands at a fixed spot high above and behind the map and only slides left
+## and right (`pan`, ±9 m); it never dollies in. Every area of interest — a player's head with a
+## 5 m radius (spaz_node.h area_of_interest_radius_) — is clamped into the map's area-of-interest
+## box; the camera aims at the middle of them and opens its field of view until all of them fit,
+## widening 2.5× faster than it narrows. With none it looks at the middle of the box with the base
+## 45°×30°. The radius is FeelConfig.camera_aoi_radius (PO 3.5). Bots are no areas of interest (spazbot.py), and a dead player stays one until its body
+## is removed (the original keeps the node 2 s). Shake stays with JuiceDirector (h/v offsets).
+##
+## Maps give `focus_size` (X × Z of the box, centred on the map origin), and from the original map
+## `camera_spot` (the camera's place, map space) and `focus_height` (the box's Y range).
 
 const DEFAULT_FEEL: FeelConfig = preload("res://config/feel_config.tres")
-const BLOCKER_MASK: int = 1 << 7
-## Standard capsule (ARCHITECTURE_CORE §1), centred on the body origin.
-const BODY_RADIUS: float = 0.30
-const BODY_HALF_HEIGHT: float = 0.59
 const MIN_TIME_SCALE: float = 0.01
-const MAX_STEP: float = 1.0
-const MIN_TAN: float = 0.01
-const BLOCKER_GAP: float = 0.3
-const BACKUP_PITCH_STEP: float = 20.0
-## Arena framing with no live target: focus box this tall, floor taken from the spawn markers.
+## Original constants (game_camera.cc).
+const PAN_MAX: float = 9.0
+const FOV_SPEED_OUT: float = 0.0025
+const FOV_SPEED_IN: float = 0.001
+const TARGET_SPEED: float = 0.000012
+const TARGET_DAMPING: float = 0.006
+const DRIFT_SPEED: float = 0.00005
+const DRIFT_DAMPING: float = 0.006
+const DRIFT_RANDOM: float = 0.000005
+const XY_BLEND_SPEED: float = 0.0002
+const PAN_SPRING: float = 0.00004
+const PAN_EDGE_SPRING: float = 0.00003
+const PAN_DAMPING: float = 0.97
+const MAX_STEP_MS: float = 100.0
+const BASE_FOV := Vector2(45.0, 30.0)
+## Original camera place: world (0, 20.5, 22) (UpdatePosition SetPosition).
+const ORIGINAL_SPOT := Vector3(0.0, 20.5, 22.0)
+## Maps without `camera_spot`: about the originals' camera, over the spawn floor.
+const DEFAULT_SPOT_HEIGHT: float = 18.5
+const DEFAULT_SPOT_BACK: float = 24.0
+## Maps without `focus_height`: the box from this far under the floor to this far above it.
+const DEFAULT_BOX_BELOW: float = 3.0
+const DEFAULT_BOX_ABOVE: float = 7.5
 const SPAWN_HEIGHT: float = 0.6
 
 @export var feel: FeelConfig = DEFAULT_FEEL
-## The map root. Its `focus_size` meta (X × Z, centred on its origin) bounds the framing centre.
-## Left empty, the nearest ancestor (or an ancestor's child, or the `arena` an ancestor's child holds,
-## like ArenaRegistry) carrying `focus_size` is used, and looked up again when that map is freed.
+## The map root. Left empty, the nearest ancestor (or an ancestor's child, or the `arena` an
+## ancestor's child holds, like ArenaRegistry) carrying `focus_size` is used.
 @export var arena: Node3D:
 	set(value):
 		arena = value
 		_floor_y = NAN
-## Original base view: 45° horizontal, 30° vertical; the tighter one for the aspect wins.
-@export_range(1.0, 170.0) var base_hfov: float = 45.0
-@export_range(1.0, 170.0) var base_vfov: float = 30.0
-## Downward view angle; the graybox camera uses about 42.6°.
-@export_range(5.0, 89.0) var pitch_degrees: float = 42.6
-## Smallest framed width and depth, so a lone player is not filled edge to edge.
-@export_range(0.5, 100.0) var min_frame_size: float = 6.0
-## Zoom-out is 2.5× faster than zoom-in, like the original (game_camera.cc fov_speed_out 0.0025 /
-## fov_speed_in 0.001); the zoom-in keeps the design's 0.35 s (T-698).
-@export_range(0.0, 10.0) var expand_half_life: float = 0.14
-@export_range(0.0, 10.0) var shrink_half_life: float = 0.35
-@export_range(0.0, 10.0) var pan_half_life: float = 0.2
-@export_range(0.1, 500.0) var min_distance: float = 4.0
-@export_range(0.1, 500.0) var max_distance: float = 80.0
-## Track characters announced on EventBus.character_spawned.
+		_smooth_next = false
+## Radius of a player's area of interest; 0 or less takes FeelConfig.camera_aoi_radius (original 5,
+## spaz_node.h area_of_interest_radius_; the PO plays with a tighter 3.5).
+@export var aoi_radius: float = -1.0
+## Track characters announced on EventBus.character_spawned (players, not bots).
 @export var track_spawns: bool = true
+## When above 0, only this seat's character is followed (other players are left out of the shot).
+## 0 frames every player equally, as the original does.
+@export_range(0, 8) var lead_seat: int = 0
 ## Look for the map automatically when `arena` is empty.
 @export var auto_arena: bool = true
-## Ease in real time, so slow motion and hitstop do not slow the framing.
+## Move in real time, so slow motion and hitstop do not slow the camera.
 @export var use_real_time: bool = true
 
 var _targets: Dictionary[int, WeakRef] = {}
-var _focus: Vector3 = Vector3.ZERO
-var _distance: float = -1.0
-var _goal_focus: Vector3 = Vector3.ZERO
-var _goal_distance: float = -1.0
 var _floor_y: float = NAN
-var _backup: bool = false
+var _smooth_next: bool = false
+var _rng := RandomNumberGenerator.new()
+var _clock_ms: float = 0.0
+var _carry_ms: float = 0.0
+## The original's camera state (world space).
+var _position: Vector3 = Vector3.ZERO
+var _target: Vector3 = Vector3.ZERO
+var _target_smoothed: Vector3 = Vector3.ZERO
+var _smooth_speed: Vector3 = Vector3.ZERO
+var _drift: Vector3 = Vector3.ZERO
+var _drift_speed: Vector3 = Vector3.ZERO
+var _fov: Vector2 = BASE_FOV
+var _fov_smoothed: Vector2 = BASE_FOV
+var _x_constrained: bool = false
+var _xy_blend: float = 0.0
+var _pan: float = 0.0
+var _pan_speed: float = 0.0
+var _pan_target: float = 0.0
+var _real_interest: bool = false
 
 
 func _enter_tree() -> void:
 	if not EventBus.character_spawned.is_connected(_on_spawned):
 		EventBus.character_spawned.connect(_on_spawned)
-	if not EventBus.character_died.is_connected(_on_died):
-		EventBus.character_died.connect(_on_died)
 
 
 func _ready() -> void:
+	keep_aspect = Camera3D.KEEP_HEIGHT
 	snap()
 
 
 func _exit_tree() -> void:
 	if EventBus.character_spawned.is_connected(_on_spawned):
 		EventBus.character_spawned.disconnect(_on_spawned)
-	if EventBus.character_died.is_connected(_on_died):
-		EventBus.character_died.disconnect(_on_died)
 
 
 func add_target(node: Node3D) -> bool:
@@ -94,50 +114,49 @@ func clear_targets() -> void:
 	_targets.clear()
 
 
-## Targets that are framed right now.
+## Areas of interest right now: targets still in the scene (a dead body counts until removed).
 func live_targets() -> Array[Node3D]:
 	var live: Array[Node3D] = []
 	for id: int in _targets.keys():
 		var node: Node3D = _targets[id].get_ref() as Node3D
-		if not is_instance_valid(node) or node.is_queued_for_deletion():
+		if not _usable(node):
 			_targets.erase(id)
-		elif _alive(node):
+		else:
 			live.append(node)
 	return live
 
 
-## Jumps straight to the current goal (round start, arena switch).
+## Jumps straight to the current framing (round start, arena switch).
 func snap() -> void:
-	_update_goal()
-	_focus = _goal_focus
-	_distance = _goal_distance
-	_place()
+	_smooth_next = false
+	step(0.0)
 
 
+## Where the camera aims, before smoothing.
 func goal_focus() -> Vector3:
-	return _goal_focus
+	return _target
 
 
-func goal_distance() -> float:
-	return _goal_distance
+## Where it aims now.
+func current_focus() -> Vector3:
+	return _target_smoothed
 
 
-func current_distance() -> float:
-	return _distance
+## The field of view (x, y degrees) it is heading for, and the one it has now.
+func goal_fov() -> Vector2:
+	return _fov
 
 
-## Tangents of the half view angles for an aspect, after picking the tighter base axis.
-func view_tangents(aspect: float) -> Vector2:
-	var tan_h: float = maxf(tan(deg_to_rad(_hfov()) * 0.5), MIN_TAN)
-	var tan_v: float = maxf(tan(deg_to_rad(_vfov()) * 0.5), MIN_TAN)
-	if not is_finite(aspect) or aspect <= 0.0:
-		aspect = tan_h / tan_v
-	if aspect >= tan_h / tan_v:
-		return Vector2(tan_v * aspect, tan_v)
-	return Vector2(tan_h, tan_h / aspect)
+func current_fov() -> Vector2:
+	return _fov_smoothed
 
 
-## Fraction `1 − 2^(−dt/half_life)` of the remaining gap to close this step.
+## The camera's place before its small drift (world space).
+func spot() -> Vector3:
+	return _position
+
+
+## Fraction `1 − 2^(−Δt/t½)` of the remaining gap to close this step (used by JuiceDirector).
 static func ease_alpha(dt: float, half_life: float) -> float:
 	if not is_finite(dt) or dt <= 0.0:
 		return 0.0
@@ -150,101 +169,244 @@ static func ease_alpha(dt: float, half_life: float) -> float:
 	return clampf(1.0 - pow(2.0, -dt / half_life), 0.0, 1.0)
 
 
+## Half-life of the field of view widening and narrowing (from FOV_SPEED_OUT / IN per ms).
+static func fov_half_life(widening: bool) -> float:
+	return log(2.0) / ((FOV_SPEED_OUT if widening else FOV_SPEED_IN) * 1000.0)
+
+
 func _process(delta: float) -> void:
 	var dt: float = delta
 	if use_real_time:
 		dt = delta / maxf(Engine.time_scale, MIN_TIME_SCALE)
-	step(clampf(dt, 0.0, MAX_STEP) if is_finite(dt) else 0.0)
+	step(dt if is_finite(dt) else 0.0)
 
 
-## One smoothing step of `dt` seconds (public for tests).
+## One update of `dt` seconds (public for tests): aim, smooth, then place the camera.
 func step(dt: float) -> void:
-	_update_goal()
-	if _distance < 0.0:
-		snap()
-		return
-	var half: float = expand_half_life if _goal_distance > _distance else shrink_half_life
-	_distance = lerpf(_distance, _goal_distance, ease_alpha(dt, half))
-	_focus = _focus.lerp(_goal_focus, ease_alpha(dt, pan_half_life))
-	_place()
-
-
-func _update_goal() -> void:
 	if auto_arena and not is_instance_valid(arena):
 		_find_arena()
-	var box: AABB = _frame_box()
-	if not box.position.is_finite() or not box.size.is_finite():
+	_update_position()
+	_update(clampf(dt * 1000.0, 0.0, MAX_STEP_MS) if is_finite(dt) else 0.0)
+	_apply()
+
+
+## UpdatePosition: the camera's place, its aim and the field of view that fits every area of interest.
+func _update_position() -> void:
+	var frame: Transform3D = _frame()
+	var spot_local: Vector3 = _spot_local()
+	if not _smooth_next:
+		_pan = 0.0
+		_pan_speed = 0.0
+		_pan_target = 0.0
+	var jitter: float = (sin(_clock_ms / 108.0) * 0.4 + sin(_clock_ms / 268.0)) * 0.05
+	_position = frame * (spot_local + Vector3(_pan + jitter, 0.0, 0.0))
+	# Closer than the original spot: slide toward where the camera is looking, so it follows the
+	# action in depth too. The field of view below is fitted from here, so framing stays tight.
+	var near: float = camera_distance()
+	if near < 1.0 and _smooth_next and _target_smoothed.is_finite():
+		_position = _target_smoothed + (_position - _target_smoothed) * near
+	var box: AABB = _box_local()
+	var interest: Array[Vector3] = []
+	for node: Node3D in live_targets():
+		var at: Vector3 = _interest_point(node)
+		if at.is_finite():
+			interest.append(frame.affine_inverse() * at)
+	var radius: float = interest_radius()
+	var x_min: float
+	var x_max: float
+	if interest.is_empty():
+		var middle: Vector3 = box.get_center()
+		x_min = middle.x
+		x_max = middle.x
+		_target = frame * middle
+		_fov = BASE_FOV
+		_real_interest = false
+	else:
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
+		var clamped: Array[Vector3] = []
+		for at: Vector3 in interest:
+			var inside: Vector3 = _clamp_sphere(at, radius, box)
+			clamped.append(inside)
+			lo = lo.min(inside - Vector3.ONE * radius)
+			hi = hi.max(inside + Vector3.ONE * radius)
+		x_min = lo.x
+		x_max = hi.x
+		var aim: Vector3 = frame * ((lo + hi) * 0.5)
+		var forward: Vector3 = (aim - _position).normalized()
+		var side: Vector3 = forward.cross(Vector3.UP).normalized()
+		var up: Vector3 = side.cross(forward).normalized()
+		var angle_x := Vector2(INF, -INF)
+		var angle_y := Vector2(INF, -INF)
+		var corner: Vector3 = (side + up) * radius
+		for inside: Vector3 in clamped:
+			for sample: float in [-1.0, 1.0]:
+				var to_point: Vector3 = (frame * inside + corner * sample - _position).normalized()
+				var up_amt: float = to_point.dot(up)
+				var side_amt: float = to_point.dot(side)
+				var ax: float = 0.0 if absf(side_amt) < 0.001 else rad_to_deg((to_point - up * up_amt).angle_to(forward))
+				var ay: float = 0.0 if absf(up_amt) < 0.001 else rad_to_deg((to_point - side * side_amt).angle_to(forward))
+				if side_amt > 0.0:
+					ax = -ax
+				if up_amt > 0.0:
+					ay = -ay
+				angle_x = Vector2(minf(angle_x.x, ax), maxf(angle_x.y, ax))
+				angle_y = Vector2(minf(angle_y.x, ay), maxf(angle_y.y, ay))
+		var turn_x: float = 0.5 * (angle_x.x + angle_x.y)
+		var turn_y: float = 0.5 * (angle_y.x + angle_y.y)
+		var look: Vector3 = aim - _position
+		look = look.rotated(up, deg_to_rad(turn_x))
+		look = look.rotated(side, deg_to_rad(-turn_y))
+		_target = _position + look
+		_fov = Vector2(angle_x.y - angle_x.x, angle_y.y - angle_y.x)
+		_real_interest = true
+	_pan_target = clampf((x_min + x_max) * 0.5 - spot_local.x, -PAN_MAX, PAN_MAX)
+
+
+## Update: field of view, aim and pan ease toward their goals, millisecond by millisecond.
+func _update(elapsed_ms: float) -> void:
+	if not _smooth_next:
+		_fov_smoothed = _fov
+		_target_smoothed = _target
+		_smooth_speed = Vector3.ZERO
+		_xy_blend = 1.0 if _x_constrained else 0.0
 		return
-	var centre: Vector3 = box.get_center()
-	var limit: Vector2 = _focus_half()
-	if limit.x > 0.0 and limit.y > 0.0 and is_instance_valid(arena):
-		var local: Vector3 = arena.global_position
-		centre.x = clampf(centre.x, local.x - limit.x, local.x + limit.x)
-		centre.z = clampf(centre.z, local.z - limit.y, local.z + limit.y)
-	box.position = centre - box.size * 0.5
-	var fit: float = _fit_distance(box, centre)
-	if is_finite(fit):
-		_goal_focus = centre
-		_goal_distance = clampf(fit, minf(min_distance, max_distance), maxf(min_distance, max_distance))
-	if _goal_distance < 0.0:
-		_goal_focus = centre
-		_goal_distance = clampf(min_distance, 0.1, 500.0)
+	_clock_ms += elapsed_ms
+	var diff: Vector2 = _fov - _fov_smoothed
+	_fov_smoothed.x += elapsed_ms * diff.x * (FOV_SPEED_OUT if diff.x > 0.0 else FOV_SPEED_IN)
+	_fov_smoothed.y += elapsed_ms * diff.y * (FOV_SPEED_OUT if diff.y > 0.0 else FOV_SPEED_IN)
+	if _x_constrained:
+		_xy_blend = minf(1.0, _xy_blend + elapsed_ms * (1.0 - _xy_blend) * XY_BLEND_SPEED)
+	else:
+		_xy_blend = maxf(0.0, _xy_blend - elapsed_ms * _xy_blend * XY_BLEND_SPEED * elapsed_ms)
+	# A small, slow wander of the aim and of the camera itself.
+	_smooth_speed += Vector3(_rng.randf() - 0.5, _rng.randf() - 0.5, _rng.randf() - 0.5) * elapsed_ms * DRIFT_RANDOM
+	if _rng.randf() < 0.1:
+		_drift_speed += Vector3(_rng.randf() - 0.5, _rng.randf() - 0.5, _rng.randf() - 0.5) * elapsed_ms * DRIFT_RANDOM * 4.0
+	var speed: float = TARGET_SPEED if _real_interest else TARGET_SPEED * 0.5
+	_carry_ms += elapsed_ms
+	var local_x: float = _pan
+	while _carry_ms >= 1.0:
+		_carry_ms -= 1.0
+		_smooth_speed += (_target - _target_smoothed) * speed
+		_smooth_speed *= 1.0 - TARGET_DAMPING
+		_target_smoothed += _smooth_speed
+		_drift_speed += -_drift * DRIFT_SPEED
+		_drift_speed *= 1.0 - DRIFT_DAMPING
+		_drift += _drift_speed
+		_pan_speed += PAN_SPRING * (_pan_target - local_x)
+		_pan_speed *= PAN_DAMPING
+		if local_x > PAN_MAX:
+			_pan_speed -= (local_x - PAN_MAX) * PAN_EDGE_SPRING
+		if local_x < -PAN_MAX:
+			_pan_speed -= (local_x + PAN_MAX) * PAN_EDGE_SPRING
+		_pan += _pan_speed
 
 
-## Live targets' padded box, or the arena focus box with nobody to frame.
-func _frame_box() -> AABB:
-	var live: Array[Node3D] = live_targets()
-	if live.is_empty():
-		return _arena_box()
-	var box := AABB()
-	var first: bool = true
-	for node: Node3D in live:
-		var at: Vector3 = node.global_position
-		if not at.is_finite():
-			continue
-		var body := AABB(at - Vector3(BODY_RADIUS, BODY_HALF_HEIGHT, BODY_RADIUS),
-			Vector3(BODY_RADIUS, BODY_HALF_HEIGHT, BODY_RADIUS) * 2.0)
-		box = body if first else box.merge(body)
-		first = false
-	if first:
-		return _arena_box()
-	var pad: float = _padding()
-	box = box.grow(pad)
-	var size: Vector3 = box.size
-	var grow_x: float = maxf(0.0, min_frame_size - size.x) * 0.5
-	var grow_z: float = maxf(0.0, min_frame_size - size.z) * 0.5
-	box.position -= Vector3(grow_x, 0.0, grow_z)
-	box.size += Vector3(grow_x, 0.0, grow_z) * 2.0
-	return box
+## ApplyToFrameDef: fit the field of view to the screen's shape and place the camera.
+func _apply() -> void:
+	var fov_y: float = clampf(_fov_smoothed.y, 1.0, 120.0)
+	var fov_x: float = clampf(_fov_smoothed.x, 1.0, 120.0)
+	var ratio: float = _aspect()
+	_x_constrained = fov_x / fov_y >= ratio
+	if not _smooth_next:
+		_xy_blend = 1.0 if _x_constrained else 0.0
+	fov_y = _xy_blend * (fov_x / ratio) + (1.0 - _xy_blend) * fov_y
+	keep_aspect = Camera3D.KEEP_HEIGHT
+	fov = clampf(maxf(5.0, fov_y), 1.0, 179.0)
+	var from: Vector3 = _position + _drift * 2.0
+	if from.is_finite() and _target_smoothed.is_finite() and not from.is_equal_approx(_target_smoothed):
+		look_at_from_position(from, _target_smoothed, Vector3.UP)
+	_smooth_next = true
 
 
-func _arena_box() -> AABB:
-	if not is_instance_valid(arena) or not arena.is_inside_tree():
-		if _goal_distance > 0.0:
-			var hold: float = min_frame_size * 0.5
-			return AABB(_goal_focus - Vector3(hold, 0.5, hold), Vector3(hold * 2.0, 1.0, hold * 2.0))
-		return AABB(Vector3(-min_frame_size, 0.0, -min_frame_size) * 0.5, Vector3(min_frame_size, 1.0, min_frame_size))
+## The radius every area of interest has now.
+func interest_radius() -> float:
+	if is_finite(aoi_radius) and aoi_radius > 0.0:
+		return minf(aoi_radius, 50.0)
+	if feel != null and is_finite(feel.camera_aoi_radius) and feel.camera_aoi_radius > 0.0:
+		return minf(feel.camera_aoi_radius, 50.0)
+	return 5.0
+
+
+## Share of the original camera distance (1 = the original spot).
+func camera_distance() -> float:
+	if feel != null and is_finite(feel.camera_distance) and feel.camera_distance > 0.0:
+		return clampf(feel.camera_distance, 0.3, 1.0)
+	return 1.0
+
+
+## Where a target's area of interest sits: a character's head, else the node itself.
+func _interest_point(node: Node3D) -> Vector3:
+	var body: SpazBody = node as SpazBody
+	if body != null and not body.parts.is_empty():
+		return body.head().global_position
+	return node.global_position
+
+
+## The sphere's centre kept inside the box by its radius; centred on an axis the sphere overfills.
+static func _clamp_sphere(at: Vector3, radius: float, box: AABB) -> Vector3:
+	var out: Vector3 = at
+	for axis: int in 3:
+		var lo: float = box.position[axis]
+		var hi: float = box.end[axis]
+		if radius * 2.0 > hi - lo:
+			out[axis] = (lo + hi) * 0.5
+		else:
+			out[axis] = clampf(at[axis], lo + radius, hi - radius)
+	return out
+
+
+## The map's frame (world from map space); its origin is the focus box centre.
+func _frame() -> Transform3D:
+	if is_instance_valid(arena) and arena.is_inside_tree():
+		return Transform3D(Basis.IDENTITY, arena.global_position)
+	return Transform3D.IDENTITY
+
+
+## The area-of-interest box in map space.
+func _box_local() -> AABB:
 	var half: Vector2 = _focus_half()
 	if half.x <= 0.0 or half.y <= 0.0:
-		half = Vector2(min_frame_size, min_frame_size) * 0.5
+		half = Vector2(10.0, 7.0)
+	var height: Vector2 = _focus_height()
+	return AABB(Vector3(-half.x, height.x, -half.y), Vector3(half.x * 2.0, maxf(height.y - height.x, 0.01), half.y * 2.0))
+
+
+func _focus_height() -> Vector2:
+	if is_instance_valid(arena) and arena.get_meta(&"focus_height", null) is Vector2:
+		var height: Vector2 = arena.get_meta(&"focus_height")
+		if height.is_finite() and height.y > height.x:
+			return height
 	var floor_y: float = _arena_floor()
-	var centre: Vector3 = arena.global_position
-	return AABB(Vector3(centre.x - half.x, floor_y, centre.z - half.y), Vector3(half.x * 2.0, SPAWN_HEIGHT * 2.0, half.y * 2.0))
+	return Vector2(floor_y - DEFAULT_BOX_BELOW, floor_y + DEFAULT_BOX_ABOVE)
 
 
+## The camera's place in map space (the original's world (0, 20.5, 22) moved into the map's frame).
+func _spot_local() -> Vector3:
+	if is_instance_valid(arena) and arena.get_meta(&"camera_spot", null) is Vector3:
+		var spot_at: Vector3 = arena.get_meta(&"camera_spot")
+		if spot_at.is_finite():
+			return spot_at
+	return Vector3(0.0, _arena_floor() + DEFAULT_SPOT_HEIGHT, DEFAULT_SPOT_BACK)
+
+
+## The local height of the spawn floor (spawn markers stand SPAWN_HEIGHT above it).
 func _arena_floor() -> float:
 	if is_finite(_floor_y):
 		return _floor_y
+	if not is_instance_valid(arena):
+		return 0.0
 	var total: float = 0.0
 	var count: int = 0
 	var spawns: Node = arena.get_node_or_null(^"SpawnPoints")
 	if spawns != null:
 		for child: Node in spawns.get_children():
 			var marker := child as Node3D
-			if marker != null and marker.global_position.is_finite():
-				total += marker.global_position.y
+			if marker != null and marker.position.is_finite():
+				total += marker.position.y
 				count += 1
-	_floor_y = total / float(count) - SPAWN_HEIGHT if count > 0 else arena.global_position.y
+	_floor_y = total / float(count) - SPAWN_HEIGHT if count > 0 else 0.0
 	return _floor_y
 
 
@@ -279,106 +441,19 @@ func _focus_half() -> Vector2:
 	return ((size as Vector2) * 0.5).max(Vector2.ZERO)
 
 
-## Smallest distance along the view axis at which every box corner fits both half angles.
-func _fit_distance(box: AABB, centre: Vector3) -> float:
-	var tangents: Vector2 = view_tangents(_aspect())
-	var basis: Basis = _view_basis(pitch_degrees)
-	var right: Vector3 = basis.x
-	var up: Vector3 = basis.y
-	var forward: Vector3 = -basis.z
-	var need: float = 0.0
-	for i: int in 8:
-		var offset: Vector3 = box.get_endpoint(i) - centre
-		var depth: float = offset.dot(forward)
-		need = maxf(need, absf(offset.dot(right)) / tangents.x - depth)
-		need = maxf(need, absf(offset.dot(up)) / tangents.y - depth)
-	return need
-
-
-func _place() -> void:
-	if not _focus.is_finite() or not is_finite(_distance):
-		return
-	var tangents: Vector2 = view_tangents(_aspect())
-	var base: Vector2 = view_tangents(-1.0)
-	if tangents.x / tangents.y >= base.x / base.y - 0.0001:
-		keep_aspect = Camera3D.KEEP_HEIGHT
-		fov = _vfov()
-	else:
-		keep_aspect = Camera3D.KEEP_WIDTH
-		fov = _hfov()
-	var view: Basis = _view_basis(pitch_degrees)
-	var spot: Vector3 = _focus + view.z * _distance
-	_backup = false
-	if _blocked(_focus, spot):
-		var high: Basis = _view_basis(minf(pitch_degrees + BACKUP_PITCH_STEP, 85.0))
-		var high_spot: Vector3 = _focus + high.z * _distance
-		var hit: Dictionary = _blocker_hit(_focus, high_spot)
-		view = high
-		spot = high_spot
-		_backup = true
-		if not hit.is_empty():
-			var at: Vector3 = hit["position"]
-			spot = at + (_focus - at).normalized() * BLOCKER_GAP if _focus.distance_squared_to(at) > BLOCKER_GAP * BLOCKER_GAP else _focus + high.z * BLOCKER_GAP
-	global_transform = Transform3D(view, spot)
-
-
-## True when the last placement used the higher backup angle.
-func using_backup() -> bool:
-	return _backup
-
-
-func _blocked(from: Vector3, to: Vector3) -> bool:
-	return not _blocker_hit(from, to).is_empty()
-
-
-func _blocker_hit(from: Vector3, to: Vector3) -> Dictionary:
-	if not is_inside_tree() or get_world_3d() == null or from.is_equal_approx(to):
-		return {}
-	var query := PhysicsRayQueryParameters3D.create(from, to, BLOCKER_MASK)
-	query.collide_with_areas = true
-	return get_world_3d().direct_space_state.intersect_ray(query)
-
-
-## Camera basis looking down `pitch` degrees toward -Z (+Z points from the focus to the camera).
-static func _view_basis(pitch: float) -> Basis:
-	return Basis(Vector3.RIGHT, -deg_to_rad(clampf(pitch, 1.0, 89.0)))
-
-
-func _hfov() -> float:
-	return clampf(base_hfov, 1.0, 170.0) if is_finite(base_hfov) else 45.0
-
-
-func _vfov() -> float:
-	return clampf(base_vfov, 1.0, 170.0) if is_finite(base_vfov) else 30.0
-
-
 func _aspect() -> float:
 	if not is_inside_tree():
-		return -1.0
+		return BASE_FOV.x / BASE_FOV.y
 	var size: Vector2 = get_viewport().get_visible_rect().size
-	return size.x / maxf(size.y, 1.0)
+	return size.x / maxf(size.y, 1.0) if size.x > 0.0 and size.y > 0.0 else BASE_FOV.x / BASE_FOV.y
 
 
-func _padding() -> float:
-	var pad: float = feel.padding_margin if feel != null else 1.0
-	return clampf(pad, 0.0, 50.0) if is_finite(pad) else 1.0
-
-
+## Players are areas of interest; bots (with an AI brain) are not (spazbot.py is_area_of_interest False).
 func _on_spawned(character: Node3D, _seat: int) -> void:
-	if track_spawns:
+	if track_spawns and is_instance_valid(character) and character.get_node_or_null(^"Brain") == null \
+			and (lead_seat <= 0 or _seat == lead_seat):
 		add_target(character)
-
-
-func _on_died(character: Node3D, _killer: Node3D) -> void:
-	remove_target(character)
 
 
 static func _usable(node: Node3D) -> bool:
 	return is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion()
-
-
-static func _alive(node: Node3D) -> bool:
-	if not _usable(node):
-		return false
-	var health: HealthComponent = node.get_node_or_null(^"Health") as HealthComponent
-	return health == null or not health.is_dead

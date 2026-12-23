@@ -59,6 +59,11 @@ extends Resource
 @export_group("Camera")
 @export var camera_shake_max: float = 0.15
 @export var padding_margin: float = 1.0
+## Radius (m) of each player's area of interest for the follow camera (GroupCamera). The original
+## uses 5 (spaz_node.h); smaller frames the players closer, so they look bigger.
+@export_range(0.5, 20.0) var camera_aoi_radius: float = 5.0
+## Share of the original camera distance; below 1 the camera sits closer and follows in depth.
+@export_range(0.3, 1.0) var camera_distance: float = 1.0
 
 
 func is_valid() -> bool:
@@ -70,7 +75,7 @@ func is_valid() -> bool:
 		grab_radius, throw_speed, bomb_throw_elevation, idle_throw_speed, idle_throw_elevation,
 		character_throw_elevation, throw_velocity_inherit_ratio, quick_throw_seconds, quick_throw_min_ratio, quick_throw_lift_speed,
 		back_throw_speed, back_throw_elevation, carry_run_ratio,
-		hitstop_duration, camera_shake_max, padding_margin,
+		hitstop_duration, camera_shake_max, padding_margin, camera_aoi_radius, camera_distance,
 	]:
 		if not is_finite(value) or value < 0.0:
 			return false

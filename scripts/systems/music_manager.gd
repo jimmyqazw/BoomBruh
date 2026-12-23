@@ -7,6 +7,8 @@ extends Node
 ## - time_remaining_changed: at 15 s or less the final-15 track; 3, 2, 1 are announced.
 ## - round_ended: the results track and "Victory!", or "Draw!" / "Defeat!" (co-op) with no winner.
 ## - play_menu() / play_track() for the menus (M7).
+## - set_arena(): an arena with its own track (ARENA_TRACKS, BGM_DIR + track + ".ogg") plays it
+##   instead of battle, and keeps it through the last 15 s. Epic and co-op are unchanged.
 ## Tracks cross-fade over fade_seconds (0.35 s) of real time on two players. The announcer ducks
 ## the music. Music undoes the global Epic speed (AudioServer.playback_speed_scale) so it keeps
 ## its tempo and pitch, as in the original (audio_server.cc UpdatePitch skips music). The announcer
@@ -20,11 +22,16 @@ const VOICE_DIR: String = "res://assets/audio/voice/"
 const TRACKS: Array[StringName] = [&"menu", &"battle", &"epic", &"coop", &"final15", &"results"]
 const LINES: Array[StringName] = [&"three", &"two", &"one", &"go", &"victory", &"defeat", &"draw"]
 const MATCH_TRACKS: Array[StringName] = [&"battle", &"epic", &"coop"]
+## Arena → its own match track (PO request: the waltz on Bridgit).
+const ARENA_TRACKS: Dictionary[StringName, StringName] = {&"bridgit": &"danube"}
 const SILENT_DB: float = -60.0
 const MIN_SPEED: float = 0.25
 
+## Where the state tracks and announcer lines are read from (tests point these at stand-ins).
+@export var bgm_dir: String = BGM_DIR
+@export var voice_dir: String = VOICE_DIR
 @export_range(0.0, 5.0) var fade_seconds: float = 0.35
-@export_range(-60.0, 12.0) var music_db: float = -8.0
+@export_range(-60.0, 12.0) var music_db: float = -14.0
 @export_range(-60.0, 12.0) var announcer_db: float = 0.0
 @export_range(0.0, 30.0) var duck_db: float = 6.0
 ## Seconds left at which the final-15 track starts.
@@ -45,6 +52,7 @@ var _fade_left: float = 0.0
 var _track: StringName = &""
 var _match_track: StringName = &"battle"
 var _coop: bool = false
+var _arena_track: StringName = &""
 var _in_match: bool = false
 var _last_second: int = -1
 var _announcer: AudioStreamPlayer
@@ -54,7 +62,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var bus: StringName = &"Music" if AudioServer.get_bus_index(&"Music") >= 0 else &"Master"
 	for track: StringName in TRACKS:
-		var stream := _load(BGM_DIR + track + ".wav")
+		var stream := _load(bgm_dir + track + ".wav")
 		if stream != null:
 			var wav := stream as AudioStreamWAV
 			if wav != null:
@@ -62,8 +70,13 @@ func _ready() -> void:
 				wav.loop_begin = 0
 				wav.loop_end = int(round(wav.get_length() * wav.mix_rate))
 			_streams[track] = stream
+	for track: StringName in ARENA_TRACKS.values():
+		var ogg := _load(BGM_DIR + track + ".ogg") as AudioStreamOggVorbis
+		if ogg != null:
+			ogg.loop = true
+			_streams[track] = ogg
 	for line: StringName in LINES:
-		var voice := _load(VOICE_DIR + line + ".wav")
+		var voice := _load(voice_dir + line + ".wav")
 		if voice != null:
 			_voices[line] = voice
 	for i: int in 2:
@@ -117,6 +130,20 @@ func set_match_track(track: StringName, coop: bool = false) -> bool:
 	_match_track = track
 	_coop = coop
 	return true
+
+
+## The arena being played: one listed in ARENA_TRACKS plays its own track instead of battle.
+## Returns whether it has one. Safe to call before the node is ready.
+func set_arena(id: StringName) -> bool:
+	_arena_track = ARENA_TRACKS.get(id, &"")
+	return _arena_track != &""
+
+
+## The track the next round starts with.
+func round_track() -> StringName:
+	if _match_track == &"battle" and _arena_track != &"" and (_streams.has(_arena_track) or not is_node_ready()):
+		return _arena_track
+	return _match_track
 
 
 func play_menu() -> bool:
@@ -220,7 +247,7 @@ func _load(path: String) -> AudioStream:
 func _on_round_started(_round: int) -> void:
 	_in_match = true
 	_last_second = -1
-	play_track(_match_track)
+	play_track(round_track())
 	announce(&"go")
 
 
@@ -232,7 +259,7 @@ func _on_time(seconds: float) -> void:
 		return
 	var falling: bool = _last_second < 0 or whole < _last_second
 	_last_second = whole
-	if seconds > 0.0 and seconds <= final_seconds:
+	if seconds > 0.0 and seconds <= final_seconds and not (_arena_track != &"" and _track == _arena_track):
 		play_track(&"final15")
 	if falling and whole >= 1 and whole <= spoken_countdown:
 		announce([&"one", &"two", &"three"][whole - 1])

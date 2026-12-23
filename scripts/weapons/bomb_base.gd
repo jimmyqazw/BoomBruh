@@ -10,9 +10,19 @@ const QUERY_BATCH: int = 128
 ## Original bombs hit by another blast go off 0.1–0.2 s later (Bomb.handlemessage HitMessage).
 const CHAIN_DELAY_MIN: float = 0.1
 const CHAIN_DELAY_MAX: float = 0.2
+## Every original bomb pops into being: its model grows from nothing to 1.3x in 0.2 s and settles at
+## full size at 0.26 s (Bomb.__init__ mesh_scale {0: 0, 0.2: 1.3, 0.26: 1}). The collision is full
+## size from the start, as in the original.
+const POP_PEAK_SECONDS: float = 0.2
+const POP_END_SECONDS: float = 0.26
+const POP_PEAK: float = 1.3
 
 @export var weapon: WeaponResource = DEFAULT_WEAPON
 @export_range(0.0, 89.0) var launch_elevation_degrees: float = 45.0
+## Model-space height where the model's fuse leaves the cap; 0 for a bomb without a burning fuse.
+@export var fuse_base: float = 0.0
+## How much of the model below the fuse is polished metal (0..1; the basic bomb's iron shell).
+@export_range(0.0, 1.0) var shell_metal: float = 0.0
 
 @onready var _blast: Area3D = $Blast
 @onready var _blast_sphere: SphereShape3D = $Blast/Collision.shape as SphereShape3D
@@ -24,9 +34,19 @@ var _fuse_remaining: float = 0.0
 var _explosion_requested: bool = false
 var _exploded: bool = false
 var _previous_velocity: Vector3 = Vector3.ZERO
+var _pop_age: float = 0.0
+## Visual children (model, fuse marker) and their own transforms at full size.
+var _pop_rest: Dictionary[Node3D, Transform3D] = {}
 
 
 func _ready() -> void:
+	var skin: ModelSkin = get_node_or_null(^"Model") as ModelSkin
+	if fuse_base > 0.0 and skin != null:
+		add_child(BombFuse.new(self, skin, fuse_base, shell_metal))
+	for child: Node in get_children():
+		if child is Node3D and not (child is CollisionShape3D or child is CollisionObject3D):
+			_pop_rest[child as Node3D] = (child as Node3D).transform
+	_apply_pop(0.0)
 	var seconds: float = _weapon_data().fuse_seconds
 	_fuse_remaining = maxf(0.0, seconds) if is_finite(seconds) else DEFAULT_WEAPON.fuse_seconds
 	# Head impacts (original Spaz._hit_self): fast bombs hurt the characters they land on.
@@ -60,6 +80,12 @@ func _on_body_entered(body: Node) -> void:
 		return
 	var relative: Vector3 = _bounded_velocity(_previous_velocity) - _bounded_velocity(character.head_velocity)
 	health.apply_impact(relative.length())
+
+
+## The total fuse time this bomb started with.
+func get_fuse_seconds() -> float:
+	var seconds: float = _weapon_data().fuse_seconds
+	return maxf(0.0, seconds) if is_finite(seconds) else DEFAULT_WEAPON.fuse_seconds
 
 
 func get_fuse_time_left() -> float:
@@ -104,6 +130,9 @@ func _physics_process(delta: float) -> void:
 	if _exploded or is_queued_for_deletion():
 		return
 	_previous_velocity = linear_velocity
+	if _pop_age < POP_END_SECONDS and is_finite(delta) and delta > 0.0:
+		_pop_age = minf(_pop_age + delta, POP_END_SECONDS)
+		_apply_pop(pop_scale(_pop_age))
 	if is_finite(delta) and delta > 0.0:
 		_fuse_remaining = maxf(0.0, _fuse_remaining - delta)
 	if _explosion_requested or _fuse_remaining <= 0.00001:
@@ -112,6 +141,30 @@ func _physics_process(delta: float) -> void:
 		set_physics_process(false)
 		_explode()
 		queue_free()
+
+
+## The drawn size `age` seconds after the bomb appeared (1 = full size).
+static func pop_scale(age: float) -> float:
+	if not is_finite(age) or age <= 0.0:
+		return 0.0
+	if age < POP_PEAK_SECONDS:
+		return POP_PEAK * age / POP_PEAK_SECONDS
+	if age < POP_END_SECONDS:
+		return lerpf(POP_PEAK, 1.0, (age - POP_PEAK_SECONDS) / (POP_END_SECONDS - POP_PEAK_SECONDS))
+	return 1.0
+
+
+## Size of the drawn bomb now (1 = full size).
+func drawn_scale() -> float:
+	return pop_scale(_pop_age)
+
+
+func _apply_pop(amount: float) -> void:
+	var size: float = maxf(amount, 0.001)
+	for node: Node3D in _pop_rest:
+		if is_instance_valid(node):
+			var rest: Transform3D = _pop_rest[node]
+			node.transform = Transform3D(rest.basis.scaled(Vector3.ONE * size), rest.origin * size)
 
 
 func _can_explode() -> bool:
@@ -186,7 +239,10 @@ func _apply_blast(target: Node3D, origin: Vector3, data: WeaponResource) -> void
 	var falloff: float = clampf(1.0 - distance / data.explosion_radius, 0.0, 1.0)
 	var damage_falloff: float = data.damage_falloff(distance)
 	if target is RigidBody3D:
-		_apply_impulse(target as RigidBody3D, data.calculate_explosion_impulse(origin, target_position))
+		var push: Vector3 = data.calculate_explosion_impulse(origin, target_position)
+		_apply_impulse(target as RigidBody3D, push)
+		if target is GameFlag:
+			(target as GameFlag).knock(origin, push)
 	var damage: float = maxf(0.0, data.damage) if is_finite(data.damage) else 0.0
 	var stun: float = maxf(0.0, data.stun_amount) if is_finite(data.stun_amount) else 0.0
 	var cause: Node3D = source if is_instance_valid(source) and source != target else null

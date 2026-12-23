@@ -4,7 +4,8 @@ extends StaticBody3D
 ## race; `shoot_at` turns the barrel and hands back where and how fast a bomb leaves it, and the mode puts the bomb there.
 ## Everything that counts is worked out from AXLE and LENGTH (tools/blender/cannon_build.py), never from the model.
 
-const BOOM: AudioStream = preload("res://assets/audio/sfx/cannon_1.wav")
+## Optional: no file, no bang sound (PO 2026-12-22 removed the synthesized sounds).
+const BOOM_PATH: String = "res://assets/audio/sfx/cannon_1.wav"
 const AXLE: float = 0.95
 const LENGTH: float = 1.35
 ## Straight ahead (local +z) turned a little to the side, tipped up.
@@ -36,7 +37,7 @@ func _ready() -> void:
 	_voice.unit_size = 34.0
 	_voice.max_polyphony = 4
 	_voice.position = Vector3.UP * 1.5
-	_voice.stream = BOOM
+	_voice.stream = load(BOOM_PATH) as AudioStream if ResourceLoader.exists(BOOM_PATH) else null
 	if AudioServer.get_bus_index(&"SFX") >= 0:
 		_voice.bus = &"SFX"
 	add_child(_voice)
@@ -116,7 +117,7 @@ func aim_along(velocity: Vector3) -> void:
 ## Bang, flash, smoke and kick; nothing that hurts.
 func bang(velocity: Vector3) -> void:
 	shots += 1
-	if DisplayServer.get_name() != "headless" and _voice.is_inside_tree():
+	if DisplayServer.get_name() != "headless" and _voice.is_inside_tree() and _voice.stream != null:
 		_voice.pitch_scale = randf_range(0.94, 1.06)
 		_voice.play()
 	if not is_inside_tree() or not velocity.is_finite() or velocity.length_squared() < 0.0001:

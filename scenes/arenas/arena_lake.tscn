@@ -231,6 +231,8 @@ size = Vector3(128, 16, 128)
 
 [node name="Lake" type="Node3D"]
 metadata/focus_size = Vector2(26.5, 16)
+metadata/camera_spot = Vector3(-1.07, 18.62, 25.13)
+metadata/focus_height = Vector2(-1.80, 5.96)
 metadata/bounds_size = Vector2(33, 24)
 metadata/track_outer = Vector2(11.2, 7)
 metadata/track_inner = Vector2(7.4, 3.2)

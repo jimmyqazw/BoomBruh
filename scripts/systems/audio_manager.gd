@@ -10,6 +10,18 @@ extends Node
 ##   A full pool reuses the oldest lowest-priority voice of equal or lower priority.
 ## - Punch hits pick weak / normal / strong by damage like the original (< 10 %, 10–50 %, ≥ 50 %
 ##   of full health). TNT-sized blasts add the original's second and delayed third boom.
+## - Pain voice: a hit of hurt_damage or more says voice_hurt; a heavy one (the strong-punch share
+##   of full health or more, any weapon) says voice_hurt_heavy instead when the table has it.
+## - Fall scream (PO 2026-12-23): only for really going off the map, never for a death on land or
+##   a near miss. A live character off the ground with no floor (world_solid) within void_depth
+##   under its head, dropping faster than drop_speed and already fall_margin below where it last
+##   stood, screams; at most once a second and never over a scream still playing. Flying out over
+##   the edge and landing back is silent. Falling out of the arena screams if it was not already.
+##   The scream follows the head and sinks away from it at recede_speed while fading by
+##   recede_fade_db per second, so it sounds farther and farther off. A scream whose character dies
+##   over solid ground stops.
+## - Fuse hiss: the bombs whose fuse burns nearest to the camera each get one of fuse_voices looping
+##   players, which follows the bomb and stops with it (original: a sound node on the bomb).
 ## Epic pitch is global (JuiceDirector sets AudioServer.playback_speed_scale).
 
 signal played(id: StringName, usec: int)
@@ -24,6 +36,7 @@ const FULL_HEALTH: float = 100.0
 @export var table_path: String = TABLE_PATH
 @export_range(1, 64) var positional_voices: int = 24
 @export_range(1, 32) var cue_voices: int = 8
+@export_range(0, 16) var fuse_voices: int = 6
 ## Plays allowed in one frame across all sounds.
 @export_range(1, 64) var max_per_frame: int = 10
 @export_range(0.5, 2.0) var pitch_min: float = 0.95
@@ -36,6 +49,16 @@ const FULL_HEALTH: float = 100.0
 ## Character voice: chance of a grunt on a punch, minimum damage for a pain sound.
 @export_range(0.0, 1.0) var grunt_chance: float = 0.5
 @export_range(0.0, 1000.0) var hurt_damage: float = 10.0
+## Falling speed (m/s) a fall over the void must reach before it screams.
+@export_range(0.0, 100.0) var drop_speed: float = 4.0
+## No floor this far (m) under the head counts as over the void.
+@export_range(1.0, 200.0) var void_depth: float = 15.0
+## A fall only screams once the head is this far below where the character last stood (m): by
+## then it cannot get back onto the map.
+@export_range(0.0, 20.0) var fall_margin: float = 1.5
+## How fast (m/s) the scream sinks away below the head, and how fast (dB/s) it fades.
+@export_range(0.0, 100.0) var recede_speed: float = 6.0
+@export_range(0.0, 60.0) var recede_fade_db: float = 6.0
 ## Landing sound from this touchdown speed (m/s); full volume at land_full_speed.
 @export_range(0.0, 100.0) var land_min_speed: float = 6.0
 @export_range(0.1, 100.0) var land_full_speed: float = 15.0
@@ -54,6 +77,9 @@ var _sounds: Dictionary[StringName, Dictionary] = {}
 var _streams: Dictionary[StringName, Array] = {}
 var _positional: Array[AudioStreamPlayer3D] = []
 var _cues: Array[AudioStreamPlayer] = []
+var _hisses: Array[AudioStreamPlayer3D] = []
+## Which BombFuse (instance id) each hiss follows, 0 for none.
+var _hissing: Array[int] = []
 ## player instance id → {"id", "priority", "frame", "order"}
 var _owner: Dictionary[int, Dictionary] = {}
 var _frame: int = -1
@@ -64,6 +90,10 @@ var _scores: Dictionary[int, int] = {}
 var _last_second: int = -1
 var _dropped: int = 0
 var _rng := RandomNumberGenerator.new()
+## Characters that can scream: instance id → {"body": WeakRef, "last": s, "until": s,
+## "voice": AudioStreamPlayer3D or null, "age": s, "level": dB, "at": last spot}.
+var _screamers: Dictionary[int, Dictionary] = {}
+var _clock: float = 0.0
 
 
 func _ready() -> void:
@@ -83,6 +113,18 @@ func _ready() -> void:
 		cue.bus = bus
 		add_child(cue)
 		_cues.append(cue)
+	var loops := Node.new()
+	loops.name = "FuseHiss"
+	add_child(loops)
+	for i: int in fuse_voices:
+		var hiss := AudioStreamPlayer3D.new()
+		hiss.bus = bus
+		hiss.unit_size = unit_size
+		hiss.max_distance = max_distance
+		hiss.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+		loops.add_child(hiss)
+		_hisses.append(hiss)
+		_hissing.append(0)
 
 
 func _enter_tree() -> void:
@@ -186,9 +228,14 @@ func stop_all() -> void:
 		voice.stop()
 	for cue: AudioStreamPlayer in _cues:
 		cue.stop()
+	for i: int in _hisses.size():
+		_quiet(i)
 	_owner.clear()
 	_queue.clear()
 	_frame_plays.clear()
+	for state: Dictionary in _screamers.values():
+		state["voice"] = null
+		state["until"] = -INF
 
 
 ## Plays `id` at `at` (a non-finite position plays it as a flat cue). Returns false when unknown,
@@ -249,7 +296,54 @@ func play_later(id: StringName, seconds: float, at: Vector3 = Vector3.INF) -> bo
 	return true
 
 
+## Bombs whose fuse is heard now.
+func hiss_count() -> int:
+	return _hissing.size() - _hissing.count(0)
+
+
+func _quiet(index: int) -> void:
+	_hissing[index] = 0
+	if is_instance_valid(_hisses[index]):
+		_hisses[index].stop()
+
+
+## Keeps the hiss on the burning fuses nearest to the camera. A bomb keeps its player while it burns.
+func _update_hiss() -> void:
+	var burning: Dictionary[int, BombFuse] = {}
+	if enabled and _sounds.has(&"fuse") and is_inside_tree():
+		for node: Node in get_tree().get_nodes_in_group(BombFuse.GROUP):
+			var fuse := node as BombFuse
+			if fuse != null and fuse.is_burning() and fuse.global_position.is_finite():
+				burning[fuse.get_instance_id()] = fuse
+	if burning.size() > _hisses.size():
+		var camera: Camera3D = get_viewport().get_camera_3d()
+		var ear: Vector3 = camera.global_position if camera != null else Vector3.ZERO
+		var ids: Array = burning.keys()
+		ids.sort_custom(func(a: int, b: int) -> bool:
+			return ear.distance_squared_to(burning[a].global_position) < ear.distance_squared_to(burning[b].global_position))
+		for id: int in ids.slice(_hisses.size()):
+			burning.erase(id)
+	for i: int in _hisses.size():
+		if _hissing[i] != 0 and not burning.has(_hissing[i]):
+			_quiet(i)
+	for id: int in burning:
+		var slot: int = _hissing.find(id)
+		if slot < 0:
+			slot = _hissing.find(0)
+			_hissing[slot] = id
+			var hiss: AudioStreamPlayer3D = _hisses[slot]
+			hiss.stream = _streams[&"fuse"][0]
+			hiss.volume_db = level_db(&"fuse")
+			hiss.pitch_scale = _rng.randf_range(minf(pitch_min, pitch_max), maxf(pitch_min, pitch_max))
+			hiss.global_position = burning[id].global_position
+			if not (headless_silent and DisplayServer.get_name() == "headless"):
+				# Each starts somewhere else in the loop, so several do not crackle in step.
+				hiss.play(_rng.randf() * hiss.stream.get_length())
+		_hisses[slot].global_position = burning[id].global_position
+
+
 func _process(delta: float) -> void:
+	_update_hiss()
 	if _queue.is_empty():
 		return
 	var dt: float = clampf(delta, 0.0, 1.0) if is_finite(delta) else 0.0
@@ -325,7 +419,8 @@ func _on_damaged(entity: Node3D, damage: float, _stun: float, _source: Node3D, w
 		var id: StringName = &"punch_strong" if share >= punch_strong_share else (&"punch" if share >= punch_normal_share else &"punch_weak")
 		play(id, at)
 	if damage >= hurt_damage:
-		play(&"voice_hurt", at)
+		var heavy: bool = damage / FULL_HEALTH >= punch_strong_share and _sounds.has(&"voice_hurt_heavy")
+		play(&"voice_hurt_heavy" if heavy else &"voice_hurt", at)
 
 
 func _on_punch(attacker: Node3D) -> void:
@@ -373,11 +468,131 @@ func _on_died(character: Node3D, _killer: Node3D) -> void:
 
 
 func _on_fell_out(entity: Node3D) -> void:
-	play(&"voice_fall", _spot(entity))
+	if not is_screaming(entity):
+		_scream(entity)
 
 
 func _on_spawned(character: Node3D, _seat: int) -> void:
 	play(&"spawn", _spot(character))
+	if character is SpazBody:
+		_screamers[character.get_instance_id()] = _scream_state(character)
+
+
+## Whether `character`'s fall scream is still playing.
+func is_screaming(character: Node3D) -> bool:
+	if not is_instance_valid(character):
+		return false
+	var state: Dictionary = _screamers.get(character.get_instance_id(), {})
+	return _clock < float(state.get("until", -INF))
+
+
+## Whether there is no solid floor within void_depth under `body`'s head.
+func over_void(body: SpazBody) -> bool:
+	if not is_instance_valid(body) or not body.is_inside_tree() or body.parts.is_empty():
+		return false
+	var from: Vector3 = body.head().global_position
+	if not from.is_finite():
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * void_depth, 1)
+	var skip: Array[RID] = []
+	for part: RigidBody3D in body.parts:
+		if is_instance_valid(part):
+			skip.append(part.get_rid())
+	query.exclude = skip
+	return body.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _physics_process(delta: float) -> void:
+	var dt: float = clampf(delta, 0.0, 1.0) if is_finite(delta) else 0.0
+	_clock += dt
+	for id: int in _screamers.keys():
+		var state: Dictionary = _screamers[id]
+		var body := (state["body"] as WeakRef).get_ref() as SpazBody
+		_recede(state, body, dt)
+		if body == null:
+			if not is_screaming_state(state):
+				_screamers.erase(id)
+			continue
+		if not body.is_inside_tree() or body.parts.is_empty():
+			continue
+		if body.dead:
+			if is_screaming_state(state) and not over_void(body):
+				_hush(state)
+			continue
+		var height: float = body.head().global_position.y
+		if body.footing or not is_finite(float(state["stood"])):
+			state["stood"] = height
+		if body.footing or _clock - float(state["last"]) <= 1.0:
+			continue
+		var velocity: Vector3 = body.head().linear_velocity
+		if not velocity.is_finite() or not is_finite(height):
+			continue
+		var below: bool = height < float(state["stood"]) - fall_margin
+		if velocity.y < -drop_speed and below and over_void(body):
+			if not is_screaming_state(state):
+				_scream(body)
+			state["last"] = _clock
+
+
+func is_screaming_state(state: Dictionary) -> bool:
+	return _clock < float(state.get("until", -INF))
+
+
+func _scream_state(character: Node3D) -> Dictionary:
+	return {"body": weakref(character), "last": -INF, "until": -INF, "voice": null, "age": 0.0, "level": 0.0, "at": Vector3.INF, "stood": INF}
+
+
+func _scream(character: Node3D) -> void:
+	var at: Vector3 = _spot(character)
+	if character is SpazBody and not (character as SpazBody).parts.is_empty():
+		at = (character as SpazBody).head().global_position
+	if not play(&"voice_fall", at) or not is_instance_valid(character):
+		return
+	var voice := (_frame_plays[-1] as Dictionary).get("player") as AudioStreamPlayer3D
+	var length: float = 1.0
+	if voice != null and voice.stream != null:
+		length = maxf(0.2, voice.stream.get_length() / maxf(voice.pitch_scale, 0.01))
+	var id: int = character.get_instance_id()
+	var state: Dictionary = _screamers.get(id, _scream_state(character))
+	state["last"] = _clock
+	state["until"] = _clock + length
+	state["voice"] = voice
+	state["age"] = 0.0
+	state["level"] = voice.volume_db if voice != null else 0.0
+	state["at"] = at
+	_screamers[id] = state
+
+
+## Moves a playing scream along with the head, sinking and fading it with age.
+func _recede(state: Dictionary, body: SpazBody, dt: float) -> void:
+	var voice := state.get("voice") as AudioStreamPlayer3D
+	if voice == null or not is_instance_valid(voice) or not is_screaming_state(state):
+		state["voice"] = null
+		return
+	var record: Dictionary = _owner.get(voice.get_instance_id(), {})
+	if record.get("id", &"") != &"voice_fall":
+		# Stolen by another sound or stopped: the scream is over.
+		state["voice"] = null
+		state["until"] = _clock
+		return
+	var age: float = float(state["age"]) + dt
+	state["age"] = age
+	var at: Vector3 = state["at"]
+	if is_instance_valid(body) and body.is_inside_tree() and not body.parts.is_empty() and body.head().global_position.is_finite():
+		at = body.head().global_position
+		state["at"] = at
+	if at.is_finite():
+		voice.global_position = at + Vector3.DOWN * recede_speed * age
+	voice.volume_db = clampf(float(state["level"]) - recede_fade_db * age, -80.0, 24.0)
+
+
+func _hush(state: Dictionary) -> void:
+	var voice := state.get("voice") as AudioStreamPlayer3D
+	if voice != null and is_instance_valid(voice) and (_owner.get(voice.get_instance_id(), {}) as Dictionary).get("id", &"") == &"voice_fall":
+		voice.stop()
+		_owner.erase(voice.get_instance_id())
+	state["voice"] = null
+	state["until"] = _clock
 
 
 func _on_goal(_team: int, _ball: Node3D) -> void:

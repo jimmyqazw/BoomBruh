@@ -15,6 +15,8 @@ size = Vector3(128, 16, 128)
 
 [node name="Rampage" type="Node3D"]
 metadata/focus_size = Vector2(19.9, 8.16)
+metadata/camera_spot = Vector3(-0.55, 20.50, 26.25)
+metadata/focus_height = Vector2(0.44, 10.79)
 metadata/bounds_size = Vector2(23.55, 12.08)
 
 [node name="Terrace0" type="StaticBody3D" parent="."]

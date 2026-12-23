@@ -39,6 +39,9 @@ var pelvis_sway: float = 1.0
 var grip_body: RigidBody3D
 ## Half the width the hands grip grip_body at.
 var grip_width: float = 0.0
+## The middle between the hands, in grip_body's space. Off its centre (a flag's foot) the hands are
+## always drawn on it, with the elbows bent out when it is near.
+var grip_at: Vector3 = Vector3.ZERO
 ## A gripping arm is drawn straight to the grip once it needs this share of its length or more;
 ## closer than that it bends as the physics does.
 const GRIP_STRAIGHT: float = 0.9
@@ -139,6 +142,14 @@ static func measure_trunk(pieces: Array[Array], pelvis: Transform3D) -> PackedVe
 	return slices
 
 
+## 1 normally; shrinks to 0 at the end of the dead look.
+var death_scale: float = 1.0
+var _burnt: float = 0.0
+## Paint multipliers on the way from alive to burnt out.
+const EMBER: Vector3 = Vector3(0.7, 0.35, 0.25)
+const CHARCOAL: Vector3 = Vector3(0.12, 0.11, 0.1)
+
+
 func setup(bodies: Array[RigidBody3D], anchor: Node3D, joined: ArrayMesh, color: Color, albedo: Texture2D = null) -> void:
 	_bodies = bodies
 	_anchor = anchor
@@ -176,6 +187,26 @@ func set_theme(theme: ThemeConfig, path: String) -> void:
 func set_flash(amount: float) -> void:
 	if _paint != null:
 		_paint.set_shader_parameter(&"flash", clampf(amount, 0.0, 1.0))
+
+
+## The dead look: the pieces scatter, then burn through reddish embers to charcoal black and go
+## matte by 1.6 s (the original fades to a dark red over 2 s, N:4740-4760, 5320-5330); from 1.75 s
+## every piece shrinks away, gone at 2 s as in the original. `age` < 0 is alive. A frozen body
+## keeps its colour.
+func set_dead_look(age: float, frozen: bool) -> void:
+	var scale: float = 1.0
+	var burnt: float = 0.0
+	if age >= 0.0:
+		scale = clampf(1.0 - (age - 1.75) / 0.25, 0.0, 1.0)
+		if not frozen:
+			burnt = smoothstep(0.15, 1.6, age)
+	death_scale = scale
+	if _paint != null and burnt != _burnt:
+		_burnt = burnt
+		var tint: Vector3 = EMBER.lerp(CHARCOAL, (burnt - 0.5) * 2.0) if burnt > 0.5 else Vector3.ONE.lerp(EMBER, burnt * 2.0)
+		# EMBER and CHARCOAL are as seen on screen; the shader multiplies in linear light.
+		_paint.set_shader_parameter(&"death_tint", Vector3(pow(tint.x, 2.2), pow(tint.y, 2.2), pow(tint.z, 2.2)))
+		_paint.set_shader_parameter(&"char_amount", burnt)
 
 
 ## Colour added on top of the paint (black for none).
@@ -221,6 +252,8 @@ func _write_pose(blend: float = 1.0) -> void:
 	var at: int = 0
 	for index: int in _bodies.size():
 		var pose: Transform3D = drawn(index)
+		if death_scale < 1.0:
+			pose.basis = pose.basis * Basis.from_scale(Vector3.ONE * maxf(death_scale, 0.0001))
 		var x: Vector3 = pose.basis.x
 		var y: Vector3 = pose.basis.y
 		var z: Vector3 = pose.basis.z
@@ -314,6 +347,19 @@ func _draw_arm(index: int) -> Transform3D:
 		if index == upper:
 			return chest * Transform3D(_arm_basis(line, spring), shoulder + line * spring * ARM_TOP)
 		return chest * Transform3D(_arm_basis(line, spring), shoulder + line * spring * (UPPER_LENGTH + ELBOW_TOP))
+	if is_instance_valid(grip_body) and grip_at != Vector3.ZERO and reach.length() > 0.01:
+		var far: float = maxf(reach.length(), absf(UPPER_LENGTH - LOWER_LENGTH) + 0.01)
+		var line: Vector3 = reach.normalized()
+		var before: float = (UPPER_LENGTH * UPPER_LENGTH - LOWER_LENGTH * LOWER_LENGTH + far * far) / (2.0 * far)
+		var aside: Vector3 = Vector3(out, -0.6, 0.0).slide(line).normalized()
+		var elbow_at: Vector3 = shoulder + line * before + aside * sqrt(maxf(UPPER_LENGTH * UPPER_LENGTH - before * before, 0.0))
+		var way: Vector3 = (elbow_at - shoulder).normalized()
+		if index == upper:
+			return chest * Transform3D(_arm_basis(way, 1.0), shoulder + way * ARM_TOP)
+		way = shoulder + reach - elbow_at
+		var length: float = way.length() / LOWER_LENGTH
+		way = way.normalized()
+		return chest * Transform3D(_arm_basis(way, length), elbow_at + way * length * ELBOW_TOP)
 	var pull: float = (bend - joint).length() / maxf((span[5] as Vector3).distance_to(span[4] as Vector3), 0.01)
 	var elbow: Vector3 = _clear(shoulder + (bend - joint).normalized() * UPPER_LENGTH * _reach(pull), out, ARM_THICKNESS)
 	var along: Vector3 = elbow - shoulder
@@ -349,7 +395,9 @@ func _open_elbow(upper: Vector3, forearm: Vector3) -> Vector3:
 func _grip(into: Transform3D, out: float) -> Vector3:
 	if not is_instance_valid(grip_body):
 		return Vector3.ZERO
-	return into * grip_body.global_position + Vector3(grip_width * GRIP_CLOSE * out, 0.0, 0.0)
+	var middle: Vector3 = grip_body.global_position if grip_at == Vector3.ZERO \
+		else grip_body.get_global_transform_interpolated() * grip_at
+	return into * middle + Vector3(grip_width * GRIP_CLOSE * out, 0.0, 0.0)
 
 
 func _reach(pull: float) -> float:
