@@ -29,8 +29,10 @@ func _run() -> void:
 		_stamps.append(usec))
 	await _frames(2)
 	_table()
-	_check(AudioServer.get_bus_index(&"SFX") > 0 and AudioServer.get_bus_index(&"Music") > 0 and AudioServer.get_bus_volume_db(0) < 0.0,
-		"default_bus_layout.tres loads: SFX and Music buses, and the master volume turned down")
+	# An effect, because the settings menu (GameSettings) owns the volume of all three buses.
+	var quieter: AudioEffectAmplify = AudioServer.get_bus_effect(0, 0) as AudioEffectAmplify if AudioServer.get_bus_effect_count(0) > 0 else null
+	_check(AudioServer.get_bus_index(&"SFX") > 0 and AudioServer.get_bus_index(&"Music") > 0 and quieter != null and quieter.volume_db < 0.0,
+		"default_bus_layout.tres loads: SFX and Music buses, and everything turned down after the volume sliders")
 	await _fuse_hiss()
 	await _distance()
 	await _events()
