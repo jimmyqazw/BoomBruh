@@ -156,7 +156,7 @@ blender -b --factory-startup --python merge_arm_bones.py -- 舊的13根版.glb a
 - 焊接頂點後要清掉 glTF 帶來的自訂法線，不然全身會出現暗色皺摺（腳本已處理）。
 - `lowpoly_bake.py` 預設 64 samples、margin 64，避免毛的細節和 UV 小島邊緣變成暗紋。
 
-試玩頁（軟趴趴手感原型）在 `tools/prototype/floppy/`，用法見該資料夾的 `README.md`。
+試玩頁（軟趴趴手感原型）已於 2026-12-24 依 PO 指示刪除，需要時從 Git 歷史（`28808e4`）取回 `tools/prototype/floppy/`。
 
 ## 實例：柴犬
 
@@ -169,7 +169,7 @@ blender -b --factory-startup --python prep_parts.py -- 原檔.glb shiba_parts.gl
 ```
 
 - `shiba.glb`（0.43 MB、2,898 tris、9 根骨頭）已封存於 `sources/archived_characters/`，遊戲不再使用。
-- `shiba_parts.glb`（六分件，給試玩頁算物理）放到 `tools/prototype/floppy/`。
+- `shiba_parts.glb`（六分件，給試玩頁算物理）已隨試玩頁刪除。
 - 腿的部件從臀部開始，所以 `parts_shiba.json` 的 Foot 關節用 `UpLeg`（髖關節），不是腳踝。
 
 ## 沒有骨架的模型：`rig_skin.py --bones13`
@@ -202,7 +202,7 @@ blender -b --factory-startup --python rig_tripo.py -- bear_body.glb 原檔.glb b
 blender -b --factory-startup --python prep_parts.py -- 原檔.glb bear_parts.glb parts_bear.json renders_parts
 ```
 
-結果：`bear.glb`（0.46 MB、2,898 tris、9 根骨頭）已封存於 `sources/archived_characters/`；`bear_parts.glb` 放到 `tools/prototype/floppy/`。
+結果：`bear.glb`（0.46 MB、2,898 tris、9 根骨頭）已封存於 `sources/archived_characters/`；`bear_parts.glb` 已隨試玩頁刪除。
 
 ## 道具：炸彈、道具箱、球
 
