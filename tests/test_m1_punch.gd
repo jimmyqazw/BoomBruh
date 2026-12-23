@@ -53,6 +53,7 @@ func _run() -> void:
 	add_child(_fixtures)
 	EventBus.entity_hit.connect(_capture_hit)
 	await _scaling_and_bounds()
+	await _direction()
 	await _input_and_interruptions()
 	await _targets_and_lifecycle()
 	await _latency()
@@ -157,6 +158,31 @@ func _scaling_and_bounds() -> void:
 		await _reset()
 
 
+## PO 2026-12-23: a hit goes where the attacker punches, whichever hand lands it and however late.
+func _direction() -> void:
+	for late: bool in [false, true]:
+		var angles: Array[float] = []
+		for right: bool in [true, false, true, false]:
+			var actor: SpazBody = _actor(Vector3(0.0, 1.0, 0.0), 1, true)
+			var target: SpazBody = _actor(Vector3(0.0, 1.0, -4.0 if late else -0.7), 2, true)
+			await _steps(60)
+			_hits.clear()
+			_launch = Vector3.ZERO
+			_focus = target
+			var way: Vector3 = actor.facing()
+			(actor.get_node("Punch") as PunchComponent).try_punch()
+			actor._punch_right = right
+			if late:
+				await _steps(20)
+				target.global_position = actor.global_position + way * 0.7
+			await _steps(30)
+			var sent: Vector3 = Vector3(_launch.x, 0.0, _launch.z)
+			angles.append(rad_to_deg(way.angle_to(sent)) if not _hits.is_empty() and sent.length() > 0.05 else INF)
+			await _reset()
+		_check(angles.max() < 12.0, "%s hits push where the punch goes, with either hand (degrees off: %s)"
+			% ["late" if late else "square", ", ".join(angles.map(func(a: float) -> String: return "%.0f" % a))])
+
+
 func _input_and_interruptions() -> void:
 	var attacker: SpazBody = _actor(Vector3(0.0, 0.52, 0.0), 2)
 	var victim: SpazBody = _actor(Vector3(0.0, 0.52, -0.8))
@@ -222,6 +248,29 @@ func _targets_and_lifecycle() -> void:
 	_check(_hits.is_empty() and prop.linear_velocity.z < -0.5 * MovementComponent.DEFAULT_FEEL.punch_base_impulse,
 		"punch bats a bomb-class body away")
 	await _reset()
+	# As in the original a real bomb on the floor flies off, much faster from a run, with its fuse still lit.
+	var flown: Array[float] = []
+	for speed: float in [0.0, MovementComponent.DEFAULT_FEEL.punch_full_speed]:
+		attacker = _actor(Vector3(0.0, 0.52, 0.0))
+		await _steps(30)
+		var bomb: BombBase = (load("res://scenes/weapons/bomb_basic.tscn") as PackedScene).instantiate() as BombBase
+		bomb.position = Vector3(attacker.global_position.x, 0.31, attacker.global_position.z - 0.7)
+		_fixtures.add_child(bomb)
+		_focus = bomb
+		await _steps(6)
+		for part: RigidBody3D in attacker.parts:
+			part.linear_velocity = Vector3(0.0, 0.0, -speed)
+		(attacker.get_node("Punch") as PunchComponent).try_punch()
+		var fastest: float = 0.0
+		for step: int in 40:
+			await _steps(1)
+			if is_instance_valid(bomb):
+				fastest = maxf(fastest, -bomb.linear_velocity.z)
+		flown.append(fastest if is_instance_valid(bomb) and bomb.get_fuse_time_left() > 0.0 else 0.0)
+		await _reset()
+	_check(flown[0] > MovementComponent.DEFAULT_FEEL.punch_base_impulse and flown[1] > 2.0 * flown[0]
+		and flown[1] <= PunchComponent.BOMB_MAX_SPEED and flown[1] > MovementComponent.DEFAULT_FEEL.punch_run_impulse,
+		"a punched bomb flies off faster than a person would, and far faster from a run (%.1f / %.1f m/s)" % [flown[0], flown[1]])
 
 	attacker = _actor(Vector3(0.0, 0.52, 0.0))
 	victim = _actor(Vector3(0.0, 0.52, -0.8))

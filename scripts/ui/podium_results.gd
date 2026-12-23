@@ -1,86 +1,79 @@
 class_name PodiumResults
 extends Control
-## The end of a series (T-705): the top three on a felt podium in their own characters and colours (a small 3D stage
-## of its own, apart from the arena), the winner on a ribbon, the awards beside it (MVP, most knock-outs, most
-## falls, most self-blasts; or the co-op stars), and "continue". Places, names and models come from the caller.
-##   podium.show_results(title, [{name, model, owner, place, line}], ["MVP：小熊 12 分", …])
+## The end of a game, series or level (T-705; a plain list since T-717, PO 2026-12-23): every character's place from first to
+## last, sewn like the room (RoomStyle), over the dimmed arena, and the ways on under it. Order, names and points come
+## from the caller.
+##   podium.show_results(title, [{name, model, person, place, line, team}], "評價：★★☆")
 
 signal continued
 ## One of the buttons added with offer().
 signal chose(id: StringName)
 
-const SHADER: Shader = preload("res://assets/materials/spaz_parts.gdshader")
-const BLOCK_HEIGHTS: Array[float] = [1.35, 1.05, 0.8]
-## Where 1st, 2nd and 3rd stand, left to right as 2 – 1 – 3.
-const BLOCK_X: Array[float] = [0.0, -1.35, 1.35]
-const BLOCK_COLORS: Array[Color] = [Color(0.78, 0.60, 0.26), Color(0.60, 0.58, 0.55), Color(0.62, 0.36, 0.22)]
-const TURN_SPEED: float = 0.35
+const MEDALS: Array[Color] = [Color(0.86, 0.64, 0.24), Color(0.66, 0.65, 0.63), Color(0.70, 0.42, 0.26)]
+const WIDTH: float = 620.0
+## Up to this many rows are tall; more are drawn lower so that eight fit.
+const ROOMY: int = 5
+const FOCUS_SECONDS: float = 0.7
 
-var _view: SubViewport
-var _stage: Node3D
 var _title: Label
-var _awards: Label
+var _note: Label
+var _rows: VBoxContainer
 var _continue: Button
 var _buttons: HBoxContainer
 var _offers: Array[StringName] = []
-var _models: Array[Node3D] = []
-var _time: float = 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = MenuStyle.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var frame: SubViewportContainer = SubViewportContainer.new()
-	frame.stretch = true
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(frame)
-	_view = SubViewport.new()
-	_view.own_world_3d = true
-	_view.msaa_3d = Viewport.MSAA_2X
-	frame.add_child(_view)
-	_build_stage()
-	var top: VBoxContainer = VBoxContainer.new()
-	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	top.offset_top = 22.0
-	add_child(top)
-	_title = Label.new()
-	HudStyle.ribbon(_title, 44)
-	top.add_child(_title)
-	var side: PanelContainer = PanelContainer.new()
-	side.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	side.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	side.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	side.offset_right = -28.0
-	side.offset_bottom = -26.0
-	add_child(side)
-	_awards = Label.new()
-	_awards.add_theme_font_size_override(&"font_size", 20)
-	side.add_child(_awards)
-	_continue = Button.new()
-	_continue.text = "繼續"
-	_continue.custom_minimum_size = Vector2(220, 0)
-	_continue.pressed.connect(func() -> void: continued.emit())
+	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.10, 0.07, 0.05, 0.62)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var middle: CenterContainer = CenterContainer.new()
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(middle)
+	var board: PanelContainer = RoomStyle.panel(RoomStyle.BOARD, 28.0, Vector2(24, 20), {"weave_size": 360.0, "weave_depth": 0.42,
+		"puff": 12.0, "thread": RoomStyle.THREAD, "seam": 8.0})
+	board.custom_minimum_size = Vector2(WIDTH, 0)
+	middle.add_child(board)
+	var lines: VBoxContainer = VBoxContainer.new()
+	lines.add_theme_constant_override(&"separation", 12)
+	board.add_child(lines)
+	var band: PanelContainer = RoomStyle.panel(RoomStyle.BAND, 18.0, Vector2(20, 8), {"weave": RoomStyle.CORDUROY, "weave_size": 74.0,
+		"weave_depth": 0.42, "thread": RoomStyle.THREAD, "seam": 5.0})
+	lines.add_child(band)
+	_title = RoomStyle.label("", 34, RoomStyle.CREAM)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	band.add_child(_title)
+	_note = RoomStyle.label("", 22, RoomStyle.CREAM)
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lines.add_child(_note)
+	_rows = VBoxContainer.new()
+	_rows.add_theme_constant_override(&"separation", 6)
+	lines.add_child(_rows)
 	_buttons = HBoxContainer.new()
+	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_buttons.add_theme_constant_override(&"separation", 14)
-	_buttons.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_buttons.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_buttons.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_buttons.offset_bottom = -26.0
-	add_child(_buttons)
+	lines.add_child(_buttons)
+	_continue = RoomStyle.button(&"", "繼續", func() -> void: continued.emit(), RoomStyle.GO, 22)
+	_continue.custom_minimum_size = Vector2(200, 48)
 	_buttons.add_child(_continue)
 
 
-func _process(delta: float) -> void:
-	_time += delta
-	for i: int in _models.size():
-		if is_instance_valid(_models[i]):
-			_models[i].rotation.y = PI + sin(_time * TURN_SPEED + i) * 0.5
-
-
 func _unhandled_input(event: InputEvent) -> void:
-	if is_visible_in_tree() and event.is_action_pressed(&"ui_cancel"):
+	if not is_visible_in_tree():
+		return
+	# B was the bomb a moment ago: on a pad the buttons are walked to and pressed with A, Start goes to them.
+	if event is InputEventJoypadButton:
+		if event.is_action_pressed(&"ui_pause") and get_viewport().gui_get_focus_owner() == null:
+			get_viewport().set_input_as_handled()
+			for button: Node in _buttons.get_children():
+				if (button as Button).visible:
+					(button as Button).grab_focus()
+					break
+	elif event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if _offers.has(&"leave"):
 			chose.emit(&"leave")
@@ -90,8 +83,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Another button beside "continue": the way out on its left, the rest on its right.
 func offer(id: StringName, text: String) -> void:
-	var button: Button = MenuStyle.button(text, func() -> void: chose.emit(id))
-	button.custom_minimum_size = Vector2(170, 0)
+	var button: Button = RoomStyle.button(&"", text, func() -> void: chose.emit(id), RoomStyle.CARD, 20)
+	button.custom_minimum_size = Vector2(150, 48)
 	_buttons.add_child(button)
 	if id == &"leave":
 		_buttons.move_child(button, 0)
@@ -99,135 +92,89 @@ func offer(id: StringName, text: String) -> void:
 
 
 func name_continue(text: String) -> void:
-	_continue.text = text
+	RoomStyle.words(_continue).text = text
 
 
-## `places`: up to three {name, model (file), owner (ThemeManager), place (1-3), line (under the name)}.
-func show_results(title: String, places: Array[Dictionary], awards: PackedStringArray) -> void:
+## Only the host goes on (online rooms).
+func hide_continue() -> void:
+	_continue.hide()
+
+
+## `places`, best first: {name, model (file), person (not a bot), place (from 1), line (points), team (its look from 1,
+## 0 without teams)}. `note` stands under the title, hidden when empty.
+func show_results(title: String, places: Array[Dictionary], note: String = "") -> void:
 	_title.text = title
-	_awards.text = "\n".join(awards) if not awards.is_empty() else ""
-	(_awards.get_parent() as Control).visible = not awards.is_empty()
-	for model: Node3D in _models:
-		if is_instance_valid(model):
-			model.queue_free()
-	_models.clear()
-	for old: Node in _stage.get_children():
-		if old.has_meta(&"name_tag"):
-			old.queue_free()
+	_note.text = note
+	_note.visible = not note.is_empty()
+	for old: Node in _rows.get_children():
+		_rows.remove_child(old)
+		old.queue_free()
 	for entry: Dictionary in places:
-		var place: int = clampi(int(entry.get("place", 1)), 1, 3)
-		var top: Vector3 = Vector3(BLOCK_X[place - 1], BLOCK_HEIGHTS[place - 1], 0)
-		var model: Node3D = _model(str(entry.get("model", "")), str(entry.get("owner", "")))
-		if model != null:
-			model.position = top
-			_models.append(model)
-		var tag: Label3D = Label3D.new()
-		tag.set_meta(&"name_tag", true)
-		tag.text = "%s・%s" % [entry.get("name", ""), entry.get("line", "")] if not str(entry.get("line", "")).is_empty() \
-			else str(entry.get("name", ""))
-		tag.font = HudStyle.font()
-		tag.font_size = 40
-		tag.outline_size = 10
-		tag.modulate = HudStyle.INK
-		tag.outline_modulate = HudStyle.EDGE
-		tag.pixel_size = 0.0034
-		tag.position = Vector3(top.x, 0.2, 0.56)
-		_stage.add_child(tag)
-	_continue.grab_focus.call_deferred()
+		_rows.add_child(_row(entry, 58.0 if places.size() <= ROOMY else 44.0))
+	# A little later, so that a jump still being pressed when the game ended does not press it.
+	get_tree().create_timer(FOCUS_SECONDS, true, false, true).timeout.connect(func() -> void:
+		if is_instance_valid(_continue) and _continue.is_visible_in_tree():
+			_continue.grab_focus())
 
 
-## How many characters stand on the podium (tests).
-func standing() -> int:
-	return _models.filter(func(m: Node3D) -> bool: return is_instance_valid(m)).size()
+## How many characters are listed (tests).
+func listed() -> int:
+	return _rows.get_child_count()
 
 
-func _build_stage() -> void:
-	_stage = Node3D.new()
-	_view.add_child(_stage)
-	var world: WorldEnvironment = WorldEnvironment.new()
-	world.environment = Environment.new()
-	world.environment.background_mode = Environment.BG_COLOR
-	world.environment.background_color = Color(0.20, 0.15, 0.12)
-	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.environment.ambient_light_color = Color(0.62, 0.58, 0.55)
-	_stage.add_child(world)
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, -24, 0)
-	sun.shadow_enabled = true
-	_stage.add_child(sun)
-	var camera: Camera3D = Camera3D.new()
-	camera.fov = 38.0
-	_stage.add_child(camera)
-	camera.look_at_from_position(Vector3(0, 2.4, 6.6), Vector3(0, 1.3, 0))
-	camera.current = true
-	var floor_mesh: MeshInstance3D = MeshInstance3D.new()
-	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(30, 30)
-	floor_mesh.mesh = plane
-	floor_mesh.material_override = _felt(Color(0.33, 0.24, 0.19))
-	_stage.add_child(floor_mesh)
-	for i: int in 3:
-		var block: MeshInstance3D = MeshInstance3D.new()
-		var box: BoxMesh = BoxMesh.new()
-		box.size = Vector3(1.25, BLOCK_HEIGHTS[i], 1.1)
-		block.mesh = box
-		block.material_override = _felt(BLOCK_COLORS[i])
-		block.position = Vector3(BLOCK_X[i], BLOCK_HEIGHTS[i] * 0.5, 0)
-		_stage.add_child(block)
-		var number: Label3D = Label3D.new()
-		number.text = str(i + 1)
-		number.font = HudStyle.font()
-		number.font_size = 96
-		number.outline_size = 18
-		number.modulate = HudStyle.INK
-		number.outline_modulate = HudStyle.EDGE
-		number.pixel_size = 0.0038
-		number.position = Vector3(BLOCK_X[i], BLOCK_HEIGHTS[i] - 0.26, 0.56)
-		_stage.add_child(number)
+func _row(entry: Dictionary, height: float) -> Control:
+	var place: int = maxi(int(entry.get("place", 1)), 1)
+	var row: PanelContainer = RoomStyle.panel(RoomStyle.CARD if entry.get("person", false) else RoomStyle.EMPTY, 14.0, Vector2(14, 4),
+		{"thread": Color(0.60, 0.40, 0.25, 0.6), "seam": 4.0, "puff": 6.0, "shadow": 0.35})
+	row.custom_minimum_size = Vector2(0, height)
+	var line: HBoxContainer = HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 14)
+	row.add_child(line)
+	var medal: PanelContainer = _tag(str(place), MEDALS[place - 1] if place <= MEDALS.size() else RoomStyle.SAND, 20)
+	medal.name = "Place"
+	medal.custom_minimum_size = Vector2(38, 32)
+	line.add_child(medal)
+	line.add_child(_face(str(entry.get("model", "")), height - 12.0))
+	var said: Label = RoomStyle.label(str(entry.get("name", "")), 22)
+	said.name = "Name"
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	said.clip_text = true
+	said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	line.add_child(said)
+	var team: int = int(entry.get("team", 0))
+	if team >= 1 and team <= RoomStyle.TEAMS.size():
+		line.add_child(_tag(HudInGame.TEAM_WORDS[team - 1], RoomStyle.TEAMS[team - 1], 16))
+	var points: Label = RoomStyle.label(str(entry.get("line", "")), 22)
+	points.name = "Points"
+	points.custom_minimum_size = Vector2(150, 0)
+	points.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(points)
+	return row
 
 
-func _felt(color: Color) -> StandardMaterial3D:
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.95
-	return material
+func _tag(text: String, color: Color, size_of_letters: int) -> PanelContainer:
+	var tag: PanelContainer = RoomStyle.panel(color, 9.0, Vector2(9, 2), {"puff": 4.0, "shadow": 0.3})
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var said: Label = RoomStyle.label(text, size_of_letters, RoomStyle.CREAM)
+	said.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.add_child(said)
+	return tag
 
 
-func _model(path: String, owner: String) -> Node3D:
-	return stand_model(_stage, path, owner)
-
-
-## The character as it looks in the game: its model with arms at its sides, painted with the owner's colours,
-## feet on y = 0 of a new holder under `parent` (also the party lobby's stage, T-707).
-static func stand_model(parent: Node3D, path: String, owner: String) -> Node3D:
-	var scene: PackedScene = load(ModelQuality.path(path)) as PackedScene if not path.is_empty() and ResourceLoader.exists(path) else null
-	var model: Node3D = scene.instantiate() as Node3D if scene != null else null
-	if model == null:
-		return null
-	var holder: Node3D = Node3D.new()
-	parent.add_child(holder)
-	holder.add_child(model)
-	var torso: MeshInstance3D = model.find_child("Torso", true, false) as MeshInstance3D
-	var pelvis: MeshInstance3D = model.find_child("Pelvis", true, false) as MeshInstance3D
-	if torso != null and pelvis != null:
-		var arms: Dictionary[int, Transform3D] = SpazBody.standing_arms(torso.mesh, pelvis.mesh, torso.transform.affine_inverse() * pelvis.transform)
-		for index: int in arms:
-			var arm: Node3D = model.find_child(String(SpazBody.PART_NAMES[index]), true, false) as Node3D
-			if arm != null:
-				arm.transform = torso.transform * arms[index]
-	var paint: ShaderMaterial = ShaderMaterial.new()
-	paint.shader = SHADER
-	paint.set_shader_parameter(&"posed", false)
-	var lowest: float = INF
-	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
-		var part: MeshInstance3D = node as MeshInstance3D
-		var own: BaseMaterial3D = part.mesh.surface_get_material(0) as BaseMaterial3D
-		if own != null and paint.get_shader_parameter(&"albedo_map") == null:
-			paint.set_shader_parameter(&"albedo_map", own.albedo_texture)
-		part.material_override = paint
-		var box: AABB = (holder.global_transform.affine_inverse() * part.global_transform) * part.get_aabb()
-		lowest = minf(lowest, box.position.y)
-	ThemeManager.paint(paint, ThemeManager.look_for(owner if not owner.is_empty() else GameSession.BOT_OWNER), path)
-	if is_finite(lowest):
-		model.position.y -= lowest
-	return holder
+## The character's portrait, cut round as in the room.
+func _face(model: String, across: float) -> Control:
+	var round_cut: Panel = Panel.new()
+	round_cut.custom_minimum_size = Vector2(across, across)
+	round_cut.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	round_cut.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	var disc: StyleBoxFlat = StyleBoxFlat.new()
+	disc.bg_color = RoomStyle.SAND
+	disc.set_corner_radius_all(int(across * 0.5))
+	round_cut.add_theme_stylebox_override(&"panel", disc)
+	for entry: CharacterEntry in ContentCatalog.characters(true):
+		if entry.model_path == model:
+			var image: TextureRect = MenuStyle.picture(entry.portrait)
+			image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			round_cut.add_child(image)
+			break
+	return round_cut

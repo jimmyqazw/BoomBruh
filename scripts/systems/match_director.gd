@@ -49,6 +49,8 @@ var _state_left: float = 0.0
 var _time_left: float = 0.0
 var _reported_seconds: int = -1
 var _last_hit: Dictionary[int, int] = {}
+## Every body of this round, the dead and gone too, by instance id -> its member's id.
+var _bodies: Dictionary[int, int] = {}
 var _spawn_cursor: int = 0
 var _round_elapsed: float = 0.0
 
@@ -68,11 +70,15 @@ func _ready() -> void:
 		add_child(_actors_root)
 	if not EventBus.entity_damaged.is_connected(_on_damaged):
 		EventBus.entity_damaged.connect(_on_damaged)
+	if not EventBus.character_handled.is_connected(_on_handled):
+		EventBus.character_handled.connect(_on_handled)
 
 
 func _exit_tree() -> void:
 	if EventBus.entity_damaged.is_connected(_on_damaged):
 		EventBus.entity_damaged.disconnect(_on_damaged)
+	if EventBus.character_handled.is_connected(_on_handled):
+		EventBus.character_handled.disconnect(_on_handled)
 
 
 func _notification(what: int) -> void:
@@ -239,6 +245,7 @@ func _begin_round() -> void:
 		member.set_actor(null)
 	_respawn_left.clear()
 	_last_hit.clear()
+	_bodies.clear()
 	if is_instance_valid(mode):
 		mode.reset_round()
 	if is_inside_tree():
@@ -397,6 +404,7 @@ func spawn_member(member: TeamManager.Member) -> SpazBody:
 	teams.bind_actor(member, actor)
 	member.alive = true
 	_last_hit.erase(actor.get_instance_id())
+	_bodies[actor.get_instance_id()] = member.id
 	health.grant_spawn_protection()
 	health.died.connect(_on_died.bind(member, actor), CONNECT_ONE_SHOT)
 	EventBus.publish_character_spawned(actor, member.seat)
@@ -404,6 +412,24 @@ func spawn_member(member: TeamManager.Member) -> SpazBody:
 	if is_instance_valid(mode):
 		mode.on_member_spawned(member, actor)
 	return actor
+
+
+## The person playing `member` is gone: a computer player goes on with the same character, and with the next ones.
+func take_over(member: TeamManager.Member, profile: BotProfile) -> void:
+	if member == null or member.is_bot():
+		return
+	member.seat = 0
+	member.profile = profile
+	var actor: SpazBody = member.actor()
+	if actor == null or not member.alive or actor.has_node(^"Brain"):
+		return
+	var brain: AIBrain = AIBrain.new()
+	brain.name = "Brain"
+	brain.profile = profile
+	actor.add_child(brain)
+	_restrict(actor)
+	if is_instance_valid(mode):
+		mode.on_member_taken_over(member, actor)
 
 
 func _spawn_human(member: TeamManager.Member, at: Vector3) -> SpazBody:
@@ -436,7 +462,8 @@ func _on_died(member: TeamManager.Member, actor: SpazBody) -> void:
 	# A killing hit dies inside EventBus.entity_hit, before entity_damaged reaches us: read it there.
 	if not EventBus.hit_weapon_id.is_empty() or is_instance_valid(EventBus.hit_source):
 		source_id = _hit_id(EventBus.hit_source, EventBus.hit_weapon_id, source_id)
-	if source_id == SELF_HIT:
+	# As in the original, a death nobody else had a hand in (a fall, a train) is the player's own.
+	if source_id == SELF_HIT or source_id == 0:
 		suicide = true
 	elif source_id > 0:
 		killer = teams.member(source_id)
@@ -470,11 +497,21 @@ func _on_damaged(entity: Node3D, damage: float, _stun: float, source: Node3D, we
 	_last_hit[entity.get_instance_id()] = _hit_id(source, weapon_id, _last_hit.get(entity.get_instance_id(), 0))
 
 
+## Whoever carried or threw someone is the last attacker too (original playerspaz.py, last_player_held_by).
+func _on_handled(character: Node3D, holder: Node3D) -> void:
+	var by: TeamManager.Member = teams.member_of(holder)
+	if by != null and teams.member_of(character) != null:
+		_last_hit[character.get_instance_id()] = by.id
+
+
 ## Member id of the hit's attacker, SELF_HIT for an unattributed weapon, else `previous`.
 func _hit_id(source: Node3D, weapon_id: StringName, previous: int) -> int:
 	var attacker: TeamManager.Member = teams.member_of(source) if is_instance_valid(source) else null
 	if attacker != null:
 		return attacker.id
+	# The bomb of someone who died, and maybe plays on in a new body, is still theirs.
+	if _bodies.has(EventBus.hit_source_id):
+		return _bodies[EventBus.hit_source_id]
 	if not is_instance_valid(source) and not weapon_id.is_empty():
 		return SELF_HIT
 	return previous

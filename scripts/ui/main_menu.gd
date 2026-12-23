@@ -2,7 +2,7 @@ class_name MainMenu
 extends Node
 ## The game's front door (T-703), and the project's main scene. Since T-710 a game is a room:
 ##   title → 創建房間 (RoomCreate: arenas left, modes right) or 加入房間 with a code (RoomEntry) → the room, where
-##   everyone joins and gets ready (JoinLobby) → the game → back to the room
+##   everyone picks a team and the host starts (JoinLobby) → the game → back to the room
 ## A series that ends goes on into the next one with the same players; a co-op level is played again or followed by
 ## the next. Also the players' profiles (ProfileEditor), the settings (PauseSettings) and the controls read from
 ## config/input/. Screens are swapped, never stacked; one is shown at a time. The room itself is RoomService's.
@@ -16,8 +16,10 @@ const ACTION_NAMES: Dictionary[StringName, String] = {
 }
 
 var session: GameSession
+## The match of an online room (T-723).
+var online_match: NetClient
 var setup: GameSetup = GameSetup.new()
-var service: RoomService
+var service: NetRoomService
 
 var _layer: CanvasLayer
 var _back: ArenaBackdrop
@@ -28,6 +30,7 @@ var _title_first: Button
 var _lobby: JoinLobby
 var _entry: RoomEntry
 var _create: RoomCreate
+var _last_device: StringName = &""
 
 
 func _ready() -> void:
@@ -49,19 +52,34 @@ func _ready() -> void:
 	root.add_child(_dim)
 	_screens[&"title"] = _build_title()
 	_screens[&"help"] = _build_help()
-	service = RoomService.new()
+	service = NetRoomService.new()
 	service.name = "Room"
 	add_child(service)
 	_entry = RoomEntry.create_for(service)
-	_entry.create.connect(show_screen.bind(&"create"))
-	_entry.back.connect(show_screen.bind(&"title"))
+	_entry.create.connect(func() -> void:
+		_create.open()
+		show_screen(&"create"))
+	_entry.join.connect(func(code: String) -> void: service.join_room(code, _last_device))
+	_entry.back.connect(func() -> void:
+		service.leave_all()                                  # it may still be connecting
+		show_screen(&"title"))
 	_screens[&"entry"] = _entry
 	_create = RoomCreate.new()
 	_create.confirmed.connect(open_room)
-	_create.back.connect(show_screen.bind(&"entry"))
+	_create.back.connect(func() -> void:
+		if not _create.editing:
+			service.leave_all()
+		show_screen(&"lobby" if _create.editing else &"entry"))
+	service.connecting.connect(func() -> void: _create.say("正在連線…"))
+	service.join_failed.connect(func(reason: String) -> void: _create.say(reason))
+	service.entered.connect(show_screen.bind(&"lobby"))
+	service.dropped.connect(_on_dropped)
 	_screens[&"create"] = _create
 	_lobby = JoinLobby.create(service)
 	_lobby.back.connect(_leave_room)
+	_lobby.choose_games.connect(func() -> void:
+		_create.open(service.room.rules, service.is_online())
+		show_screen(&"create"))
 	_screens[&"lobby"] = _lobby
 	service.phase_changed.connect(_on_phase)
 	for key: StringName in _screens:
@@ -125,21 +143,76 @@ func play(what: GameSetup) -> bool:
 	return true
 
 
-## A room with these rules: everyone joins.
+## A room with these rules, its maker already in it; or the open one with other games.
 func open_room(rules: Dictionary) -> void:
-	service.create_room(rules)
+	if _create.editing:
+		service.send({"do": "rules", "rules": rules})
+	elif _create.online():
+		service.create_online(rules, _last_device)            # `entered` shows the room
+		return
+	else:
+		service.create_room(rules)
+		if service.join(_last_device if not _last_device.is_empty() else JoinLobby.default_device()) == 0:
+			service.join(JoinLobby.default_device())
 	show_screen(&"lobby")
+
+
+## Remembers whose keys or pad work the menu, so that player is in the room they open.
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(session) and not is_instance_valid(online_match) and event.is_pressed() and _current != &"lobby":
+		var device: StringName = InputHub.device_of_event(event)
+		if not device.is_empty():
+			_last_device = device
 
 
 ## Out of the room: its places are free again, and the window it was made in shows.
 func _leave_room() -> void:
+	if service.is_online():
+		_end_online()
+		service.leave_all()
+		show_screen(&"entry")
+		return
 	service.leave_all()
+	_create.open()
 	show_screen(&"create")
 
 
 func _on_phase(phase: PartyRoom.Phase) -> void:
-	if phase == PartyRoom.Phase.PLAY:
+	if service.is_online():
+		if phase == PartyRoom.Phase.PLAY:
+			_play_online()
+		else:
+			_end_online()
+			show_screen(&"lobby")
+	elif phase == PartyRoom.Phase.PLAY:
 		_play_room()
+
+
+func _play_online() -> void:
+	if is_instance_valid(online_match) or not service.is_online():
+		return
+	online_match = NetClient.create(service)
+	online_match.left.connect(_leave_room, CONNECT_DEFERRED)
+	_layer.hide()
+	_back.clear()
+	add_child(online_match)
+
+
+func _end_online() -> void:
+	if not is_instance_valid(online_match):
+		return
+	remove_child(online_match)
+	online_match.queue_free()
+	online_match = null
+	_layer.show()
+	_back.show_arena()
+
+
+## The server or the way to it is gone.
+func _on_dropped(reason: String) -> void:
+	_end_online()
+	show_screen(&"entry")
+	_entry.say.call_deferred(reason)                         # after focus_first, which clears it
 
 
 func _play_room() -> void:
@@ -272,7 +345,7 @@ static func _event_name(event: InputEvent) -> String:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_instance_valid(session) or not event.is_action_pressed(&"ui_cancel"):
+	if is_instance_valid(session) or is_instance_valid(online_match) or not event.is_action_pressed(&"ui_cancel"):
 		return
 	if _current == &"help":
 		get_viewport().set_input_as_handled()

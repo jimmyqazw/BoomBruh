@@ -55,6 +55,19 @@ func _run() -> void:
 	await _seconds(HitFeedback.DAMAGE_COUNT_SECONDS + 0.1)
 	_check(_named("DamageCount") == 0, "the damage count is gone after 1 s")
 
+	# The lethal punch's count is as red as any other (PO 2026-12-23).
+	var fallen: SpazBody = _spawn(7, Vector3(3, 0, 0))
+	await _frames(20)
+	var fallen_health: HealthComponent = fallen.get_node("Health")
+	fallen_health.grant_spawn_protection(0.0)
+	EventBus.publish_entity_hit(fallen, fallen_health.max_health() * 2.0, 0.0, attacker, &"punch")
+	await _frames(1)
+	count = _first("DamageCount") as Label3D
+	_check(fallen_health.is_dead and count != null and count.modulate.r > 0.9 and count.modulate.g < 0.4,
+		"a lethal punch's count is red too")
+	fallen.queue_free()
+	await _seconds(HitFeedback.DAMAGE_COUNT_SECONDS + 0.1)
+
 	# A blast: no punch effects, the bar shows again, and it fades 2 s after the last change.
 	var bursts_before: int = _named("Sweat")
 	EventBus.publish_entity_hit(victim, health.max_health() * 0.05, 0.0, null, &"bomb")

@@ -96,6 +96,17 @@ func _carried() -> void:
 	carry.request_throw()
 	await _seconds(4.0)
 	_check(flag.holder() == null and _lean(flag) < 5.0, "thrown, it lands and stands up (%.1f deg)" % _lean(flag))
+	# PO 2026-12-23: a bomb is held up clear of the head, on both hands.
+	carry._spawn_bomb()
+	await _seconds(1.0)
+	var bomb := carry.held_body() as BombBase
+	var clear: float = bomb.global_position.y - 0.3 - actor.head().global_position.y if bomb != null else -INF
+	var apart: float = 0.0
+	for out: float in [-1.0, 1.0]:
+		var drawn: Transform3D = actor.visual._draw_arm(SpazBody.Part.LOWER_ARM_L if out < 0.0 else SpazBody.Part.LOWER_ARM_R)
+		var hand: Vector3 = drawn * Vector3(0.0, 0.0, SpazVisual.ELBOW_TOP - SpazVisual.LOWER_LENGTH)
+		apart = maxf(apart, hand.distance_to(bomb.global_position) - 0.3 if bomb != null else INF)
+	_check(clear > 0.1 and apart < 0.05, "a bomb is held above the head (%.2f m over its middle) with both hands on it (%.2f m off)" % [clear, apart])
 
 
 ## How far the farther drawn hand is from the surface of the base plate (0.15 wide).

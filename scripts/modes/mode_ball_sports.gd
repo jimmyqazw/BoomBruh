@@ -169,6 +169,14 @@ func score_goal(defending_team: int) -> void:
 ## Harmless burst: an EventBus explosion event for effects plus a short flash. No damage.
 func _celebrate(at: Vector3) -> void:
 	EventBus.publish_explosion(at, 2.0)
+	var flash: MeshInstance3D = make_flash()
+	add_child(flash)
+	flash.global_position = at
+	get_tree().create_timer(CELEBRATION_SECONDS, false, true).timeout.connect(_drop_flash.bind(weakref(flash)))
+
+
+## Also drawn by an online player's machine (NetThings).
+static func make_flash() -> MeshInstance3D:
 	var flash: MeshInstance3D = MeshInstance3D.new()
 	var mesh: SphereMesh = SphereMesh.new()
 	mesh.radius = 1.2
@@ -182,9 +190,8 @@ func _celebrate(at: Vector3) -> void:
 	mesh.material = material
 	flash.mesh = mesh
 	flash.name = "Celebration"
-	add_child(flash)
-	flash.global_position = at
-	get_tree().create_timer(CELEBRATION_SECONDS, false, true).timeout.connect(_drop_flash.bind(weakref(flash)))
+	flash.set_meta(NetThings.KIND, "flash")
+	return flash
 
 
 func _drop_flash(ref: WeakRef) -> void:

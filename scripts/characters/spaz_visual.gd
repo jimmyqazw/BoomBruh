@@ -190,7 +190,7 @@ func set_flash(amount: float) -> void:
 
 
 ## The dead look: the pieces scatter, then burn through reddish embers to charcoal black and go
-## matte by 1.6 s (the original fades to a dark red over 2 s, N:4740-4760, 5320-5330); from 1.75 s
+## matte by 0.8 s (PO 2026-12-23; the original fades to a dark red over 2 s, N:4740-4760, 5320-5330); from 1.75 s
 ## every piece shrinks away, gone at 2 s as in the original. `age` < 0 is alive. A frozen body
 ## keeps its colour.
 func set_dead_look(age: float, frozen: bool) -> void:
@@ -199,7 +199,7 @@ func set_dead_look(age: float, frozen: bool) -> void:
 	if age >= 0.0:
 		scale = clampf(1.0 - (age - 1.75) / 0.25, 0.0, 1.0)
 		if not frozen:
-			burnt = smoothstep(0.15, 1.6, age)
+			burnt = smoothstep(0.05, 0.8, age)
 	death_scale = scale
 	if _paint != null and burnt != _burnt:
 		_burnt = burnt

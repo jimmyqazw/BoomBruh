@@ -28,7 +28,12 @@ const POP_PEAK: float = 1.3
 @onready var _blast_sphere: SphereShape3D = $Blast/Collision.shape as SphereShape3D
 
 ## The character that planted this bomb, credited for its hits. Null for world bombs.
-var source: Node3D
+var source: Node3D:
+	set(value):
+		source = value
+		_source_id = value.get_instance_id() if is_instance_valid(value) else 0
+## Stays known when that character is gone before the bomb goes off.
+var _source_id: int = 0
 
 var _fuse_remaining: float = 0.0
 var _explosion_requested: bool = false
@@ -246,7 +251,7 @@ func _apply_blast(target: Node3D, origin: Vector3, data: WeaponResource) -> void
 	var damage: float = maxf(0.0, data.damage) if is_finite(data.damage) else 0.0
 	var stun: float = maxf(0.0, data.stun_amount) if is_finite(data.stun_amount) else 0.0
 	var cause: Node3D = source if is_instance_valid(source) and source != target else null
-	EventBus.publish_entity_hit(target, damage * damage_falloff, stun * falloff, cause, data.weapon_id)
+	EventBus.publish_entity_hit(target, damage * damage_falloff, stun * falloff, cause, data.weapon_id, _source_id)
 
 
 ## Loose bodies: the push is a speed, the same for light and heavy ones (rigid_body.cc:909).

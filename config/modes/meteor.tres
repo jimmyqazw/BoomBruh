@@ -15,6 +15,7 @@ allow_punch = false
 allow_bombs = false
 allow_grab = false
 options = {
+"powerups": false,
 "drop_arena": "rampage",
 "drop_height": 11.0,
 "drop_max": Vector2(8, 1.05),

@@ -261,6 +261,11 @@ func on_member_spawned(member: TeamManager.Member, actor: SpazBody) -> void:
 		movement.control = ScriptedControlSource.new()
 
 
+func on_member_taken_over(member: TeamManager.Member, actor: SpazBody) -> void:
+	_runner(member).control = null
+	(actor.get_node(^"Brain") as AIBrain).guide = _guide.bind(member)
+
+
 func can_respawn(member: TeamManager.Member) -> bool:
 	return super.can_respawn(member) and _runner(member).place == 0
 
