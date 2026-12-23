@@ -8,7 +8,8 @@ extends Node
 ## - round_ended: the results track and "Victory!", or "Draw!" / "Defeat!" (co-op) with no winner.
 ## - play_menu() / play_track() for the menus (M7).
 ## - set_arena(): an arena with its own track (ARENA_TRACKS, BGM_DIR + track + ".ogg") plays it
-##   instead of battle, and keeps it through the last 15 s. Epic and co-op are unchanged.
+##   instead of battle, and keeps it through the last 15 s. Epic and co-op play their own track, or the
+##   arena's while theirs has no file.
 ## Tracks cross-fade over fade_seconds (0.35 s) of real time on two players. The announcer ducks
 ## the music. Music undoes the global Epic speed (AudioServer.playback_speed_scale) so it keeps
 ## its tempo and pitch, as in the original (audio_server.cc UpdatePitch skips music). The announcer
@@ -22,8 +23,17 @@ const VOICE_DIR: String = "res://assets/audio/voice/"
 const TRACKS: Array[StringName] = [&"menu", &"battle", &"epic", &"coop", &"final15", &"results"]
 const LINES: Array[StringName] = [&"three", &"two", &"one", &"go", &"victory", &"defeat", &"draw"]
 const MATCH_TRACKS: Array[StringName] = [&"battle", &"epic", &"coop"]
-## Arena → its own match track (PO request: the waltz on Bridgit).
-const ARENA_TRACKS: Dictionary[StringName, StringName] = {&"bridgit": &"danube"}
+## Arena → its own match track: a famous orchestral piece each (PO 2026-12-23; sources in CREDITS.md).
+const ARENA_TRACKS: Dictionary[StringName, StringName] = {
+	&"bridgit": &"danube",
+	&"football": &"radetzky",
+	&"hockey": &"william_tell",
+	&"crag": &"mountain_king",
+	&"rampage": &"overture_1812",
+	&"shroom": &"mozart_40",
+	&"lake": &"moldau",
+	&"rail": &"figaro",
+}
 const SILENT_DB: float = -60.0
 const MIN_SPEED: float = 0.25
 
@@ -141,7 +151,8 @@ func set_arena(id: StringName) -> bool:
 
 ## The track the next round starts with.
 func round_track() -> StringName:
-	if _match_track == &"battle" and _arena_track != &"" and (_streams.has(_arena_track) or not is_node_ready()):
+	var own: bool = _match_track != &"battle" and (_streams.has(_match_track) or not is_node_ready())
+	if not own and _arena_track != &"" and (_streams.has(_arena_track) or not is_node_ready()):
 		return _arena_track
 	return _match_track
 
