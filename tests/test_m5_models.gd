@@ -136,8 +136,9 @@ func _placement() -> void:
 		flag.freeze = true
 		add_child(flag)
 		var cloth: AABB = _bounds(flag)
-		var pole: CylinderShape3D = (flag.get_node(^"Collision") as CollisionShape3D).shape as CylinderShape3D
-		_check(absf(cloth.position.y + pole.height * 0.5) < 0.02 and cloth.end.y > pole.height * 0.5 and cloth.size.y < 2.1 and cloth.position.x > -0.2,
+		var post: CollisionShape3D = flag.get_node(^"Collision") as CollisionShape3D
+		var half: float = (post.shape as CapsuleShape3D).height * 0.5
+		_check(absf(cloth.position.y - post.position.y + half) < 0.02 and cloth.end.y > post.position.y + half and cloth.size.y < 2.1 and cloth.position.x > -0.2,
 			"flag stands on the foot of its collision pole and rises above it %s" % cloth)
 		await _remove(flag)
 

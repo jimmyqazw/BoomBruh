@@ -39,6 +39,9 @@ var pelvis_sway: float = 1.0
 var grip_body: RigidBody3D
 ## Half the width the hands grip grip_body at.
 var grip_width: float = 0.0
+## The middle between the hands, in grip_body's space. Off its centre (a flag's foot) the hands are
+## always drawn on it, with the elbows bent out when it is near.
+var grip_at: Vector3 = Vector3.ZERO
 ## A gripping arm is drawn straight to the grip once it needs this share of its length or more;
 ## closer than that it bends as the physics does.
 const GRIP_STRAIGHT: float = 0.9
@@ -344,6 +347,19 @@ func _draw_arm(index: int) -> Transform3D:
 		if index == upper:
 			return chest * Transform3D(_arm_basis(line, spring), shoulder + line * spring * ARM_TOP)
 		return chest * Transform3D(_arm_basis(line, spring), shoulder + line * spring * (UPPER_LENGTH + ELBOW_TOP))
+	if is_instance_valid(grip_body) and grip_at != Vector3.ZERO and reach.length() > 0.01:
+		var far: float = maxf(reach.length(), absf(UPPER_LENGTH - LOWER_LENGTH) + 0.01)
+		var line: Vector3 = reach.normalized()
+		var before: float = (UPPER_LENGTH * UPPER_LENGTH - LOWER_LENGTH * LOWER_LENGTH + far * far) / (2.0 * far)
+		var aside: Vector3 = Vector3(out, -0.6, 0.0).slide(line).normalized()
+		var elbow_at: Vector3 = shoulder + line * before + aside * sqrt(maxf(UPPER_LENGTH * UPPER_LENGTH - before * before, 0.0))
+		var way: Vector3 = (elbow_at - shoulder).normalized()
+		if index == upper:
+			return chest * Transform3D(_arm_basis(way, 1.0), shoulder + way * ARM_TOP)
+		way = shoulder + reach - elbow_at
+		var length: float = way.length() / LOWER_LENGTH
+		way = way.normalized()
+		return chest * Transform3D(_arm_basis(way, length), elbow_at + way * length * ELBOW_TOP)
 	var pull: float = (bend - joint).length() / maxf((span[5] as Vector3).distance_to(span[4] as Vector3), 0.01)
 	var elbow: Vector3 = _clear(shoulder + (bend - joint).normalized() * UPPER_LENGTH * _reach(pull), out, ARM_THICKNESS)
 	var along: Vector3 = elbow - shoulder
@@ -379,7 +395,9 @@ func _open_elbow(upper: Vector3, forearm: Vector3) -> Vector3:
 func _grip(into: Transform3D, out: float) -> Vector3:
 	if not is_instance_valid(grip_body):
 		return Vector3.ZERO
-	return into * grip_body.global_position + Vector3(grip_width * GRIP_CLOSE * out, 0.0, 0.0)
+	var middle: Vector3 = grip_body.global_position if grip_at == Vector3.ZERO \
+		else grip_body.get_global_transform_interpolated() * grip_at
+	return into * middle + Vector3(grip_width * GRIP_CLOSE * out, 0.0, 0.0)
 
 
 func _reach(pull: float) -> float:

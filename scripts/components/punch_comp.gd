@@ -202,9 +202,7 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 	var entity_id: int = entity.get_instance_id()
 	if _hit_entities.has(entity_id):
 		return
-	var health: HealthComponent = entity.get_node_or_null("Health") as HealthComponent
-	if _usable(health) and health.is_dead:
-		return
+	# A dead body takes punches until it is gone, as in the original (spaz.py HitMessage).
 	_wall_ray.from = chest
 	_wall_ray.to = collider.global_position
 	if not _wall_ray.to.is_finite():
@@ -244,6 +242,8 @@ func _apply_push(body: Node3D) -> void:
 		if not rigid.freeze and is_finite(rigid.mass) and rigid.mass > 0.0 and _impulse > 0.0:
 			rigid.sleeping = false
 			rigid.linear_velocity = _bounded_velocity(_bounded_velocity(rigid.linear_velocity) + push)
+			if rigid is GameFlag:
+				(rigid as GameFlag).knock(_actor.fist_position(), push)
 
 
 func _update_fist() -> void:

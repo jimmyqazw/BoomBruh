@@ -239,7 +239,10 @@ func _apply_blast(target: Node3D, origin: Vector3, data: WeaponResource) -> void
 	var falloff: float = clampf(1.0 - distance / data.explosion_radius, 0.0, 1.0)
 	var damage_falloff: float = data.damage_falloff(distance)
 	if target is RigidBody3D:
-		_apply_impulse(target as RigidBody3D, data.calculate_explosion_impulse(origin, target_position))
+		var push: Vector3 = data.calculate_explosion_impulse(origin, target_position)
+		_apply_impulse(target as RigidBody3D, push)
+		if target is GameFlag:
+			(target as GameFlag).knock(origin, push)
 	var damage: float = maxf(0.0, data.damage) if is_finite(data.damage) else 0.0
 	var stun: float = maxf(0.0, data.stun_amount) if is_finite(data.stun_amount) else 0.0
 	var cause: Node3D = source if is_instance_valid(source) and source != target else null

@@ -229,6 +229,7 @@ func _grab_nearest() -> void:
 	_query.transform = Transform3D(Basis.IDENTITY, center)
 	var nearest: RigidBody3D
 	var best_distance: float = INF
+	var best_dead: bool = false
 	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(_query, 64):
 		var target: RigidBody3D = hit.get("collider") as RigidBody3D
 		if not _usable(target):
@@ -248,8 +249,13 @@ func _grab_nearest() -> void:
 				distance = center.distance_squared_to(target.global_position)
 		elif not (target is BombBase or target.is_in_group(GRABBABLE_GROUP)):
 			continue
-		if distance < best_distance and _available(target) and _grip_clear(target):
+		# Bodies of the dead can be picked up until they are gone, but anything else goes first
+		# (spaz.py PickupMessage: "corpses should have lower priority").
+		var is_corpse: bool = character != null and character.dead
+		var better: bool = distance < best_distance if is_corpse == best_dead else best_dead
+		if (nearest == null or better) and _available(target) and _grip_clear(target):
 			best_distance = distance
+			best_dead = is_corpse
 			nearest = target
 	if not _usable(nearest):
 		return
@@ -333,6 +339,11 @@ func _attach(body: RigidBody3D) -> void:
 	var held_ok: bool
 	if character != null:
 		held_ok = _actor.hold(body, CHARACTER_HOLD_HEIGHT, Vector3.ZERO, Vector3(0.0, 0.0, CHARACTER_HOLD_BACK))
+	elif body is GameFlag:
+		# By the foot, in front of the chest; at rest the pole points ahead, but its own righting
+		# spring is far stronger (flag_node.cc), so it only leans a little that way.
+		held_ok = _actor.hold(body, GameFlag.HOLD_AT.y - GameFlag.HANDLE.y, GameFlag.HANDLE,
+			Vector3(0.0, 0.0, GameFlag.HOLD_AT.z), Basis(Vector3.RIGHT, -PI * 0.5))
 	else:
 		held_ok = _actor.hold(body, position.y, PROP_HANDLE)
 	if not held_ok:
@@ -489,8 +500,7 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 
 func _held_is_available() -> bool:
 	if _usable(_held_ragdoll):
-		var health: HealthComponent = _held_ragdoll.get_node_or_null("../Health") as HealthComponent
-		return _usable(health) and not health.is_dead
+		return true  # Also once dead: the hold ends when the body goes away.
 	var bomb: BombBase = _held as BombBase
 	if _usable(bomb):
 		return bomb.get_fuse_time_left() > 0.0
@@ -511,7 +521,7 @@ func _available(body: RigidBody3D) -> bool:
 	if character == null or character == _actor or character.carried:
 		return false
 	var health: HealthComponent = character.get_node_or_null("Health") as HealthComponent
-	return _usable(health) and not health.is_dead and not health.is_invincible()
+	return _usable(health) and (health.is_dead or not health.is_invincible())
 
 
 ## No wall between the body and the grip point.

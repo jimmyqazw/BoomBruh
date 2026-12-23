@@ -287,8 +287,10 @@ func unignore(body: PhysicsBody3D) -> void:
 
 
 ## Holds `body` overhead with a spring (N:7940-7985). `handle` is the grip point on the held body.
-## `offset` moves the hold point off the torso's vertical axis (torso space).
-func hold(body: RigidBody3D, height: float, handle: Vector3, offset: Vector3 = Vector3.ZERO) -> bool:
+## `offset` moves the hold point off the torso's vertical axis (torso space); `turn` is how the held
+## body rests, seen from the torso.
+func hold(body: RigidBody3D, height: float, handle: Vector3, offset: Vector3 = Vector3.ZERO,
+		turn: Basis = Basis.IDENTITY) -> bool:
 	if not is_instance_valid(body) or not body.is_inside_tree() or _states.is_empty():
 		return false
 	release_held()
@@ -298,7 +300,8 @@ func hold(body: RigidBody3D, height: float, handle: Vector3, offset: Vector3 = V
 		var grip: float = _grip_width(body)
 		visual.grip_body = body if grip > 0.0 else null
 		visual.grip_width = grip
-	_hold_joint = _raw_joint(parts[Part.TORSO].get_rid(), Transform3D(Basis.IDENTITY, Vector3(0.0, height, 0.0) + handle + offset),
+		visual.grip_at = _grip_at(body)
+	_hold_joint = _raw_joint(parts[Part.TORSO].get_rid(), Transform3D(turn, Vector3(0.0, height, 0.0) + handle + offset),
 		body.get_rid(), Transform3D(Basis.IDENTITY, handle))
 	_set_linear(_hold_joint, config.hold_linear)
 	_set_angular(_hold_joint, config.hold_angular)
@@ -319,8 +322,15 @@ func is_holding() -> bool:
 	return _hold_joint.is_valid() and is_instance_valid(_held)
 
 
-## Half the width the hands grip a held character part at, or 0 for anything else.
+## The middle between the gripping hands, in the held body's space.
+func _grip_at(body: RigidBody3D) -> Vector3:
+	return GameFlag.GRIP if body is GameFlag else Vector3.ZERO
+
+
+## Half the width the hands grip a held character part or a flag's foot at, or 0 for anything else.
 func _grip_width(body: RigidBody3D) -> float:
+	if body is GameFlag:
+		return GameFlag.GRIP_WIDTH
 	var owner: SpazBody = SpazBody.of(body)
 	if owner == null:
 		return 0.0
@@ -1040,7 +1050,7 @@ func _update_arms(torso_at: Transform3D, out: bool, moving: bool) -> void:
 			# A held character part: the hands take its two sides as the holder sees them (a head turns
 			# freely, so its own axes would send the hands anywhere), and reach harder. The original's
 			# long drawn arms touch what they hold; the plush characters' short ones need the stretch.
-			var centre: Vector3 = held_at.origin
+			var centre: Vector3 = held_at * _grip_at(_held)
 			left = centre + _v(grip, 0.0, 0.0)  # the left side is -x (see _v)
 			right = centre + _v(-grip, 0.0, 0.0)
 			gain = config.hold_hands * Vector2(config.hold_reach_scale, 1.0)
