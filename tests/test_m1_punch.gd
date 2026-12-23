@@ -222,6 +222,29 @@ func _targets_and_lifecycle() -> void:
 	_check(_hits.is_empty() and prop.linear_velocity.z < -0.5 * MovementComponent.DEFAULT_FEEL.punch_base_impulse,
 		"punch bats a bomb-class body away")
 	await _reset()
+	# As in the original a real bomb on the floor flies off, much faster from a run, with its fuse still lit.
+	var flown: Array[float] = []
+	for speed: float in [0.0, MovementComponent.DEFAULT_FEEL.punch_full_speed]:
+		attacker = _actor(Vector3(0.0, 0.52, 0.0))
+		await _steps(30)
+		var bomb: BombBase = (load("res://scenes/weapons/bomb_basic.tscn") as PackedScene).instantiate() as BombBase
+		bomb.position = Vector3(attacker.global_position.x, 0.31, attacker.global_position.z - 0.7)
+		_fixtures.add_child(bomb)
+		_focus = bomb
+		await _steps(6)
+		for part: RigidBody3D in attacker.parts:
+			part.linear_velocity = Vector3(0.0, 0.0, -speed)
+		(attacker.get_node("Punch") as PunchComponent).try_punch()
+		var fastest: float = 0.0
+		for step: int in 40:
+			await _steps(1)
+			if is_instance_valid(bomb):
+				fastest = maxf(fastest, -bomb.linear_velocity.z)
+		flown.append(fastest if is_instance_valid(bomb) and bomb.get_fuse_time_left() > 0.0 else 0.0)
+		await _reset()
+	_check(flown[0] > MovementComponent.DEFAULT_FEEL.punch_base_impulse and flown[1] > 2.0 * flown[0]
+		and flown[1] <= PunchComponent.BOMB_MAX_SPEED and flown[1] > MovementComponent.DEFAULT_FEEL.punch_run_impulse,
+		"a punched bomb flies off faster than a person would, and far faster from a run (%.1f / %.1f m/s)" % [flown[0], flown[1]])
 
 	attacker = _actor(Vector3(0.0, 0.52, 0.0))
 	victim = _actor(Vector3(0.0, 0.52, -0.8))

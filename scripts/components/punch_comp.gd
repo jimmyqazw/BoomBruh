@@ -18,6 +18,12 @@ const FIST_DROP: Vector3 = Vector3(0.0, -0.1, 0.0)
 const PUNCH_WEAPON_ID: StringName = &"punch"
 ## Below this fist speed (m/s) a hit goes the way the punch was thrown.
 const SWEEP_SPEED: float = 1.0
+## Speed (m/s) a bomb gains per point of punch damage. The original gives bombs and characters the
+## same force for one 8 ms step (rigid_body.cc ApplyImpulse: 1.8 x magnitude); damage is 0.22 x 5 x
+## that magnitude out of 1000, and a bomb weighs 0.565 kg: 10 / 1.1 x 1.8 x 0.008 / 0.565.
+const BOMB_SPEED_PER_DAMAGE: float = 0.232
+## Fastest a bomb flies or spins (prop_node.cc: max_speed 20 m/s, 20 rad/s).
+const BOMB_MAX_SPEED: float = 20.0
 
 @export var feel_config: FeelConfig
 
@@ -215,7 +221,10 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 	_damage = maxf(_damage, _thrown.x)
 	_stun = maxf(_stun, _thrown.y)
 	_impulse = maxf(_impulse, _thrown.z)
-	_apply_push(entity)
+	if (collider.collision_layer & BOMB_LAYER) != 0 and entity is RigidBody3D:
+		_bat_bomb(entity as RigidBody3D)
+	else:
+		_apply_push(entity)
 	# Punches bat bombs away. Their fuse continues to own detonation, except bombs that react to
 	# punches themselves (impact bombs and land mines, as in the original).
 	if (collider.collision_layer & BOMB_LAYER) == 0:
@@ -244,6 +253,27 @@ func _apply_push(body: Node3D) -> void:
 			rigid.linear_velocity = _bounded_velocity(_bounded_velocity(rigid.linear_velocity) + push)
 			if rigid is GameFlag:
 				(rigid as GameFlag).knock(_actor.fist_position(), push)
+
+
+## Bats a bomb away the way the fist moves. Bombs are light, so they fly much farther than a
+## character hit by the same punch, and a hit above their middle sets them spinning.
+func _bat_bomb(bomb: RigidBody3D) -> void:
+	if bomb.freeze or _damage <= 0.0:
+		return
+	var sweep: Vector3 = _actor.fist_velocity()
+	var way: Vector3 = _forward
+	if sweep.is_finite() and Vector2(sweep.x, sweep.z).length() > SWEEP_SPEED:
+		way = sweep.normalized()
+	# The original doubles the vertical part; a fist on its way down must not nail the bomb down.
+	way.y = maxf(way.y, 0.12) * 2.0
+	var push: Vector3 = way * _damage * BOMB_SPEED_PER_DAMAGE
+	bomb.sleeping = false
+	bomb.linear_velocity = (_bounded_velocity(bomb.linear_velocity) + push).limit_length(BOMB_MAX_SPEED)
+	var arm: Vector3 = _actor.fist_position() - bomb.global_position
+	if arm.is_finite():
+		# A solid sphere of the bomb's radius (0.3 m): spin = arm x push / (0.4 r^2).
+		var spin: Vector3 = bomb.angular_velocity + arm.limit_length(0.3).cross(push) / 0.036
+		bomb.angular_velocity = spin.limit_length(BOMB_MAX_SPEED)
 
 
 func _update_fist() -> void:

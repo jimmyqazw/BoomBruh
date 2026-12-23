@@ -47,14 +47,14 @@
 			"label": "丟多遠",
 			"file": "config/feel_config.tres",
 			"key": "throw_speed",
-			"value": 4.43,
+			"value": 5.9,
 			"original": 7.39
 		},
 		"idle_throw_speed": {
 			"label": "不按方向時丟多遠",
 			"file": "config/feel_config.tres",
 			"key": "idle_throw_speed",
-			"value": 2.24,
+			"value": 3.1,
 			"original": 3.73
 		},
 		"throw_velocity_inherit_ratio": {
@@ -68,14 +68,14 @@
 			"label": "拿起馬上丟保留多少水平速度",
 			"file": "config/feel_config.tres",
 			"key": "quick_throw_min_ratio",
-			"value": 0.42,
+			"value": 1.0,
 			"original": 0.72
 		},
 		"quick_throw_lift_speed": {
 			"label": "拿起馬上丟額外往上衝多快",
 			"file": "config/feel_config.tres",
 			"key": "quick_throw_lift_speed",
-			"value": 2.4,
+			"value": 3.6,
 			"original": 4.8
 		},
 		"punch_run_impulse": {
@@ -89,7 +89,7 @@
 			"label": "鏡頭貼多近（越小人越大，原版 5）",
 			"file": "config/feel_config.tres",
 			"key": "camera_aoi_radius",
-			"value": 2.8,
+			"value": 3.4,
 			"original": 5.0
 		},
 		"camera_distance": {
@@ -100,8 +100,9 @@
 			"original": 1.0
 		}
 	},
-	"saved_at": "2026-12-22 01:45:48",
+	"saved_at": "2026-12-23 16:30:00",
 	"last_change": [
-		"鏡頭關注半徑 3.5 → 2.8、鏡頭距離 1 → 0.75（更近、更跟著玩家 1）"
+		"鏡頭關注半徑 2.8 → 3.4（畫面拉遠）",
+		"丟炸彈力道加大：丟多遠 4.43 → 5.9、不按方向 2.24 → 3.1、拿起馬上丟 0.42 → 1.0、額外往上衝 2.4 → 3.6"
 	]
 }
