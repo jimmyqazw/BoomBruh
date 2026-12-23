@@ -98,6 +98,10 @@ func _physics_process(delta: float) -> void:
 	input.release_all()
 	if guide.is_valid() and bool(guide.call(self)):
 		return
+	var out: Vector2 = senses.escape(actor)
+	if not out.is_zero_approx():
+		_flee(out)
+		return
 	if dodge_bombs:
 		var danger: BombBase = senses.threat(actor, carry.held_body())
 		if danger != null:
@@ -107,6 +111,13 @@ func _physics_process(delta: float) -> void:
 	enemy = senses.target(actor)
 	if AIPerception.live(enemy):
 		profile.decide(self, AIPerception.flat(enemy.global_position - actor.global_position))
+
+## Out of an arena hazard's way: straight off, past whatever blocks it, since staying is worse than any wall.
+func _flee(away: Vector2) -> void:
+	if not steer(away, 1.0, true):
+		input.set_move(away.normalized())
+		input.set_run(1.0)
+
 
 func steer(desired: Vector2, strength: float, run: bool = false) -> bool:
 	if desired.is_zero_approx() or not desired.is_finite() or not is_finite(strength):

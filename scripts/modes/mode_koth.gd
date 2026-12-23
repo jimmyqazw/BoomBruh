@@ -78,3 +78,10 @@ func tick(delta: float) -> void:
 
 func hud_text() -> String:
 	return "CONTESTED" if contested else "HOLD THE HILL %d s" % rule.target_score
+
+
+func hud_targets() -> Dictionary[Node3D, Color]:
+	var out: Dictionary[Node3D, Color] = {}
+	if is_instance_valid(_zone):
+		out[_zone] = director.teams.team_color(owner_team) if owner_team > 0 and is_instance_valid(director) else NEUTRAL_COLOR
+	return out

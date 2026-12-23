@@ -1,9 +1,11 @@
 {
  "source": "project co-op list: the six T-406 wave levels, rated with stars like coopscore.py",
+ "title": "合作關卡",
  "series": "coop",
  "skipped_types": [],
  "games": [
   {
+   "title": "猛攻・新手",
    "mode": "res://config/waves/onslaught_rookie.tres",
    "arena": "football",
    "team_mode": true,
@@ -11,6 +13,7 @@
    "options": {}
   },
   {
+   "title": "猛攻・高手",
    "mode": "res://config/waves/onslaught_pro.tres",
    "arena": "shroom",
    "team_mode": true,
@@ -18,6 +21,7 @@
    "options": {}
   },
   {
+   "title": "猛攻・超級",
    "mode": "res://config/waves/onslaught_uber.tres",
    "arena": "football",
    "team_mode": true,
@@ -25,6 +29,7 @@
    "options": {}
   },
   {
+   "title": "守門・新手",
    "mode": "res://config/waves/runaround_rookie.tres",
    "arena": "football",
    "team_mode": true,
@@ -32,6 +37,7 @@
    "options": {}
   },
   {
+   "title": "守門・高手",
    "mode": "res://config/waves/runaround_pro.tres",
    "arena": "football",
    "team_mode": true,
@@ -39,6 +45,7 @@
    "options": {}
   },
   {
+   "title": "守門・超級",
    "mode": "res://config/waves/runaround_uber.tres",
    "arena": "football",
    "team_mode": true,

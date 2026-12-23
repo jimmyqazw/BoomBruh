@@ -372,6 +372,20 @@ def build_sfx() -> None:
     thump = mul(lowpass(noise(0.9, shot), lambda t: 1500.0 - 1400.0 * min(t, 1.0)), exp_env(int(0.9 * SR), 0.10, 0.001))
     body = mul(tone(lambda t: 44.0 + 95.0 * math.exp(-t * 16.0), 0.9), exp_env(int(0.9 * SR), 0.20, 0.002))
     sfx("cannon_1", mix(add([v * 0.4 for v in crack], thump, body), mul(lowpass(noise(0.6, shot), 600.0), exp_env(int(0.6 * SR), 0.18, 0.01)), 0.16, 0.25))
+    rail = random.Random(527)                           # T-527 railway: crossing bell (two strikes, loops), horn, passing train
+    def strike(f: float) -> list[float]:
+        n = int(0.5 * SR)
+        return add(*[mul(tone(f * k, 0.5), exp_env(n, t, 0.001)) for k, t in ((1.0, 0.22), (2.76, 0.08), (5.4, 0.03))])
+    sfx("rail_bell_1", fade_edges(mix(mix(silence(0.84), strike(1320.0), 0.0, 0.8), strike(1320.0), 0.42, 0.8), 0.002), -7.0)
+    blow = env(int(1.1 * SR), 0.05, 0.12, 1.0, 0.25)
+    horn = add(*[lowpass(tone(f, 1.1, "saw"), 1400.0) for f in (277.0, 349.0, 415.0)])
+    sfx("rail_horn_1", mul(horn, blow), -3.0)
+    n = int(2.6 * SR); swell = [math.sin(math.pi * i / n) ** 1.5 for i in range(n)]
+    rumble = mul(lowpass(noise(2.6, rail), 180.0), swell)
+    for k in range(10):                                 # wheels on the rail joints, pairs a car length apart
+        at = 0.25 + 0.21 * k + (0.06 if k % 2 else 0.0)
+        mix(rumble, mul(lowpass(noise(0.05, rail), 900.0), exp_env(int(0.05 * SR), 0.012)), at, 0.5 * math.sin(math.pi * at / 2.6))
+    sfx("rail_pass_1", rumble, -3.0)
     write_credits("sfx", SFX_FILES, "音效（T-604）")
 
 

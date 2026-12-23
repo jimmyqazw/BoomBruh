@@ -1,5 +1,6 @@
 {
  "source": "bascenev1/_playlist.py get_default_free_for_all_playlist (BombSquad 1.8.11)",
+ "title": "混戰輪替",
  "series": "ffa",
  "skipped_types": [
   "ChosenOneGame@Monkey Face",

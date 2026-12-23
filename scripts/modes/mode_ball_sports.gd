@@ -231,3 +231,10 @@ func _touched_by(node: Node) -> void:
 
 func hud_text() -> String:
 	return "TO %d" % rule.target_score
+
+
+func hud_targets() -> Dictionary[Node3D, Color]:
+	var out: Dictionary[Node3D, Color] = {}
+	if is_instance_valid(ball):
+		out[ball] = Color(0.96, 0.94, 0.88)
+	return out

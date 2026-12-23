@@ -57,7 +57,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	_teardown()
+	# Leaving the tree may be the game quitting: free the match now, while its world and physics still exist.
+	# Queued, it would be deleted after them, and its characters' joints and bodies could not be freed.
+	_teardown(true)
 
 
 ## Reads a playlist JSON; false (and an empty list) when it is missing or has no usable game.
@@ -334,7 +336,7 @@ func _physics_process(delta: float) -> void:
 		next_game()
 
 
-func _teardown() -> void:
+func _teardown(now: bool = false) -> void:
 	if is_instance_valid(director):
 		if director.round_finished.is_connected(_on_round_finished):
 			director.round_finished.disconnect(_on_round_finished)
@@ -342,7 +344,10 @@ func _teardown() -> void:
 		var parent: Node = director.get_parent()
 		if parent != null:
 			parent.remove_child(director)
-		director.queue_free()
+		if now:
+			director.free()
+		else:
+			director.queue_free()
 	director = null
 	_members.clear()
 
@@ -370,6 +375,13 @@ func record_coop_score(level: String, score: int) -> Dictionary:
 	_save_scores(table)
 	return {"rank": rank, "total": scores.size(), "rating": value, "stars": AwardCalc.stars(value),
 		"best_rating": float(entry["rating"]), "best_stars": AwardCalc.stars(float(entry["rating"]))}
+
+
+## The best stars earned on a co-op level (its mode file), for the menus.
+static func best_stars(level: String, path: String = "user://coop_scores.json") -> int:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	var entry: Variant = (parsed as Dictionary).get(level) if parsed is Dictionary else null
+	return AwardCalc.stars(float((entry as Dictionary).get("rating", 0.0))) if entry is Dictionary else 0
 
 
 func _load_scores() -> Dictionary:

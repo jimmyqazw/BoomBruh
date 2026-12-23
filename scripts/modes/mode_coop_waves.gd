@@ -20,13 +20,24 @@ extends GameMode
 ## 2 + starting players seconds. Bonuses: time 150 shrinking int(x 0.91) per second, perfect wave
 ## sum(points_mult x 5) without leaks, completion 200 plus 30 per life left.
 ##
+## Survival (endless Onslaught, PO 2026-12-22): every wave is drawn as the original's endless preset
+## does (_generate_random_wave): 3N - 2 points of bots, 1 + N/3 to N + 1 of them (at most 10), tiers up to
+## 4 from wave 7, harder classes added to the pool from waves 6, 8, 11 and 14. There is no last wave: the
+## round ends when every player is down, the score and the wave reached are the result. Traps grow too:
+## from wave 2 one more land mine lies on the arena each wave, up to 12 (the project's own addition).
+##
 ## The original maps (Courtyard, Tower D) are not in the project: the JSON places their points on
 ## Football Stadium; Onslaught Pro uses its original angle ring on Doom Shroom.
 
 const KINDS_FILE: String = "res://config/waves/bot_kinds.json"
 const BOT_TEAM: int = 99
 const AIM_INPUT: float = AIBrain.AIM_INPUT
-const WARNING_COLOR: Color = Color(1.0, 0.5, 0.1, 0.5)
+## Enemies wear the fourth team colour (gold), so the light under them is unlike the players' blue and still
+## shows on the red felt of Doom Shroom.
+const ENEMY_TEAM_COLOUR: int = 4
+const SPAWN_MARK: Texture2D = preload("res://assets/ui/spawn_mark.png")
+## Loaded when first laid, not preloaded: the land mine power-up loads the same scene.
+const MINE_PATH: String = "res://scenes/weapons/bomb_mine.tscn"
 
 var variant: StringName = &"onslaught"
 var waves: Array = []
@@ -38,6 +49,9 @@ var bots_killed: int = 0
 var victory: bool = false
 var defeat: bool = false
 var time_bonus: int = 0
+## Survival: the wave drawn for the current wave number, and the best wave cleared.
+var best_wave: int = 0
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var _data: Dictionary = {}
 var _kinds: Dictionary = {}
@@ -57,6 +71,7 @@ var _hurt: Dictionary[int, bool] = {}
 var _initial_players: int = 1
 var _warning_material: StandardMaterial3D
 var _decision: StringName = &""
+var _mines: Array[WeakRef] = []
 
 
 class BotRecord extends RefCounted:
@@ -82,10 +97,14 @@ func setup() -> void:
 	_initial_players = clampi(director.teams.members.size(), 1, 4)
 	var table: Dictionary = _data.get("waves_by_players", {}) as Dictionary
 	waves = table.get(str(_initial_players), []) as Array
+	if variant == &"survival":
+		rng.seed = rule.option_int(&"seed", 0, 0, 2147483647) if rule.option_int(&"seed", 0, 0, 2147483647) != 0 else randi()
 	_warning_material = StandardMaterial3D.new()
 	_warning_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_warning_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_warning_material.albedo_color = WARNING_COLOR
+	_warning_material.albedo_texture = SPAWN_MARK
+	_warning_material.albedo_color = Color(1.0, 1.0, 1.0, 0.9)
+	_warning_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	EventBus.entity_damaged.connect(_on_damaged)
 
 
@@ -123,9 +142,11 @@ func round_started() -> void:
 	_respawn_wave.clear()
 	_hurt.clear()
 	_decision = &""
+	best_wave = 0
+	_mines.clear()
 	# Optional later start (testing, measurements): waves before it are skipped without bonuses.
-	wave_number = rule.option_int(&"start_wave", 1, 1, maxi(1, waves.size())) - 1
-	if waves.is_empty():
+	wave_number = rule.option_int(&"start_wave", 1, 1, 999 if endless() else maxi(1, waves.size())) - 1
+	if waves.is_empty() and not endless():
 		_finish(false)
 
 
@@ -146,7 +167,7 @@ func spawn_point(_member: TeamManager.Member) -> Vector3:
 
 func on_member_died(member: TeamManager.Member, _killer: TeamManager.Member, _suicide: bool) -> void:
 	_hurt[member.id] = true
-	if variant != &"onslaught" or _game_over:
+	if variant == &"runaround" or _game_over:
 		return
 	var later: int = 1 if wave_number < 10 else (2 if wave_number < 15 else 3)
 	_respawn_wave[member.id] = maxi(2, wave_number + later)
@@ -198,7 +219,9 @@ func _update_waves() -> void:
 		return
 	_can_end_wave = false
 	_time_bonus_ticking = false
-	var won: bool = wave_number == waves.size()
+	var won: bool = not endless() and wave_number == waves.size()
+	if endless() and wave_number > 0:
+		best_wave = maxi(best_wave, wave_number)
 	# Original pacing: 4 s before a victory, +1 s for each bonus paid out.
 	var base_delay: float = 4.0 if won else 0.0
 	if time_bonus > 0:
@@ -241,9 +264,11 @@ func _award_flawless() -> bool:
 
 
 func _start_wave() -> void:
-	if _game_over or wave_number < 1 or wave_number > waves.size():
+	if _game_over or wave_number < 1 or (not endless() and wave_number > waves.size()):
 		return
-	var entries: Array = waves[wave_number - 1] as Array
+	var entries: Array = random_wave(wave_number) if endless() else waves[wave_number - 1] as Array
+	if endless():
+		_lay_mines(mines_for(wave_number))
 	if variant == &"runaround":
 		_setup_runaround(entries)
 	else:
@@ -328,18 +353,19 @@ func _queue_bot(after: float, kind: String, at: Vector3, walker: bool, lane: flo
 
 
 func _warning(at: Vector3) -> MeshInstance3D:
+	# A stitched felt ring on the floor (tools/blender/ui_build.py), breathing until the enemy comes.
 	var disc: MeshInstance3D = MeshInstance3D.new()
-	var mesh: CylinderMesh = CylinderMesh.new()
-	mesh.top_radius = 0.5
-	mesh.bottom_radius = 0.5
-	mesh.height = 0.02
-	mesh.radial_segments = 12
-	mesh.rings = 1
+	var mesh: PlaneMesh = PlaneMesh.new()
+	mesh.size = Vector2(1.2, 1.2)
 	mesh.material = _warning_material
 	disc.mesh = mesh
 	disc.name = "SpawnWarning"
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(disc)
-	disc.global_position = at + Vector3.DOWN * 0.6
+	disc.global_position = at + Vector3.DOWN * 0.62
+	var breath: Tween = disc.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	breath.tween_property(disc, ^"scale", Vector3.ONE * 0.86, 0.55)
+	breath.tween_property(disc, ^"scale", Vector3.ONE, 0.55)
 	return disc
 
 
@@ -357,6 +383,7 @@ func _spawn_bot(kind_name: String, at: Vector3, walker: bool, lane: float, warni
 		return
 	bot.name = "%s_%d" % [kind_name, bots_spawned]
 	bot.set_meta(TeamManager.TEAM_META, BOT_TEAM)
+	bot.body_color = director.teams.team_color(ENEMY_TEAM_COLOUR)
 	bots_spawned += 1
 	var record: BotRecord = BotRecord.new()
 	record.body = weakref(bot)
@@ -454,15 +481,182 @@ func decide_winners() -> Array[int]:
 	return winners
 
 
+## Co-op has no other team to win: the ribbon says how it went, survival how far it got.
+func result_text(_winners: Array[int]) -> String:
+	if endless():
+		return "WAVE %d" % maxi(wave_number, 1)
+	return "VICTORY!" if victory else "DEFEAT"
+
+
 func time_up() -> void:
 	_finish(false)
 
 
 func hud_text() -> String:
-	var text: String = "WAVE %d/%d" % [wave_number, waves.size()]
+	var text: String = ("WAVE %d" % wave_number) if endless() else "WAVE %d/%d" % [wave_number, waves.size()]
 	if variant == &"runaround":
 		text += "   LIVES %d" % lives
 	return text
+
+
+# --- Survival ------------------------------------------------------------------------------------
+
+func endless() -> bool:
+	return variant == &"survival"
+
+
+## The bots of wave `number`, in the order and at the angles the original's endless preset uses.
+func random_wave(number: int) -> Array:
+	var n: int = maxi(1, number)
+	var target: int = 3 * n - 2
+	var fewest: int = mini(1 + n / 3, 10)
+	var most: int = mini(10, n + 1)
+	var top: int = 1 if n <= 2 else (2 if n == 3 else (3 if n <= 6 else 4))
+	var tiers: Dictionary[int, Array] = {}
+	var pool: Array = (_data.get("pool", []) as Array).duplicate()
+	var extra: Dictionary = _data.get("pool_from_wave", {}) as Dictionary
+	for from: Variant in extra:
+		if n >= int(str(from)):
+			pool.append_array(extra[from] as Array)
+	for name: Variant in pool:
+		var points: int = clampi(int(_kind(str(name)).get("points", 1)), 1, 4)
+		if not tiers.has(points):
+			tiers[points] = []
+		tiers[points].append(str(name))
+	var groups: Array = _distribution(target, fewest, most, 3, top, tiers)
+	var angles: Array = _data.get("base_angles", [130, 210, 20, -30]) as Array
+	var angle: float = float(angles[rng.randi_range(0, angles.size() - 1)]) + (0.5 - rng.randf()) * 20.0
+	var entries: Array = []
+	for group: Array in groups:
+		if group.is_empty():
+			continue
+		var names: Array[String] = []
+		for pair: Array in group:
+			for count: int in int(pair[1]):
+				var choices: Array = tiers.get(int(pair[0]), tiers.get(1, ["BomberBot"])) as Array
+				names.append(str(choices[rng.randi_range(0, choices.size() - 1)]))
+		var spacing: float = [10.0, 10.0, 10.0, 10.0, 10.0, 20.0, 20.0, 20.0, 20.0, 40.0][rng.randi_range(0, 9)]
+		if rng.randf() < 0.7:  # split: every other bot from the front, so the two halves meet round the ring
+			var split: Array[String] = []
+			for i: int in names.size():
+				if i % 2 == 0:
+					split.append(names[i])
+				else:
+					split.push_front(names[i])
+			names = split
+		for name: String in names:
+			angle += spacing * 0.5
+			entries.append({"bot": name, "angle": angle})
+			angle += spacing * 0.5
+		angle += 40.0 if rng.randf() < 0.5 else 80.0
+	if entries.is_empty():
+		entries.append({"bot": "BomberBot", "angle": angle})
+	return entries
+
+
+## The original's _get_distribution: groups of [points, count] adding up to `target` points with
+## `fewest`..`most` bots, values from 1 to `top`.
+func _distribution(target: int, fewest: int, most: int, count: int, top: int, tiers: Dictionary[int, Array]) -> Array:
+	var groups: Array = []
+	for i: int in count:
+		groups.append([])
+	for step: int in 10 + 2 * most:
+		var value: int = rng.randi_range(1, top)
+		if not tiers.has(value):
+			continue
+		var group: Array = groups[rng.randi_range(0, count - 1)]
+		var points: int = 0
+		var bots: int = 0
+		for each: Array in groups:
+			for pair: Array in each:
+				points += int(pair[0]) * int(pair[1])
+				bots += int(pair[1])
+		var room: int = mini(most - bots, (target - points) / value)
+		if room > 0:
+			var size: int = rng.randi_range(1, 6) if group.is_empty() else 2 * rng.randi_range(1, 3)
+			group.append([value, mini(size, room)])
+			points += value * mini(size, room)
+			bots += mini(size, room)
+		if points < target:
+			continue
+		if rng.randf() < 0.2:
+			_drop(groups, 0)
+		elif bots < fewest:
+			_drop(groups, 1)
+		elif bots > most:
+			_drop(groups, -1)
+		else:
+			break
+	return groups
+
+
+## Removes one [points, count] entry: any (0), the highest valued (1) or the lowest (-1).
+func _drop(groups: Array, which: int) -> void:
+	var best: Array = []
+	for group: Array in groups:
+		for i: int in group.size():
+			var value: int = int((group[i] as Array)[0])
+			if best.is_empty() or which == 0 and rng.randf() < 0.5 or which > 0 and value > int(best[2]) or which < 0 and value < int(best[2]):
+				best = [group, i, value]
+	if not best.is_empty():
+		(best[0] as Array).remove_at(int(best[1]))
+
+
+## How many mines should lie on the arena in wave `number`.
+func mines_for(number: int) -> int:
+	var setup: Dictionary = _data.get("mines", {}) as Dictionary
+	var from: int = int(setup.get("from_wave", 2))
+	if number < from:
+		return 0
+	return clampi((number - from + 1) * int(setup.get("per_wave", 1)), 0, int(setup.get("most", 12)))
+
+
+func live_mines() -> Array[BombMine]:
+	var found: Array[BombMine] = []
+	for ref: WeakRef in _mines:
+		var mine: BombMine = ref.get_ref() as BombMine
+		if is_instance_valid(mine) and mine.is_inside_tree() and not mine.is_queued_for_deletion():
+			found.append(mine)
+	return found
+
+
+## Tops the mines on the floor up to `wanted`, on the bots' ring and inside it, clear of the players.
+func _lay_mines(wanted: int) -> void:
+	var lying: Array[BombMine] = live_mines()
+	_mines.clear()
+	for mine: BombMine in lying:
+		_mines.append(weakref(mine))
+	var clear: float = float((_data.get("mines", {}) as Dictionary).get("clear_of_players", 2.5))
+	var radius: Array = _data.get("angle_radius", [6.0, 6.0]) as Array
+	for i: int in maxi(0, wanted - lying.size()):
+		for attempt: int in 8:
+			var angle: float = rng.randf() * TAU
+			var reach: float = sqrt(rng.randf_range(0.05, 0.9))
+			var at: Vector3 = _ground(director.arena_centre() + Vector3(sin(angle) * float(radius[0]), 0.0, cos(angle) * float(radius[1])) * reach)
+			if _near_player(at, clear) or _near_mine(at, 1.2):
+				continue
+			var mine: BombMine = (load(MINE_PATH) as PackedScene).instantiate() as BombMine
+			add_child(mine)
+			mine.global_position = at + Vector3.DOWN * 0.55
+			for look: Node in mine.find_children("*", "GeometryInstance3D", true, false):
+				(look as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_mines.append(weakref(mine))
+			break
+
+
+func _near_player(at: Vector3, reach: float) -> bool:
+	for member: TeamManager.Member in director.teams.members:
+		var body: SpazBody = member.actor()
+		if body != null and body.global_position.distance_to(at) < reach:
+			return true
+	return false
+
+
+func _near_mine(at: Vector3, reach: float) -> bool:
+	for mine: BombMine in live_mines():
+		if mine.global_position.distance_to(at) < reach:
+			return true
+	return false
 
 
 # --- Positions -----------------------------------------------------------------------------------

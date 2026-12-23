@@ -18,3 +18,11 @@
 | `voice_hurt_heavy.wav` | 被重擊時的叫聲（扣血達一半以上） | [Freesound 416838](https://freesound.org/people/tonsil5/sounds/416838/)，tonsil5，"Grunt2 - Death Pain.wav"（同上處理） | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
 | `explosion_boom.wav` | 炸彈爆炸 | [Freesound 587183](https://freesound.org/people/derplayer/sounds/587183/)，derplayer，"explosion_03.wav"（高品質試聽 MP3 轉成單聲道；裁掉開頭空白，1.6 秒剪短成 0.75 秒並淡出，平均音量約 −15 dB，比叫聲大） | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
 | `fuse_sparkler.wav` | 炸彈引信燃燒（循環） | [Freesound 870291](https://freesound.org/people/funkysandwich/sounds/870291/)，funkysandwich，"sparkler_loop1"（高品質試聽 MP3 轉成單聲道；250 Hz 高通、壓縮動態，頭尾交叉淡化成 2.98 秒無縫循環，平均音量約 −24 dB） | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) |
+
+## 程式合成（鐵軌場地，T-527）
+
+| 檔名 | 用途 | 來源 | 授權 |
+| :--- | :--- | :--- | :--- |
+| `rail_bell_1.wav` | 火車進站鈴聲 | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
+| `rail_horn_1.wav` | 火車鳴笛 | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
+| `rail_pass_1.wav` | 火車通過聲 | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |

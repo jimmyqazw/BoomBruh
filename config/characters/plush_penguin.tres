@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CharacterEntry" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/character_entry.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/character_portraits/plush_penguin.png" id="1_fl4pa"]
+
+[resource]
+script = ExtResource("1")
+character_id = &"plush_penguin"
+display_name = "布偶企鵝"
+model_path = "res://assets/models/characters/plush_penguin/plush_penguin.glb"
+portrait = ExtResource("1_fl4pa")
+order = 20

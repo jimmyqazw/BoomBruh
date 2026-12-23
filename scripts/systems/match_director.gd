@@ -34,6 +34,8 @@ const SELF_HIT: int = -1
 @export var score_label: Label
 @export var banner_label: Label
 
+var _mode_line: String = ""
+
 var spawn_registry: ArenaRegistry
 var teams: TeamManager
 var mode: GameMode
@@ -192,6 +194,11 @@ func round_seconds() -> float:
 	return _round_elapsed
 
 
+## Seconds left in the current state (the countdown before a round, the end delay, the results).
+func state_time_left() -> float:
+	return maxf(_state_left, 0.0)
+
+
 # --- Round flow ---------------------------------------------------------------------------------
 
 ## The deciding event happened. The result is published after the rule's end delay; calling
@@ -276,7 +283,8 @@ func _finish() -> void:
 		var names: PackedStringArray = []
 		for winner: int in winners:
 			names.append(teams.team_name(winner))
-		banner_label.text = "DRAW" if names.is_empty() else "%s WINS!" % " & ".join(names)
+		var own: String = mode.result_text(winners) if is_instance_valid(mode) else ""
+		banner_label.text = own if not own.is_empty() else ("DRAW" if names.is_empty() else "%s WINS!" % " & ".join(names))
 		banner_label.show()
 
 
@@ -292,6 +300,11 @@ func _physics_process(delta: float) -> void:
 				_play()
 		State.PLAYING, State.ENDING:
 			_round_elapsed += step
+			# Modes without a clock (survival) still change their line: the wave, the lives.
+			var line: String = mode.hud_text() if is_instance_valid(mode) else ""
+			if line != _mode_line:
+				_mode_line = line
+				_update_hud()
 			_check_bounds()
 			if state == State.PLAYING and _time_left > 0.0:
 				_time_left = maxf(0.0, _time_left - step)

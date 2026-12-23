@@ -130,6 +130,9 @@ var _states: Array[PhysicsDirectBodyState3D] = []
 var _joints: Array[RID] = []
 var _ik_rest: Array[Basis] = []
 var _stand: RID
+## The world the joints live in. A body deleted after its world is gone (a match still queued for deletion when the
+## game quits) must not touch them: the physics space went with the world, and freeing them then crashes.
+var _world: WeakRef
 var _direction: Vector2 = Vector2.ZERO
 var _diff: Vector2 = Vector2.ZERO
 var _diff_soft: Vector2 = Vector2.ZERO
@@ -212,6 +215,10 @@ func _ready() -> void:
 		velocity = _start_velocity
 
 
+func _enter_tree() -> void:
+	_world = weakref(get_world_3d())
+
+
 func _exit_tree() -> void:
 	if is_queued_for_deletion():
 		_free_server_objects()
@@ -223,6 +230,13 @@ func _notification(what: int) -> void:
 
 
 func _free_server_objects() -> void:
+	if _world != null and _world.get_ref() == null:
+		# Quitting: the world and its physics space are already freed; the server reclaims the rest at exit.
+		_joints.clear()
+		_stand = RID()
+		_hold_joint = RID()
+		_states.clear()
+		return
 	release_held()
 	_states.clear()
 	for joint: RID in _joints:

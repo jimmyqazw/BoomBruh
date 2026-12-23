@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="GameModeRule" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/game_mode_rule.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/mode_coop_waves.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+mode_id = &"survival"
+display_name = "Survival"
+mode_script = ExtResource("2")
+minimum_players = 1
+maximum_players = 4
+target_score = 1
+team_mode = true
+team_count = 1
+options = {
+"arena": "shroom",
+"wave_file": "res://config/waves/survival.json"
+}

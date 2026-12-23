@@ -6,10 +6,10 @@ extends Node3D
 ## of the model with the graybox collision and quits (exit code 1 on a mismatch); --quality=low|medium|high
 ## picks the model versions, and F6 changes them.
 
-const ARENAS: Array[String] = ["football", "hockey", "bridgit", "rampage", "shroom", "crag", "lake"]
+const ARENAS: Array[String] = ["football", "hockey", "bridgit", "rampage", "shroom", "crag", "lake", "rail"]
 const TITLES: Dictionary[String, String] = {
 	"football": "足球場：絨毛球場", "hockey": "冰球場：冰場", "bridgit": "橋：圍巾橋",
-	"rampage": "擂台：懸空皮革床墊", "shroom": "圓盤：絨布針插", "crag": "城堡：靠墊堡壘", "lake": "冰湖：田徑場形賽道",
+	"rampage": "擂台：懸空皮革床墊", "shroom": "圓盤：絨布針插", "crag": "城堡：靠墊堡壘", "lake": "冰湖：田徑場形賽道", "rail": "鐵軌：玩具火車月台",
 }
 const CHARACTERS: Array[String] = ["teddy_bear", "plush_penguin", "plush_dog", "plush_cow"]
 const PITCH: float = 42.6

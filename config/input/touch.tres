@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="InputLayout" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/input_layout.gd" id="1_c0ybp"]
+
+[resource]
+script = ExtResource("1_c0ybp")
+layout_id = &"touch"
+display_name = "觸控"
+kind = 2
+order = 40
