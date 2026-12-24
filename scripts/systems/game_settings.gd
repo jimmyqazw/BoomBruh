@@ -11,6 +11,7 @@ const QUALITY_NAMES: Array[String] = ["低", "中", "高"]
 const KEY_LAYOUTS: String = "input_layouts"
 const KEY_QUALITY: String = "model_quality"
 const KEY_FULLSCREEN: String = "fullscreen"
+const KEY_LATENCY: String = "show_latency"
 const DEFAULT_VOLUME: float = 1.0
 
 
@@ -82,6 +83,15 @@ static func fullscreen() -> bool:
 static func set_fullscreen(on: bool) -> bool:
 	_apply_fullscreen(on)
 	return SaveManager.set_setting(KEY_FULLSCREEN, on)
+
+
+## The delay to the server, shown in online matches (LatencyLabel).
+static func show_latency() -> bool:
+	return SaveManager.get_setting(KEY_LATENCY, false) == true
+
+
+static func set_show_latency(on: bool) -> bool:
+	return SaveManager.set_setting(KEY_LATENCY, on)
 
 
 static func _apply_fullscreen(on: bool) -> void:

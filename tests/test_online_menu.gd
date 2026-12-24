@@ -62,8 +62,8 @@ func _host() -> void:
 	service.send({"do": "bot", "team": 1, "step": 1})
 	service.send({"do": "title", "title": "週末大戰"})
 	service.send({"do": "rules", "rules": {"length": 3}})
-	service.send({"do": "bot", "team": 3, "step": 1})
-	service.send({"do": "bot", "team": 3, "step": -1})
+	service.send({"do": "bot", "team": 2, "step": 1})
+	service.send({"do": "bot", "team": 2, "step": -1})
 	service.step_character(1, 1)
 	await _wait(0.5)
 	_check(service.room.bot_total() == 1 and service.room.title == "週末大戰" and int(service.room.rules["length"]) == 3 and service.room.games().size() >= (8 if NetProtocol.argument("arena").is_empty() else 1), "the host's changes come back from the server")
@@ -85,7 +85,7 @@ func _host() -> void:
 	_check(is_instance_valid(view) and view._puppets.size() == 3 and not _menu._layer.visible, "the match shows, with the computer player")
 	if is_instance_valid(view):
 		await _until(func() -> bool: return view._music.current_track() != &"", 6.0)   # it starts with the round
-		_check(view._mirror.teams.looks.size() == 3 and view._mirror.active_rule().team_mode and view._music.current_track() != &"", "teams, and music (%s, %s, '%s')" % [str(view._mirror.teams.looks), view._mirror.active_rule().team_mode, view._music.current_track()])
+		_check(view._mirror.teams.looks.size() == 2 and view._mirror.active_rule().team_mode and view._music.current_track() != &"", "teams, and music (%s, %s, '%s')" % [str(view._mirror.teams.looks), view._mirror.active_rule().team_mode, view._music.current_track()])
 		await _wait(3.0)
 		await _shot("match")
 		# Where the camera settles: it follows people, not computer players.
@@ -123,7 +123,10 @@ func _host() -> void:
 	await _until(func() -> bool: return service.room.members.size() == 1, 15.0)
 	await _wait(0.5)
 	view = _menu.online_match
-	_check(is_instance_valid(view) and service.room.phase == PartyRoom.Phase.PLAY and service.is_host() and view._puppets.size() == 3 and view._mirror.is_playing(), "the friend left: the match goes on")
+	# Someone may just have been knocked out and is not back yet.
+	await _until(func() -> bool: return not is_instance_valid(view) or view._puppets.size() == 3, 8.0)
+	_check(is_instance_valid(view) and service.room.phase == PartyRoom.Phase.PLAY and service.is_host() and view._puppets.size() == 3 and view._mirror.is_playing(),
+		"the friend left: the match goes on (phase %d, host %s, %d characters)" % [service.room.phase, service.is_host(), view._puppets.size() if is_instance_valid(view) else -1])
 	if is_instance_valid(view):
 		var friend: TeamManager.Member = view._mirror.teams.member(2)
 		_check(friend.is_bot() and view._banner.text.contains("由電腦接手"), "a computer player has the place, and we are told (%s)" % view._banner.text)

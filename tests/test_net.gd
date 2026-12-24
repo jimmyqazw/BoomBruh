@@ -93,10 +93,20 @@ func _states() -> void:
 	_check(back.tick == 123456 and back.answered == 77 and back.scores == state.scores and back.things[40].pose.origin.is_equal_approx(bomb.pose.origin) and back.things[40].value == 2500 and back.things[40].mark
 		and absf(back.characters[3].shield - 0.5) < 0.01 and absf(back.characters[3].curse - 4.0) < 0.1, "a state comes back")
 	_check(off < 0.001 and turned < 0.002, "poses are kept within a millimetre and a tenth of a degree (%f m, %f rad)" % [off, turned])
+	state.characters[2].poses[0].origin = state.characters[2].poses[NetProtocol.TORSO].origin + Vector3(-6.0, 3.0, 90.0)
+	state.characters[2].flags = NetProtocol.DEAD | NetProtocol.OUT
+	var apart: NetProtocol.State = NetProtocol.read_state(NetProtocol.pack_state(state))
+	var flown: Vector3 = apart.characters[2].poses[0].origin - apart.characters[2].poses[NetProtocol.TORSO].origin
+	_check(flown.distance_to(Vector3(-6.0, 3.0, 8.191)) < 0.003 and apart.characters[2].flags == state.characters[2].flags, "a body blown apart comes back, up to 8 m wide (%s)" % flown)
 	var safe: bool = true
 	for cut: int in range(0, packed.size(), 7):
 		safe = safe and NetProtocol.read_state(packed.slice(0, cut)) == null
 	_check(safe, "a cut state is dropped")
+	_check(packed.size() <= NetProtocol.PACKET_BYTES, "eight players fit into one packet of the network (%d bytes)" % packed.size())
+	_check(NetProtocol.read_state(NetProtocol.address(packed, 9, NetProtocol.hand_of(3, 4))).hand == 3 | 4 << 3, "the player's own hand comes along")
+	var player: Node = MatchDirector.DEFAULT_PLAYER.instantiate()
+	_check((player.get_node(^"Carry") as Node3D).position.is_equal_approx(NetGhost.HANDS_AT), "the ghost's hands are where the character's are")
+	player.free()
 	print("  8 characters: %d bytes a state, %.0f KB/s a player" % [packed.size(), packed.size() * 120.0 / NetProtocol.STATE_EVERY / 1024.0])
 
 
@@ -153,12 +163,20 @@ func _match() -> void:
 	_check(int(a["seat"]) != int(b["seat"]) and int(a["seat"]) > 0 and int(b["seat"]) > 0, "each has a seat")
 	_check(float(a["walked"]) > 1.0 and float(b["walked"]) > 1.0, "both can walk (%.1f m, %.1f m)" % [a["walked"], b["walked"]])
 	_check(int(a["punches"]) > 2 and int(b["punches"]) > 2, "real key taps and pushed presses both reach the server (%d, %d punches)" % [a["punches"], b["punches"]])
+	_check(absi(int(a["swings_seen"]) - int(a["punches"])) <= 1 and absi(int(b["swings_seen"]) - int(b["punches"])) <= 2, "a punch shown at the press is not shown again (%d of %d, %d of %d)" % [a["swings_seen"], a["punches"], b["swings_seen"], b["punches"]])
 	_check(int(a["loose_bodies"]) == 0 and int(b["loose_bodies"]) == 0, "no physics runs in a client's characters")
-	_check(int(a["blasts"]) > 0 and int(b["blasts"]) > 0 and not (a["damage"] as Array).is_empty(), "bombs and hits reach both")
+	_check(int(a["blasts"]) > 0 and int(b["blasts"]) > 0 and not (a["damage"] as Array).is_empty(), "bombs and hits reach both (%d, %d blasts, %d hits)" % [a["blasts"], b["blasts"], (a["damage"] as Array).size()])
 	_check(int(a["back"]) == 0 and int(b["back"]) == 0, "the shown time never runs back")
 	_check([a, b].all(func(r: Dictionary) -> bool: return float(r["drawn_speed"]) <= float(r["true_speed"]) * 1.1 + 0.5), "no jumps: never drawn faster than it was (%.0f of %.0f, %.0f of %.0f m/s)" % [a["drawn_speed"], a["true_speed"], b["drawn_speed"], b["true_speed"]])
 	_check(float(a["trip"]) > 0.0 and float(a["trip"]) < 0.06, "a button is answered fast on a good line (%.0f ms)" % (float(a["trip"]) * 1000.0))
 	_check(float(b["trip"]) > 0.08 and float(b["trip"]) < 0.17, "the poor line adds only itself (%.0f ms)" % (float(b["trip"]) * 1000.0))
+	for r: Dictionary in [a, b]:
+		print("  own character ahead %.0f %% of the time, off by %.2f m in the middle, %.2f m at the 95th percentile, taken back %d times" % [r["led"] * 100.0, r["error"], r["error_high"], r["losses"]])
+		_check(float(r["led"]) > 0.3 and float(r["error"]) >= 0.0 and float(r["error"]) < 0.25, "the own character goes ahead and stays with the server's")
+	for r: Dictionary in [a, b]:
+		print("  own bombs: %d pulled out at once, %d the server did not let, %d left over" % [r["pulled"], r["refused"], r["stuck"]])
+		_check(int(r["pulled"]) > 0 and int(r["refused"]) <= 1 and int(r["stuck"]) == 0, "the own bombs are there at once and become the server's")
+	print("  largest state %d bytes, two players" % maxi(int(a["largest"]), int(b["largest"])))
 	print("  round trip %.0f / %.0f ms, shown %.0f / %.0f ms behind; server's longest step a second %.2f ms %s; %.0f KB/s for two" % [a["trip"] * 1000.0, b["trip"] * 1000.0,
 		a["behind"] * 1000.0, b["behind"] * 1000.0, s["step_ms_middle"], s["step_ms"], float(s["bytes"]) / SECONDS / 1024.0])
 	for log_name: String in ["server", "good", "poor"]:

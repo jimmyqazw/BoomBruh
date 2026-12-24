@@ -451,6 +451,9 @@ static func _spot(node: Node3D) -> Vector3:
 
 
 func _on_explosion(at: Vector3, radius: float) -> void:
+	if EventBus.explosion_effect == &"freeze" and has_sound(&"ice_explosion"):
+		play(&"ice_explosion", at)
+		return
 	play(&"explosion", at)
 	play(&"debris", at)
 	if is_finite(radius) and radius >= TNT_RADIUS:

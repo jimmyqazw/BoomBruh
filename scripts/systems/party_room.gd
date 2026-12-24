@@ -1,6 +1,6 @@
 class_name PartyRoom
 extends RefCounted
-## A room and its rules of play (T-708; four teams of two since T-713): who is in it and on which team, what will be
+## A room and its rules of play (T-708; red against blue, four each, since T-727): who is in it and on which team, what will be
 ## played, and whether it is played now. The host (whoever made it) starts it.
 ##   LOBBY (joining, teams, characters, computer players) → PLAY (series after series, or co-op levels) → LOBBY
 ## `code` is what others type to come in (T-710); a locked room lets nobody else in.
@@ -8,24 +8,24 @@ extends RefCounted
 ## can carry and restore() reads back. So this is what a server will run: today RoomService keeps one on this device.
 ## No screen, device or file is touched here.
 ##   room.apply({"do": "join", "seat": 1, "character": "teddy_bear"})    room.apply({"do": "start", "seat": 1})
-##   room.apply({"do": "team", "seat": 1, "team": 3})                    room.apply({"do": "bot", "team": 2, "step": 1})
+##   room.apply({"do": "team", "seat": 1, "team": 1})                    room.apply({"do": "bot", "team": 2, "step": 1})
 
 enum Phase { LOBBY, PLAY }
 
 const MAX_MEMBERS: int = 8
 const MAX_COOP: int = 4
-## Teams are numbered as in TeamManager (1 blue, 2 red, 3 green, 4 yellow); 0 watches.
-const TEAMS: int = 4
-const TEAM_SIZE: int = 2
+## Teams are numbered as in TeamManager (1 blue, 2 red); 0 watches.
+const TEAMS: int = 2
+const TEAM_SIZE: int = 4
 const WATCHERS: int = 4
 const WATCH: int = 0
-## People go to the emptiest team, the first of these when several are; computer players fill from the other end.
-const TEAM_ORDER: Array[int] = [2, 1, 4, 3]
-const BOT_ORDER: Array[int] = [1, 4, 3, 2]
+## People go to the emptiest team, red when both are; computer players fill from the other end.
+const TEAM_ORDER: Array[int] = [2, 1]
+const BOT_ORDER: Array[int] = [1, 2]
 const NAME_LENGTH: int = 16
 ## The room's rules and what they are at first. `games` is the list in PlaylistManager's format; `length` the best of
 ## (teams), `points` the points to win (free-for-all), 0 for the usual. A game's `kind` is coop, teams or ffa (without
-## one it is the room's), its `solo` the version for one person alone, and `two_sides` says it cannot take a third team.
+## one it is the room's), its `solo` the version for one person alone.
 ## `bots` is how many computer players there are in all; where they stand is in `bots` of the room.
 const RULES: Dictionary = {"kind": "teams", "title": "", "games": [], "bots": 0, "shuffle": true, "epic": false, "length": 0, "points": 0}
 
@@ -40,8 +40,8 @@ var at: int = 0
 ## What the host calls the room; "" for the usual.
 var title: String = ""
 var locked: bool = false
-## Computer players on team 1, 2, 3 and 4.
-var bots: Array[int] = [0, 0, 0, 0]
+## Computer players on team 1 and 2.
+var bots: Array[int] = [0, 0]
 ## Seat -> {seat, profile, name, character, team}, in the order they came. `name` is only used by people from other
 ## devices, whose profile is not here.
 var members: Dictionary[int, Dictionary] = {}
@@ -94,7 +94,7 @@ func apply(command: Dictionary) -> bool:
 		"bot":
 			var team: int = int(command.get("team", 0))
 			var step: int = signi(int(command.get("step", 1)))
-			if phase != Phase.LOBBY or team < 1 or team > team_limit() or coop_only() or step == 0 \
+			if phase != Phase.LOBBY or team < 1 or team > TEAMS or coop_only() or step == 0 \
 					or (step > 0 and room_on(team) <= 0) or (step < 0 and bots[team - 1] <= 0):
 				return false
 			bots[team - 1] += step
@@ -210,12 +210,7 @@ func bot_total() -> int:
 func room_on(team: int) -> int:
 	if team == WATCH:
 		return WATCHERS - people_on(WATCH).size()
-	return TEAM_SIZE - people_on(team).size() - bots_on(team) if team >= 1 and team <= team_limit() else 0
-
-
-## Two when nothing in the list can take a third team, else all four.
-func team_limit() -> int:
-	return 2 if not games().is_empty() and games().all(func(game: Dictionary) -> bool: return bool(game.get("two_sides", false))) else TEAMS
+	return TEAM_SIZE - people_on(team).size() - bots_on(team) if team >= 1 and team <= TEAMS else 0
 
 
 ## The teams someone (a computer player too) plays on, in order.
@@ -241,12 +236,11 @@ func alone() -> bool:
 	return players() <= 1 and sides().size() <= 1 and range(1, TEAMS + 1).all(func(team: int) -> bool: return people_on(team).size() + bots_on(team) <= 1)
 
 
-## The games as they are played with those in the room now. Left out: team games while there is one side only, and
-## games for two sides (flags, goals) while there are more.
+## The games as they are played with those in the room now. Left out: team games while there is one side only.
 func played() -> Array[Dictionary]:
-	var count: int = sides().size()
+	var both: bool = sides().size() == TEAMS
 	return versions(games(), alone()).filter(func(game: Dictionary) -> bool:
-		return str(game.get("kind", rules["kind"])) != "teams" or count == 2 or (count > 2 and not bool(game.get("two_sides", false))))
+		return str(game.get("kind", rules["kind"])) != "teams" or both)
 
 
 ## Why it cannot start: "games" (none chosen), "players" (nobody plays), "sides" (nothing can be played with these
@@ -352,11 +346,11 @@ func _set_rules(what: Variant) -> void:
 
 ## Spreads `count` computer players over the free places.
 func _deal_bots(count: int) -> void:
-	bots.assign([0, 0, 0, 0])
+	bots.assign([0, 0])
 	for i: int in clampi(count, 0, TEAMS * TEAM_SIZE):
 		var best: int = 0
 		for team: int in BOT_ORDER:
-			var free: int = TEAM_SIZE - people_on(team).size() - bots[team - 1] if team <= team_limit() else 0
+			var free: int = TEAM_SIZE - people_on(team).size() - bots[team - 1]
 			if free > 0 and (best == 0 or free > TEAM_SIZE - people_on(best).size() - bots[best - 1]):
 				best = team
 		if best == 0:
@@ -364,7 +358,7 @@ func _deal_bots(count: int) -> void:
 		bots[best - 1] += 1
 
 
-## After new rules: nobody on a team that is closed now or over the limit, no computer player without a place.
+## After new rules: nobody on a full team or over the limit, no computer player without a place.
 func _settle() -> void:
 	var homeless: Array[int] = []
 	var playing: int = 0
@@ -375,10 +369,10 @@ func _settle() -> void:
 		if team == WATCH:
 			continue
 		playing += 1
-		if team > team_limit() or playing > limit() or people_on(team).find(seat) >= TEAM_SIZE:
+		if playing > limit() or people_on(team).find(seat) >= TEAM_SIZE:
 			homeless.append(seat)
 	for i: int in TEAMS:
-		bots[i] = clampi(bots[i], 0, maxi(TEAM_SIZE - people_on(i + 1).size(), 0)) if i < team_limit() else 0
+		bots[i] = clampi(bots[i], 0, maxi(TEAM_SIZE - people_on(i + 1).size(), 0))
 	for seat: int in homeless:
 		members[seat]["team"] = WATCH
 	for seat: int in homeless:
@@ -392,7 +386,7 @@ func _count_bots() -> void:
 	rules["bots"] = bots.reduce(func(sum: int, one: int) -> int: return sum + one, 0)
 
 
-## Where a newcomer goes: the emptiest open team, else a computer player's place, else to those who watch; -1 when
+## Where a newcomer goes: the emptiest team, else a computer player's place, else to those who watch; -1 when
 ## the room is full.
 func _place_for_one() -> int:
 	if players() < limit():
@@ -404,7 +398,7 @@ func _place_for_one() -> int:
 		if best > 0:
 			return best
 		for team: int in TEAM_ORDER:
-			if team <= team_limit() and bots_on(team) > 0 and (best == 0 or people_on(team).size() < people_on(best).size()):
+			if bots_on(team) > 0 and (best == 0 or people_on(team).size() < people_on(best).size()):
 				best = team
 		if best > 0:
 			bots[best - 1] -= 1
@@ -416,7 +410,7 @@ func _place_for_one() -> int:
 ## To another team, or to those who watch. In a full team a computer player gives up its place and takes the one left.
 func _move(member: Dictionary, to: int) -> bool:
 	var from: int = int(member["team"])
-	if to == from or to < WATCH or to > team_limit() or (from == WATCH and players() >= limit()):
+	if to == from or to < WATCH or to > TEAMS or (from == WATCH and players() >= limit()):
 		return false
 	if room_on(to) <= 0:
 		if bots_on(to) <= 0:

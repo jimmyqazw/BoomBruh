@@ -337,18 +337,26 @@ func _can_snatch(holder: CarryComponent, item: RigidBody3D) -> bool:
 	return bomb == null or bomb.get_fuse_time_left() > 0.0
 
 
-func _spawn_bomb() -> void:
+## How many more bombs may be pulled out now.
+func bombs_left() -> int:
 	var live: Array[BombBase] = []
 	for owned: Variant in _owned_bombs:
 		if is_instance_valid(owned) and _usable(owned as Node) and (owned as BombBase)._can_explode():
 			live.append(owned as BombBase)
 	_owned_bombs = live
 	var capacity: int = _status.bomb_capacity() if _usable(_status) else 1
-	if _owned_bombs.size() >= capacity:
-		return
+	return maxi(capacity - _owned_bombs.size(), 0)
+
+
+func next_bomb() -> PackedScene:
 	var scene: PackedScene = _status.next_bomb_scene() if _usable(_status) else null
-	if not is_instance_valid(scene):
-		scene = bomb_scene
+	return scene if is_instance_valid(scene) else bomb_scene
+
+
+func _spawn_bomb() -> void:
+	if bombs_left() <= 0:
+		return
+	var scene: PackedScene = next_bomb()
 	if not is_instance_valid(scene):
 		return
 	var instance: Node = scene.instantiate()

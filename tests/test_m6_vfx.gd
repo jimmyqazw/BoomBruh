@@ -55,9 +55,9 @@ func _drain(pool: VfxPool = _pool) -> void:
 
 
 func _pool_built() -> void:
-	_check(_pool.pooled_total() == 40 and _pool.get_child_count() == 42
+	_check(_pool.pooled_total() == 44 and _pool.get_child_count() == 46
 		and _pool.idle_count(VfxPool.Kind.EXPLOSION) == 10 and _pool.idle_count(VfxPool.Kind.TRAIL) == 12,
-		"pools built up front: 10 blasts, 12 hit sparks, 6 ice bursts, 12 trails")
+		"pools built up front: 10 blasts, 12 hit sparks, 6 ice bursts, 12 trails, 4 ice blasts")
 	var cap: int = BlastDebris.CHUNK_MAX + BlastDebris.THICK_MAX + BlastDebris.THIN_MAX
 	_check(cap <= _pool.max_particles,
 		"the original's debris caps (%d chunks + %d + %d tendrils) fit the 400 budget" % [BlastDebris.CHUNK_MAX,
@@ -315,7 +315,7 @@ func _extremes() -> void:
 	_check(ok, "null targets, damage 0 / −1 / NaN / INF and trail time 0 / −1 / NaN refused")
 	for dt: float in [0.0, -1.0, NAN, INF, 0.5, 1000.0]:
 		_pool.advance(dt)
-	_check(_pool.active_particles() >= 0 and _pool.get_child_count() == 42, "steps of 0, −1, NaN, INF, 0.5, 1000 s: safe, pool intact")
+	_check(_pool.active_particles() >= 0 and _pool.get_child_count() == 46, "steps of 0, −1, NaN, INF, 0.5, 1000 s: safe, pool intact")
 	EventBus.entity_damaged.emit(victim, 30.0, 0.0, null, &"bomb")
 	victim.queue_free()
 	await _frames(1)
@@ -331,7 +331,7 @@ func _rapid() -> void:
 		EventBus.publish_explosion(Vector3(randf_range(-6, 6), 2, randf_range(-6, 6)), 2.0)
 		EventBus.publish_punch(_arena.get_child(0) as Node3D)
 		_pool.advance(0.05)
-		ok = ok and _pool.active_particles() <= _pool.max_particles and _pool.get_child_count() == 42
+		ok = ok and _pool.active_particles() <= _pool.max_particles and _pool.get_child_count() == 46
 	_drain()
 	_check(ok and _pool.active_count(VfxPool.Kind.EXPLOSION) == 0 and _pool.active_count(VfxPool.Kind.TRAIL) == 0,
 		"30 blasts and punches at 0.05 s: pool size fixed, all returned")
