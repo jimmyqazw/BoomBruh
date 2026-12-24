@@ -12,14 +12,28 @@ var _turn: int = 0
 var _seen: Dictionary[String, int] = {}
 var _damage: Array = []
 var _blasts: int = 0
+## The own punches as the server told them, and as they were shown: each once.
 var _punches: int = 0
+var _swings_seen: int = 0
 var _walked: float = 0.0
 var _was: Vector3 = Vector3.ZERO
 var _was_body: int = 0
-## Fastest its own character moved on the screen, and in the states themselves (m/s).
+## Fastest the other character moved on the screen, and in the states themselves (m/s).
 var _drawn_speed: float = 0.0
 var _true_speed: float = 0.0
 var _was_shown: float = 0.0
+var _other_was: Vector3 = Vector3.ZERO
+var _other_body: int = 0
+## Steps in which the own character was fully ahead (NetLead), of all.
+var _led: int = 0
+var _leap: float = 0.0
+## Own bombs shown before the server's word: all, those that never became real, and those kept too long.
+var _pulled: Dictionary[NetToss, float] = {}
+var _refused: int = 0
+var _stuck: int = 0
+var _leap_from: Vector3 = Vector3.ZERO
+var _leap_body: int = 0
+var _played: int = 0
 var _before: NetProtocol.State
 var _bodies_moving: int = 0
 var _last_shown: float = -1.0
@@ -29,6 +43,8 @@ var _kinds: Dictionary[String, int] = {}
 var _lines: Dictionary[String, int] = {}
 var _titles: Array[String] = []
 var _most_people: int = 0
+## The largest state, in bytes.
+var _largest: int = 0
 var _taken_over: int = 0
 var _trains: int = 0
 var _tags: float = 0.0
@@ -57,7 +73,7 @@ func _ready() -> void:
 			await get_tree().create_timer(0.1).timeout
 		service.join_room(FileAccess.get_file_as_string(path), device)
 	super()
-	EventBus.punch_thrown.connect(func(who: Node3D) -> void: _punches += int(_mirror.teams.member_of(who) != null and _mirror.teams.member_of(who).seat == seat))
+	EventBus.punch_thrown.connect(func(who: Node3D) -> void: _swings_seen += int(who == _own_puppet()))
 	EventBus.explosion_occurred.connect(func(_at: Vector3, _radius: float) -> void: _blasts += 1)
 	EventBus.entity_damaged.connect(func(_e: Node3D, amount: float, _s: float, _c: Node3D, weapon: StringName) -> void: _damage.append([snappedf(amount, 0.01), String(weapon)]))
 
@@ -100,11 +116,32 @@ func _play(kind: NetProtocol.Event, values: Array) -> void:
 		_kinds[what] = _kinds.get(what, 0) + 1
 	elif kind == NetProtocol.Event.LINE:
 		_lines[str(values[0])] = 1
+	elif kind == NetProtocol.Event.PUNCH:
+		_punches += int(is_instance_valid(_own_puppet()) and _puppets.get(int(values[0])) == _own_puppet())
 	elif kind == NetProtocol.Event.TAKEN_OVER:
 		_taken_over += 1
 
 
+func _watch_bombs() -> void:
+	for toss: NetToss in _lead.tosses:
+		if toss.id == 0 and not _pulled.has(toss):
+			_pulled[toss] = _age
+	for toss: NetToss in _pulled:
+		if _pulled[toss] >= 0.0 and not _lead.tosses.has(toss):
+			_refused += int(toss.id == 0 and not _own_gone())
+			_pulled[toss] = -1.0
+		elif _pulled[toss] >= 0.0 and _age - _pulled[toss] > 6.0:
+			_stuck += 1
+			_pulled[toss] = -1.0
+
+
+## Knocked out or between two lives: what the hands held is dropped anyway.
+func _own_gone() -> bool:
+	return not _lead.leads()
+
+
 func _watch() -> void:
+	_watch_bombs()
 	_most_people = maxi(_most_people, _puppets.size())
 	if is_instance_valid(_rail):
 		_trains = maxi(_trains, _rail.trains_run)
@@ -126,10 +163,11 @@ func _failed(reason: String) -> void:
 
 
 func state_taken(state: NetProtocol.State) -> void:
+	_largest = maxi(_largest, NetProtocol.pack_state(state).size())
 	_seen[str(state.tick)] = hash(NetProtocol.address(NetProtocol.pack_state(state), 0))
 	if _before != null and state.tick > _before.tick:
 		for id: int in state.characters:
-			if _before.characters.has(id) and state.characters[id].member == seat:
+			if _before.characters.has(id) and state.characters[id].member != seat:
 				var moved: float = state.characters[id].poses[NetProtocol.TORSO].origin.distance_to(_before.characters[id].poses[NetProtocol.TORSO].origin)
 				_true_speed = maxf(_true_speed, moved / ((state.tick - _before.tick) * TICK))
 	_before = state
@@ -150,14 +188,24 @@ func _physics_process(delta: float) -> void:
 			var at: Vector3 = body.torso().global_position
 			if body.get_instance_id() == _was_body and at.distance_to(_was) < 1.0:
 				_walked += at.distance_to(_was)
-				if _shown > _was_shown:
-					_drawn_speed = maxf(_drawn_speed, at.distance_to(_was) / (_shown - _was_shown))
 			_was = at
 			_was_body = body.get_instance_id()
-			_was_shown = _shown
 			for part: RigidBody3D in body.parts:
 				_bodies_moving += int(not part.freeze or part.collision_layer != 0)
 			var other: TeamManager.Member = _mirror.teams.members[me.id % _mirror.teams.members.size()]
+			if other.actor() != null and _shown > _was_shown:
+				var there: Vector3 = other.actor().torso().global_position
+				if other.actor().get_instance_id() == _other_body and _shown - _was_shown > 0.004:
+					_drawn_speed = maxf(_drawn_speed, there.distance_to(_other_was) / (_shown - _was_shown))
+				if other.actor().get_instance_id() != _other_body or _shown - _was_shown > 0.004:
+					_other_was = there
+					_was_shown = _shown
+				_other_body = other.actor().get_instance_id()
+			_led += int(_lead.weight >= 1.0)
+			_leap = maxf(_leap, at.distance_to(_leap_from)) if body.get_instance_id() == _leap_body and at.distance_to(_leap_from) < 3.0 else _leap
+			_leap_from = at
+			_leap_body = body.get_instance_id()
+			_played += 1
 			var to: Vector3 = other.actor().global_position - at if other.actor() != null else -at
 			_pilot.set_move(Vector2(to.x, to.z).normalized() if Vector2(to.x, to.z).length() > 0.7 else Vector2.ZERO)
 			_pilot.set_run(1.0 if fmod(_age, 4.0) < 2.0 else 0.0)
@@ -208,10 +256,12 @@ func _finish() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(shot)
 	var trips: PackedFloat32Array = round_trips.duplicate()
+	var errors: PackedFloat32Array = _lead.errors.duplicate()
+	errors.sort()
 	trips.sort()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://net_probe_%d.json" % OS.get_process_id()))
 	var file: FileAccess = FileAccess.open(NetProtocol.argument("report"), FileAccess.WRITE)
-	file.store_string(JSON.stringify({"seat": seat,  "states": _seen, "damage": _damage, "blasts": _blasts, "punches": _punches, "walked": _walked,
+	file.store_string(JSON.stringify({"seat": seat,  "states": _seen, "damage": _damage, "blasts": _blasts, "punches": _punches, "swings_seen": _swings_seen, "largest": _largest, "leap": _leap, "pulled": _pulled.size(), "refused": _refused, "stuck": _stuck, "led": float(_led) / maxi(_played, 1), "losses": _lead.losses, "error": errors[errors.size() / 2] if not errors.is_empty() else -1.0, "error_high": errors[int(errors.size() * 0.95)] if not errors.is_empty() else -1.0, "walked": _walked,
 		"drawn_speed": _drawn_speed, "true_speed": _true_speed, "loose_bodies": _bodies_moving, "back": _back, "behind": _behind,
 		"kinds": _kinds, "lines": _lines.keys(), "titles": _titles, "most_people": _most_people, "taken_over": _taken_over, "trains": _trains, "shield": _tags, "phase": _mirror.state if _mirror != null else -1,
 		"trip": trips[trips.size() / 2] if not trips.is_empty() else -1.0}))

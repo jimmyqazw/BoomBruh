@@ -21,7 +21,7 @@
 | `rail_horn_1.wav` | 火車鳴笛 | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 | `rail_pass_1.wav` | 火車通過聲 | `tools/audio/synth.py`（程式合成） | 本專案原創，無第三方授權 |
 
-## 程式合成（爆炸聲，PO 2026-12-23）
+## 程式合成（爆炸聲，PO 2026-12-23；冰凍炸彈，PO 2026-12-24）
 
 | 檔名 | 用途 | 來源 | 授權 |
 | :--- | :--- | :--- | :--- |
@@ -29,6 +29,9 @@
 | `explosion_2.wav` | 炸彈爆炸（隨機，主音色的變化，略低） | `tools/audio/explosions.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
 | `explosion_3.wav` | 炸彈爆炸（隨機，主音色的變化，略高） | `tools/audio/explosions.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
 | `explosion_4.wav` | 炸彈爆炸（隨機，PO 選定的主音色） | `tools/audio/explosions.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
+| `ice_explosion_1.wav` | 冰凍炸彈爆炸（隨機） | `tools/audio/ice_blasts.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
+| `ice_explosion_2.wav` | 冰凍炸彈爆炸（隨機） | `tools/audio/ice_blasts.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
+| `ice_explosion_3.wav` | 冰凍炸彈爆炸（隨機） | `tools/audio/ice_blasts.py`（程式合成，未使用任何錄音） | 本專案原創，無第三方授權 |
 
 ## 拳頭打擊聲（真實錄音疊合，PO 2026-12-23）
 

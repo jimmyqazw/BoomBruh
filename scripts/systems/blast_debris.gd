@@ -60,7 +60,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	_smoke = _ribbons(Color(1, 1, 1))
-	_ice_smoke = _ribbons(Color(0.75, 0.85, 1.25))
+	_ice_smoke = _ribbons(Color(0.45, 0.8, 1.35))
 	var rock := StandardMaterial3D.new()
 	rock.albedo_color = Color(0.22, 0.19, 0.17)
 	rock.roughness = 1.0
@@ -69,11 +69,10 @@ func _ready() -> void:
 	spark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	spark.albedo_color = Color(3.2, 1.6, 0.6)
 	_sparks = _chunk_mesh(spark, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	var ice := StandardMaterial3D.new()
-	ice.albedo_color = Color(0.75, 0.85, 1.0, 0.8)
-	ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ice.roughness = 0.2
+	var ice := ShaderMaterial.new()
+	ice.shader = IceBlast.CRYSTAL
 	_ice = _chunk_mesh(ice, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	_ice.multimesh.mesh = IceBlast.crystal_mesh(ice)
 
 
 func _ribbons(tint: Color) -> MeshInstance3D:
@@ -145,9 +144,11 @@ func emit(at: Vector3, tnt: bool, ice: bool, room: int) -> int:
 	var plan: Array[Dictionary] = []
 	if not ice:
 		plan.append({"t": 0.0, "kind": "tendrils", "smoke": Smoke.THIN, "count": int(1.0 + _rng.randf() * 4.0)})
-	plan.append({"t": 0.0, "kind": "tendrils", "smoke": Smoke.ICE if ice else Smoke.THICK, "count": int(4.0 + _rng.randf() * 4.0)})
+	plan.append({"t": 0.0, "kind": "tendrils", "smoke": Smoke.ICE if ice else Smoke.THICK, "count": int((2.0 if ice else 4.0) + _rng.randf() * (2.0 if ice else 4.0))})
 	if ice:
-		plan.append({"t": 0.05, "kind": "stickers", "chunk": Chunk.ICE, "count": 30, "scale": 0.4, "spread": 2.0})
+		# Splinters fly off and bounce, a few stick around the middle (T-728).
+		plan.append({"t": 0.02, "kind": "chunks", "chunk": Chunk.ICE, "count": int(10.0 + _rng.randf() * 5.0), "scale": 0.7, "spread": 0.6})
+		plan.append({"t": 0.05, "kind": "stickers", "chunk": Chunk.ICE, "count": 8, "scale": 0.45, "spread": 2.0})
 	else:
 		if not tnt:
 			plan.append({"t": 0.05, "kind": "chunks", "chunk": Chunk.ROCK, "count": int(4.0 + _rng.randf() * 8.0), "scale": 1.0, "spread": 1.0})
@@ -394,6 +395,9 @@ func _new_chunk(kind: int, scale: float, splinter: bool) -> Dictionary:
 		life = 0.5 + _rng.randf() * 1.5
 		if _rng.randf() < 0.1:
 			life *= 3.0
+	elif kind == Chunk.ICE:
+		life = 1.6 + _rng.randf() * 2.0
+		size *= Vector3(0.8, 2.6, 0.8)
 	var fs: float = _rng.randf()
 	var axis: Vector3 = _sphrand().normalized()
 	if not axis.is_normalized():

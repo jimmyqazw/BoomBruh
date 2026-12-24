@@ -52,8 +52,6 @@ func _assets() -> void:
 		if piece == null or piece.get_length() < 60.0:
 			bad.append(id)
 	_check(bad.is_empty(), "every arena has its own piece of music (missing: %s)" % ", ".join(bad))
-	var danube := load(MusicManager.BGM_DIR + "danube.ogg") as AudioStreamOggVorbis
-	_check(danube != null and danube.loop and danube.get_length() >= 60.0, "the Bridgit waltz loads and loops (%.0f s)" % (danube.get_length() if danube != null else 0.0))
 	ok = true
 	for line: StringName in MusicManager.LINES:
 		ok = ok and _music.has_line(line)
@@ -115,14 +113,15 @@ func _match_flow() -> void:
 	EventBus.publish_time_remaining(0.0)
 	_check(_music.current_track() == &"epic", "0 s left (no time limit) never switches to final-15")
 	_music.set_match_track(&"battle")
-	_check(_music.set_arena(&"bridgit") and _music.has_track(&"danube"), "Bridgit has its own track (the waltz), loaded and looping")
+	_music.arena_tracks = {&"bridgit": &"coop", &"shroom": &"epic"}
+	_check(_music.set_arena(&"bridgit"), "an arena can have its own track")
 	EventBus.publish_round_start(5)
-	_check(_music.current_track() == &"danube", "a Bridgit round plays the waltz instead of battle")
+	_check(_music.current_track() == &"coop", "its round plays that track instead of battle")
 	EventBus.publish_time_remaining(10.0)
-	_check(_music.current_track() == &"danube", "the waltz keeps playing through the last 15 s")
+	_check(_music.current_track() == &"coop", "the arena's track keeps playing through the last 15 s")
 	EventBus.publish_round_end([1] as Array[int])
 	_check(_music.current_track() == &"results", "round end still plays the results track")
-	_check(_music.set_arena(&"shroom") and _music.round_track() == &"mozart_40", "another arena plays its own piece")
+	_check(_music.set_arena(&"shroom") and _music.round_track() == &"epic", "another arena plays its own piece")
 	_check(not _music.set_arena(&"nowhere") and _music.round_track() == &"battle", "an arena without a piece keeps the battle track")
 	_check(not _music.set_match_track(&"menu") and not _music.set_match_track(&"nope"), "only battle, epic or coop can be match tracks")
 

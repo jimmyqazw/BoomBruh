@@ -25,6 +25,22 @@ static func warm() -> void:
 		scene(path)
 
 
+## Before the server takes anyone in (T-731): what the first match would load and join while everybody waits for the
+## next state. A character stands below the world for a moment, because its looks are put together only then.
+static func rehearse(host: Node) -> void:
+	warm()
+	ModelSkin.warm_props()
+	ContentCatalog.bots()
+	ContentCatalog.characters()
+	for path: String in ["res://scripts/systems/powerup_spawner.gd", "res://scripts/ai/ai_brain.gd"]:
+		if ResourceLoader.exists(path):
+			load(path)
+	var body: Node3D = MatchDirector.DEFAULT_PLAYER.instantiate() as Node3D
+	body.position = Vector3.DOWN * 500.0
+	host.add_child(body)
+	body.queue_free()
+
+
 static func scene(path: String) -> PackedScene:
 	if not _scenes.has(path):
 		_scenes[path] = load(path) as PackedScene
@@ -65,8 +81,16 @@ static func moves(spec: Dictionary) -> bool:
 	return not FIXED.has(str(spec.get("kind", "")))
 
 
+## Where it is after the last physics step. The nodes of bodies only follow at the start of the next one.
+static func place(node: Node3D) -> Transform3D:
+	var body: RigidBody3D = node as RigidBody3D
+	if body == null or not body.is_inside_tree():
+		return node.global_transform
+	return PhysicsServer3D.body_get_state(body.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM)
+
+
 static func read(node: Node3D, into: NetProtocol.Thing) -> void:
-	into.pose = node.global_transform
+	into.pose = place(node)
 	if node is BombBase:
 		var fuse: float = (node as BombBase).get_fuse_time_left()
 		into.value = clampi(roundi(fuse * 1000.0), 0, 65535) if is_finite(fuse) else 65535

@@ -15,6 +15,12 @@ const BOUNDS: AABB = AABB(Vector3(-1.5, -1.5, -1.5), Vector3(3.0, 3.0, 3.0))
 
 ## Keeps showing the last pose (hitstop).
 var hold: bool = false
+## The parts are placed for every picture, not by physics (NetPuppet): drawn exactly where they are now.
+var live: bool = false
+## How far the left (x) and right (y) arm is thrown out in front, 0..1, over what the body's own arm does, and how far
+## the trunk ducks on its legs, in metres. A player's own character shows a press with these before the server answers.
+var reach: Vector2 = Vector2.ZERO
+var duck: float = 0.0
 ## Breathing: how much wider and deeper the trunk is drawn (0 = as modelled).
 var swell: float = 0.0
 ## Upper limb -> its two joints (SpazBody._limb_spans). These limbs are drawn from joint to joint and
@@ -48,6 +54,10 @@ const GRIP_STRAIGHT: float = 0.9
 ## How far into the held part's side the drawn hand closes, as a share of grip_width.
 const GRIP_CLOSE: float = 0.85
 const SLICE: float = 0.05
+## From the shoulder to the elbow of an arm thrown out in front (chest space), half the way to the fist.
+const REACH_OUT: Vector3 = Vector3(0.0, 0.05, -0.27)
+const DUCKS: Array[int] = [SpazBody.Part.HEAD, SpazBody.Part.TORSO, SpazBody.Part.PELVIS, SpazBody.Part.UPPER_ARM_L, SpazBody.Part.LOWER_ARM_L,
+	SpazBody.Part.UPPER_ARM_R, SpazBody.Part.LOWER_ARM_R]
 const TRUNK_LOW: float = -0.35
 const SLICES: int = 13
 const PELVIS_STILL: float = 0.6  ## Radians
@@ -216,7 +226,8 @@ func set_glow(color: Color) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	_capture()
+	if not live:
+		_capture()
 
 
 ## Keeps the newest physics state and the one before it. A part that jumped (respawn) snaps.
@@ -236,7 +247,9 @@ func _capture() -> void:
 func _process(_delta: float) -> void:
 	if hold or _pose == null or not is_instance_valid(_anchor):
 		return
-	_write_pose(Engine.get_physics_interpolation_fraction())
+	if live:
+		_capture()
+	_write_pose(1.0 if live else Engine.get_physics_interpolation_fraction())
 	_image.set_data(3, _bodies.size(), false, Image.FORMAT_RGBAF, _floats.to_byte_array())
 	_pose.update(_image)
 
@@ -276,9 +289,14 @@ func _write_pose(blend: float = 1.0) -> void:
 ## A part's pose between the last two physics steps (see `_write_pose`), so the drawn limbs move as
 ## smoothly as the whole body. Before the first capture it reads the body directly.
 func _at(index: int) -> Transform3D:
+	var pose: Transform3D
 	if _curr.size() == _bodies.size() + 1 and _prev.size() == _curr.size():
-		return _prev[index + 1].interpolate_with(_curr[index + 1], _blend)
-	return _bodies[index].global_transform
+		pose = _curr[index + 1] if _blend >= 1.0 else _prev[index + 1].interpolate_with(_curr[index + 1], _blend)
+	else:
+		pose = _bodies[index].global_transform
+	if duck > 0.0 and index in DUCKS:
+		pose.origin.y -= duck
+	return pose
 
 
 ## Where a part is drawn, which is not always where its body is.
@@ -337,6 +355,10 @@ func _draw_arm(index: int) -> Transform3D:
 	var joint: Vector3 = span[1]
 	var bend: Vector3 = into * (lower_at * (span[3] as Vector3))
 	var fist: Vector3 = into * (lower_at * HAND)
+	var thrown: float = reach.x if left else reach.y
+	if thrown > 0.0:
+		bend = bend.lerp(joint + REACH_OUT, thrown)
+		fist = fist.lerp(joint + REACH_OUT * 2.0, thrown)
 	# The round end of the arm sits inside the body.
 	var shoulder: Vector3 = _clear(joint, out, 0.0) - Vector3(ARM_SUNK * out, 0.0, 0.0)
 	var reach: Vector3 = _grip(into, out) - shoulder

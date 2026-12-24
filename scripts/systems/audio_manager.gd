@@ -233,11 +233,17 @@ func distance_loss(at: Vector3) -> float:
 	return clampf((camera.global_position.distance_to(at) - near_distance) * loss_per_metre, 0.0, far_loss)
 
 
+## The highest cutoff (Hz) the filter can bear. Above half the output's rate it blows up to infinity, and from then on
+## everything is silent, music too: a Bluetooth headset whose microphone is in use runs at only 16000 Hz.
+static func highest_cutoff(mix_rate: float) -> float:
+	return clampf(mix_rate * 0.4, 500.0, 20000.0) if is_finite(mix_rate) else 5000.0
+
+
 ## Sets how loud and how dull a voice of the given level (dB) is at the place where it is now.
 func _set_distance(voice: AudioStreamPlayer3D, level: float) -> void:
 	var loss: float = distance_loss(voice.global_position)
 	voice.volume_db = clampf(level - loss, -80.0, 24.0)
-	voice.attenuation_filter_cutoff_hz = lerpf(near_cutoff, far_cutoff, loss / far_loss if far_loss > 0.0 else 0.0)
+	voice.attenuation_filter_cutoff_hz = minf(lerpf(near_cutoff, far_cutoff, loss / far_loss if far_loss > 0.0 else 0.0), highest_cutoff(AudioServer.get_mix_rate()))
 
 
 ## Pitch the table gives a sound (1 when it gives none).
@@ -451,6 +457,9 @@ static func _spot(node: Node3D) -> Vector3:
 
 
 func _on_explosion(at: Vector3, radius: float) -> void:
+	if EventBus.explosion_effect == &"freeze" and has_sound(&"ice_explosion"):
+		play(&"ice_explosion", at)
+		return
 	play(&"explosion", at)
 	play(&"debris", at)
 	if is_finite(radius) and radius >= TNT_RADIUS:

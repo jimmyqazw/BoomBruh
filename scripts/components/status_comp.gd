@@ -88,6 +88,16 @@ func time_left(effect: StringName) -> float:
 	return float(_timers.get(effect, 0.0))
 
 
+## Gloves on the hands: from a power-up, or a character that always has them.
+func wears_gloves() -> bool:
+	return _timers.has(&"gloves") or base_gloves != null
+
+
+## The power-up's gloves are in their warning seconds.
+func gloves_ending() -> bool:
+	return base_gloves == null and _timers.has(&"gloves") and _warned.get(&"gloves", false)
+
+
 func punch_multiplier() -> float:
 	var gloves: PowerupResource = _active_source(&"gloves")
 	if gloves == null:

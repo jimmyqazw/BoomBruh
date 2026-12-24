@@ -215,7 +215,7 @@ func _explode() -> void:
 				excluded.append(collider_rid)
 		query.exclude = excluded
 
-	EventBus.publish_explosion(origin, data.explosion_radius)
+	EventBus.publish_explosion(origin, data.explosion_radius, data.status_effect)
 	var hits: Dictionary[int, bool] = {}
 	for overlap: Dictionary in overlaps:
 		var candidate: Variant = overlap.get("collider")

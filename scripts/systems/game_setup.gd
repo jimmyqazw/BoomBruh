@@ -121,8 +121,6 @@ static func all_modes() -> Array[Dictionary]:
 				into["solo_goal"] = mode["goal"]
 			for game: Dictionary in mode["games"]:
 				game["kind"] = String(kind)
-				if kind == TEAMS and two_sided(game):
-					game["two_sides"] = true
 				var both: Variant = _game_on(into, StringName(str(game["arena"])))
 				if both == null:
 					(into["games"] as Array[Dictionary]).append(game)
@@ -172,17 +170,6 @@ static func from_room(room: PartyRoom) -> GameSetup:
 
 func look_of(team: int) -> int:
 	return looks[team - 1] if team >= 1 and team <= looks.size() else team
-
-
-## Flags and goals: each side has its own end of the arena, so a third team has no place.
-static func two_sided(game: Dictionary) -> bool:
-	var rule: GameModeRule = PlaylistManager.build_rule(game)
-	var script: Script = rule.mode_script if rule != null else null
-	while script != null:
-		if script == CtfMode or script == BallSportsMode:
-			return true
-		script = script.get_base_script()
-	return false
 
 
 ## The games of a room from what was ticked for it ({modes: titles, arenas: ids}): {title, games}; {} when nothing of

@@ -1,8 +1,8 @@
 class_name JoinLobby
 extends Control
-## The room (T-703; four teams of two and a bench for those who watch since T-713, after the PO's picture). Any key of
+## The room (T-703; red and blue, four each since T-727, and a bench for those who watch). Any key of
 ## a keyboard area or any pad button takes a place. Then, each with their own keys:
-##   left / right / up / down  team (right of the teams: watch)      bomb  character      grab  profile
+##   left / right  team (right of the teams: watch)      bomb  character      grab  profile
 ##   punch or jump, the host (the house on their picture)  start
 ## Mouse and touch: a person's row picks them, an empty place moves the picked one there, a face changes the
 ## character, the robot in a team's header adds a computer player and its row takes it away again.
@@ -12,12 +12,12 @@ signal back
 ## 地圖: other arenas and modes for this room.
 signal choose_games
 
-## Where the teams stand on the board: red and blue above yellow and green.
-const PLACES: Dictionary[int, Vector2i] = {2: Vector2i(0, 0), 1: Vector2i(1, 0), 4: Vector2i(0, 1), 3: Vector2i(1, 1)}
+## Where the teams stand on the board: red left, blue right of it.
+const PLACES: Dictionary[int, Vector2i] = {2: Vector2i(0, 0), 1: Vector2i(1, 0)}
 const SLOT: float = 48.0
 const FACE: float = 38.0
 const WHY: Dictionary[String, String] = {"games": "還沒選模式，按「地圖」挑選", "players": "至少要有一位玩家上場",
-	"sides": "這個模式要兩隊對打，請分成兩隊或加入電腦", "people": "線上房間要至少兩位玩家上場，按「邀請」把代碼給朋友",
+	"sides": "紅隊和藍隊都要有人，請換隊或加入電腦", "people": "線上房間要至少兩位玩家上場，按「邀請」把代碼給朋友",
 	"host": "等房主開始遊戲"}
 
 var service: RoomService
@@ -180,7 +180,7 @@ func _build_teams(body: VBoxContainer) -> void:
 	sides.add_theme_constant_override(&"separation", 14)
 	body.add_child(sides)
 	var grid: GridContainer = GridContainer.new()
-	grid.columns = 2
+	grid.columns = PLACES.size()
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.size_flags_stretch_ratio = 3.4
 	grid.add_theme_constant_override(&"h_separation", 14)
@@ -518,14 +518,14 @@ func note_text() -> String:
 	if why.is_empty() and room.players() == 1 and room.bot_total() == 0 and room.kind() != String(GameSetup.COOP):
 		said.append("還沒有對手，按隊伍旁的機器人＋加入電腦")
 	if not why.is_empty():
-		said.append("兩隊以上時不能只玩兩隊對打的模式，請減為兩隊" if why == "sides" and room.sides().size() > 2 else WHY[why])
+		said.append(WHY[why])
 	elif room.played().size() < room.games().size():
-		said.append("目前的分隊可玩 %d 種，另外 %d 種要剛好兩隊才會出現" % [room.played().size(), room.games().size() - room.played().size()])
+		said.append("目前的分隊可玩 %d 種，另外 %d 種要紅藍兩隊都有人才會出現" % [room.played().size(), room.games().size() - room.played().size()])
 	elif room.limit() < PartyRoom.MAX_MEMBERS:
 		said.append("含合作模式，最多 %d 人上場" % room.limit())
 	if room.locked and _said.is_empty():
 		said.append("房間已上鎖，新玩家不能加入")
-	said.append("上下左右換隊　炸彈鍵換角色　抓取鍵換設定檔　房主按出拳鍵開始")
+	said.append("左右換隊　炸彈鍵換角色　抓取鍵換設定檔　房主按出拳鍵開始")
 	return "\n".join([said[0], "　".join(said.slice(1))]) if said.size() > 1 else said[0]
 
 
@@ -535,10 +535,9 @@ func _fill(team: int) -> void:
 	for old: Node in list.get_children():
 		list.remove_child(old)
 		old.queue_free()
-	var closed: bool = team > room.team_limit()
 	if team != PartyRoom.WATCH:
-		RoomStyle.recolor(_heads[team], RoomStyle.TEAMS[team - 1].lerp(RoomStyle.SAND, 0.75 if closed else 0.0))
-		_robots[team].visible = not closed and not room.coop_only()
+		RoomStyle.recolor(_heads[team], RoomStyle.TEAMS[team - 1])
+		_robots[team].visible = not room.coop_only()
 		_robots[team].disabled = room.room_on(team) <= 0 or not service.is_host()
 		_robots[team].modulate.a = 0.55 if _robots[team].disabled else 1.0
 	for seat: int in room.people_on(team):
@@ -546,7 +545,7 @@ func _fill(team: int) -> void:
 	for i: int in room.bots_on(team):
 		list.add_child(_robot(team))
 	while list.get_child_count() < (PartyRoom.WATCHERS if team == PartyRoom.WATCH else PartyRoom.TEAM_SIZE):
-		list.add_child(_empty(team, closed))
+		list.add_child(_empty(team))
 
 
 func _place(color: Color, action: Callable) -> Button:
@@ -570,10 +569,9 @@ func _line_in(place: Button) -> HBoxContainer:
 	return line
 
 
-func _empty(team: int, closed: bool) -> Button:
+func _empty(team: int) -> Button:
 	var place: Button = _place(RoomStyle.EMPTY, take_place.bind(team))
-	place.disabled = closed
-	var words: Label = RoomStyle.label("兩隊模式未開放" if closed else "空位", 18, RoomStyle.FAINT)
+	var words: Label = RoomStyle.label("空位", 18, RoomStyle.FAINT)
 	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place.add_child(words)

@@ -27,6 +27,8 @@ class Guest extends RefCounted:
 	var seat: int = 0
 	var joined: float = 0.0
 	var control: NetControlSource = NetControlSource.new()
+	## Its character in the running match.
+	var actor: SpazBody
 	var commands: int = 0
 	var refused: bool = false
 
@@ -51,6 +53,8 @@ var _lobby: NetLink
 ## Seconds until the finished series gives way to the room; below 0 while there is none.
 var _over_left: float = -1.0
 var _tick: int = 0
+## A state is to be sent as soon as this step has been worked out.
+var _state_due: bool = false
 var _next_id: int = 0
 var _clock: float = 0.0
 var _second: float = 0.0
@@ -66,9 +70,10 @@ var _pace_worst: float = 0.0
 
 
 func _ready() -> void:
-	NetThings.warm()
+	NetThings.rehearse(self)
 	# Before the characters, so a command that has arrived moves its character in this very step.
 	process_physics_priority = -100
+	process_priority = -100
 	Engine.max_fps = 240
 	_report_path = NetProtocol.argument("report")
 	_time_limit = clampf(NetProtocol.argument("time-limit", "0").to_float(), 0.0, 3600.0)
@@ -120,7 +125,7 @@ func _report_to(port: int) -> void:
 		_say("找不到大廳，房間關閉")
 		get_tree().quit())
 	add_child(_lobby)
-	_lobby.start("127.0.0.1", port)
+	_lobby.start("127.0.0.1", port, true)
 
 
 func _tell_lobby() -> void:
@@ -139,6 +144,8 @@ func director() -> MatchDirector:
 
 
 func _physics_process(delta: float) -> void:
+	# Catching up, several steps run before _process: none of their states is left out.
+	_send_due()
 	_tick += 1
 	_clock += delta
 	_second += delta
@@ -158,11 +165,22 @@ func _physics_process(delta: float) -> void:
 		_over_left -= delta
 		if _over_left <= 0.0:
 			_go_on("next")
-	if director() != null and _tick % NetProtocol.STATE_EVERY == 0:
-		_send_state()
+	_state_due = _state_due or (director() != null and _tick % NetProtocol.STATE_EVERY == 0)
 	_watch_pace()
 	if not _report_path.is_empty() and director() != null and _tick % 120 == 0:
 		_work.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
+
+
+## Right after the physics step, not at the start of the next one: the state then already shows what a command that
+## came just before the step did, 8 ms earlier (T-729).
+func _process(_delta: float) -> void:
+	_send_due()
+
+
+func _send_due() -> void:
+	if _state_due and director() != null:
+		_send_state()
+	_state_due = false
 
 
 ## A machine that is too slow runs the match in slow motion for everyone; the log says so (T-722).
@@ -211,6 +229,8 @@ func _read(from: int, data: PackedByteArray) -> void:
 		NetProtocol.Kind.INPUT:
 			var command: NetProtocol.Command = NetProtocol.read_command(data)
 			if command != null and guest.seat > 0:
+				if is_instance_valid(guest.actor):
+					guest.actor.punch_hand = NetProtocol.punch_hand(command.presses)
 				guest.control.take(command)
 		NetProtocol.Kind.HELLO:
 			if guest.seat == 0:
@@ -349,6 +369,8 @@ func _on_left(peer: int) -> void:
 		if _lobby != null:
 			get_tree().quit()
 		return
+	if is_instance_valid(guest.actor):
+		guest.actor.punch_hand = 0
 	if played:
 		_hand_over(guest.seat)
 	_tell_all(NetProtocol.pack(NetProtocol.Kind.NOTICE, {"text": "%s 離開了%s" % [name, "，由電腦接手" if played else ""]}))
@@ -544,6 +566,7 @@ func _end_match() -> void:
 func _on_spawned(member: TeamManager.Member, actor: SpazBody) -> void:
 	for guest: Guest in _guests.values():
 		if guest.seat == member.seat and member.seat > 0:
+			guest.actor = actor
 			var movement: MovementComponent = actor.get_node(^"Movement") as MovementComponent
 			var limits: MatchDirector.FilteredControl = movement.control as MatchDirector.FilteredControl
 			movement.control = MatchDirector.FilteredControl.new(guest.control, limits.blocked) if limits != null else guest.control
@@ -650,7 +673,9 @@ func _character(body: SpazBody) -> NetProtocol.Character:
 	out.member = int(body.get_meta(&"net_member"))
 	if out.member == 0:
 		_tell_enemy(body)
-	out.flags = (NetProtocol.DEAD if body.dead else 0) | (NetProtocol.FROZEN if body.frozen else 0)
+	var ragdoll: RagdollComponent = body.get_node_or_null(^"Ragdoll") as RagdollComponent
+	out.flags = (NetProtocol.DEAD if body.dead else 0) | (NetProtocol.FROZEN if body.frozen else 0) \
+		| (NetProtocol.OUT if body.is_limp() or (ragdoll != null and ragdoll.is_out()) else 0) | (NetProtocol.FOOTING if body.is_on_floor() else 0)
 	out.dead_age = body.dead_age
 	var health: HealthComponent = body.get_node_or_null(^"Health") as HealthComponent
 	if health != null and health.max_health() > 0.0:
@@ -665,13 +690,20 @@ func _character(body: SpazBody) -> NetProtocol.Character:
 	if status != null and health != null and health.max_health() > 0.0:
 		out.shield = status.shield_points() / health.max_health()
 		out.curse = status.curse_time_left()
+		out.flags |= (NetProtocol.GLOVES if status.wears_gloves() else 0) | (NetProtocol.GLOVES_ENDING if status.gloves_ending() else 0) \
+			| (NetProtocol.FAST if status.speed_multiplier() > 1.0 else 0)
 	var badge: RaceBadge = body.get_node_or_null(^"RaceBadge") as RaceBadge
 	if badge != null and badge.text != _badges.get(out.id, ""):
 		_badges[out.id] = badge.text
 		_event(NetProtocol.Event.BADGE, [out.id, badge.text])
 	for part: RigidBody3D in body.parts:
-		out.poses.append(part.global_transform)
+		out.poses.append(NetThings.place(part))
 	return out
+
+
+func _hand(guest: Guest) -> int:
+	var carry: CarryComponent = guest.actor.get_node_or_null(^"Carry") as CarryComponent if is_instance_valid(guest.actor) else null
+	return NetProtocol.hand_of(carry.bombs_left(), maxi(NetThings.BOMBS.find(carry.next_bomb().resource_path), 0)) if carry != null else 0
 
 
 func _send_state() -> void:
@@ -680,7 +712,7 @@ func _send_state() -> void:
 		_peer.set_target_peer(guest.peer)
 		_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
 		_peer.transfer_channel = 1
-		_peer.put_packet(NetProtocol.address(packed, maxi(guest.control.last, 0)))
+		_peer.put_packet(NetProtocol.address(packed, maxi(guest.control.last, 0), _hand(guest)))
 		_sent += packed.size()
 
 
@@ -705,7 +737,7 @@ func _event(kind: NetProtocol.Event, values: Array) -> void:
 
 
 func _on_explosion(at: Vector3, radius: float) -> void:
-	_event(NetProtocol.Event.EXPLOSION, [at, radius])
+	_event(NetProtocol.Event.EXPLOSION, [at, radius, String(EventBus.explosion_effect)])
 
 
 func _on_damaged(entity: Node3D, damage: float, stun: float, source: Node3D, weapon: StringName) -> void:
@@ -714,7 +746,7 @@ func _on_damaged(entity: Node3D, damage: float, stun: float, source: Node3D, wea
 
 
 func _on_punch(who: Node3D) -> void:
-	_event(NetProtocol.Event.PUNCH, [_id_of(who)])
+	_event(NetProtocol.Event.PUNCH, [_id_of(who), who is SpazBody and (who as SpazBody).punches_right()])
 
 
 func _on_jump(who: Node3D) -> void:

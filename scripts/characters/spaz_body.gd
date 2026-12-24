@@ -49,6 +49,8 @@ const NOD_MAX: float = 0.6
 const MAX_SPEED: float = 60.0
 const FULL_DENSITY: float = 5.0  ## rigid_body.cc:747
 const PUNCH_SECONDS: float = 0.28
+## Trunk turn rate (radians a second) from which the hand that leads the turn punches.
+const TURN_PICKS_HAND: float = 0.3
 ## Original pickup reach (spaz_pose.cc): the hands reach forward while the pickup counter is above 20,
 ## i.e. for 24 steps after the press, and swipe inward after step 15 (counter below 30).
 const PICKUP_REACH_SECONDS: float = 24.0 * 0.008
@@ -127,6 +129,11 @@ var velocity: Vector3:
 			apply_part_velocity(part, change)
 
 var _states: Array[PhysicsDirectBodyState3D] = []
+## What the parts are and touch; only NetGhost has others.
+var _core_layer: int = LAYER_CORE
+var _core_mask: int = MASK_CORE
+var _limb_layer: int = LAYER_LIMB
+var _limb_mask: int = MASK_LIMB
 var _joints: Array[RID] = []
 var _ik_rest: Array[Basis] = []
 var _stand: RID
@@ -148,6 +155,8 @@ var _punch_age: float = 10.0
 ## Seconds since the grab button was pressed (drives the reach).
 var _pickup_age: float = 10.0
 var _punch_right: bool = true
+## The hand for a punch without a turn: -1 left, 1 right, 0 chance. The match server sets it for its players.
+var punch_hand: int = 0
 var _clock: float = 0.0
 var _glowing: bool = false
 ## Original punch_momentum_angular_ and its rate (spaz_node.cc:2206): builds up while spinning fast.
@@ -403,8 +412,13 @@ func punch() -> bool:
 		return false
 	_punch_age = 0.0
 	# The hand that leads the turn swings; standing still, either one (N:1178-1184).
-	_punch_right = randf() > 0.5 if absf(_turn_smoothed) < 0.3 else _turn_smoothed > 0.0
+	var either: bool = randf() > 0.5 if punch_hand == 0 else punch_hand > 0
+	_punch_right = either if absf(_turn_smoothed) < TURN_PICKS_HAND else _turn_smoothed > 0.0
 	return true
+
+
+func punches_right() -> bool:
+	return _punch_right
 
 
 ## True while the swung hand can hit (original: from 80 ms to the end of the 35-step punch).
@@ -940,8 +954,8 @@ func _update_roller(velocity: Vector3, out: bool, moving: bool, steps: float) ->
 	if size != _ball_size:
 		_ball_size = size
 		_roller_shape.radius = config.roller_radius * (0.1 + 0.9 * size)
-		parts[Part.ROLLER].collision_layer = LAYER_CORE if size > 0.0 else 0
-		parts[Part.ROLLER].collision_mask = MASK_CORE if size > 0.0 else 0
+		parts[Part.ROLLER].collision_layer = _core_layer if size > 0.0 else 0
+		parts[Part.ROLLER].collision_mask = _core_mask if size > 0.0 else 0
 	var jumping: bool = _jump_left > 0.0 and not out
 	var gain: float = 0.0 if jumping else 1.0
 	if gain != _roller_gain:
@@ -1325,8 +1339,8 @@ func _build_bodies() -> void:
 		body.name = PART_NAMES[index]
 		body.top_level = true
 		body.can_sleep = false
-		body.collision_layer = LAYER_CORE if index < CORE_COUNT else LAYER_LIMB
-		body.collision_mask = MASK_CORE if index < CORE_COUNT else MASK_LIMB
+		body.collision_layer = _core_layer if index < CORE_COUNT else _limb_layer
+		body.collision_mask = _core_mask if index < CORE_COUNT else _limb_mask
 		body.mass = masses[index].w
 		body.inertia = Vector3(masses[index].x, masses[index].y, masses[index].z)
 		body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
