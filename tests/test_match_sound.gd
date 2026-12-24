@@ -17,7 +17,7 @@ func _ready() -> void:
 func _bridge() -> void:
 	var session: GameSession = await _start(&"bridgit")
 	_check(session.audio != null and session.audio.is_inside_tree() and session.audio.has_sound(&"explosion"), "the match has the sound effects")
-	_check(session.music.current_track() == &"danube", "the bridge plays its waltz (%s)" % session.music.current_track())
+	_check(session.music.current_track() == _piece(&"bridgit"), "the bridge plays its own piece, if it has one (%s)" % session.music.current_track())
 	var heard: Array[StringName] = []
 	session.audio.played.connect(func(id: StringName, _usec: int) -> void: heard.append(id))
 	var actor: SpazBody = session.director().teams.members[1].actor()
@@ -31,11 +31,11 @@ func _bridge() -> void:
 	_check(heard.has(&"explosion"), "an explosion is heard (%s)" % str(heard))
 	_check(heard.has(&"punch") or heard.has(&"punch_strong"), "a punch that lands is heard (%s)" % str(heard))
 	if DisplayServer.get_name() != "headless":
-		_check(loud[&"Music"] > -50.0 and loud[&"SFX"] > -50.0, "both really sound (peaks %s dB)" % str(loud))
+		_check((loud[&"Music"] > -50.0 or _piece(&"bridgit") == &"") and loud[&"SFX"] > -50.0, "both really sound (peaks %s dB)" % str(loud))
 	await _stop(session)
 
 
-## Every map in the catalog, survival included, starts its round with its own piece, or the waltz without one.
+## Every map in the catalog, survival included, starts its round with its own piece, or the fallback without one.
 func _other_maps() -> void:
 	var session: GameSession = await _start(&"rampage")
 	_check(session.music.current_track() == _piece(&"rampage"), "another map plays its own piece (%s)" % session.music.current_track())

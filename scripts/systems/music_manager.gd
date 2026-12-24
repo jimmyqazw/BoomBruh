@@ -23,27 +23,29 @@ const VOICE_DIR: String = "res://assets/audio/voice/"
 const TRACKS: Array[StringName] = [&"menu", &"battle", &"epic", &"coop", &"final15", &"results"]
 const LINES: Array[StringName] = [&"three", &"two", &"one", &"go", &"victory", &"defeat", &"draw"]
 const MATCH_TRACKS: Array[StringName] = [&"battle", &"epic", &"coop"]
-## Arena → its own match track: a famous orchestral piece each (PO 2026-12-23; sources in CREDITS.md).
+## Arena → its own match track: lively orchestral pieces (PO 2026-12-24; sources in CREDITS.md).
 const ARENA_TRACKS: Dictionary[StringName, StringName] = {
-	&"bridgit": &"danube",
-	&"football": &"radetzky",
-	&"hockey": &"william_tell",
-	&"crag": &"mountain_king",
-	&"rampage": &"overture_1812",
-	&"shroom": &"mozart_40",
-	&"lake": &"moldau",
-	&"rail": &"figaro",
+	&"football": &"italian_1a",
+	&"shroom": &"italian_1b",
+	&"rampage": &"italian_4",
+	&"lake": &"scottish_2",
+	&"hockey": &"magic_flute_a",
+	&"bridgit": &"magic_flute_b",
+	&"crag": &"hungarian_1",
+	&"rail": &"lark_4",
 }
-## Played in a match whose own track has no file yet (PO 2026-12-23: the waltz on every map).
-const FALLBACK_TRACK: StringName = &"danube"
+## Played in a match whose own track has no file; &"" plays nothing.
+const FALLBACK_TRACK: StringName = &""
 const SILENT_DB: float = -60.0
 const MIN_SPEED: float = 0.25
 
 ## Where the state tracks and announcer lines are read from (tests point these at stand-ins).
 @export var bgm_dir: String = BGM_DIR
 @export var voice_dir: String = VOICE_DIR
+## Arena → track in use (tests put stand-ins here).
+var arena_tracks: Dictionary[StringName, StringName] = ARENA_TRACKS
 @export_range(0.0, 5.0) var fade_seconds: float = 0.35
-@export_range(-60.0, 12.0) var music_db: float = -14.0
+@export_range(-60.0, 12.0) var music_db: float = -10.0
 @export_range(-60.0, 12.0) var announcer_db: float = 0.0
 @export_range(0.0, 30.0) var duck_db: float = 6.0
 ## Seconds left at which the final-15 track starts.
@@ -82,7 +84,7 @@ func _ready() -> void:
 				wav.loop_begin = 0
 				wav.loop_end = int(round(wav.get_length() * wav.mix_rate))
 			_streams[track] = stream
-	for track: StringName in ARENA_TRACKS.values():
+	for track: StringName in arena_tracks.values():
 		var ogg := _load(BGM_DIR + track + ".ogg") as AudioStreamOggVorbis
 		if ogg != null:
 			ogg.loop = true
@@ -147,7 +149,7 @@ func set_match_track(track: StringName, coop: bool = false) -> bool:
 ## The arena being played: one listed in ARENA_TRACKS plays its own track instead of battle.
 ## Returns whether it has one. Safe to call before the node is ready.
 func set_arena(id: StringName) -> bool:
-	_arena_track = ARENA_TRACKS.get(id, &"")
+	_arena_track = arena_tracks.get(id, &"")
 	return _arena_track != &""
 
 
