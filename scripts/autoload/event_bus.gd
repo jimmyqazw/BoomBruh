@@ -37,12 +37,18 @@ var hit_weapon_id: StringName = &""
 ## Instance id of the character that caused the hit being published (entity_hit and entity_damaged), known even when that
 ## body is gone, like a dead bomber's; 0 for the world.
 var hit_source_id: int = 0
+## Valid only while explosion_occurred is being emitted: `freeze` for an ice bomb, empty for a plain blast.
+var explosion_effect: StringName = &""
 
 
-func publish_explosion(world_position: Vector3, radius: float) -> bool:
+## `effect` is what the blast does besides hurting (WeaponResource.status_effect), like `freeze`.
+func publish_explosion(world_position: Vector3, radius: float, effect: StringName = &"") -> bool:
 	if not world_position.is_finite() or not is_finite(radius) or radius <= 0.0:
 		return false
+	var outer_effect: StringName = explosion_effect
+	explosion_effect = effect
 	explosion_occurred.emit(world_position, radius)
+	explosion_effect = outer_effect
 	return true
 
 

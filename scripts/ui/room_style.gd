@@ -18,8 +18,8 @@ const BLUE: Color = Color(0.25, 0.37, 0.53)
 const ORANGE: Color = Color(0.74, 0.36, 0.17)
 const GOLD: Color = Color(0.93, 0.70, 0.30)
 const SAND: Color = Color(0.52, 0.41, 0.29)
-## The four teams' headers, numbered as in TeamManager (blue, red, green, yellow).
-const TEAMS: Array[Color] = [Color(0.31, 0.43, 0.61), Color(0.69, 0.26, 0.21), Color(0.41, 0.52, 0.25), Color(0.80, 0.56, 0.17)]
+## The two teams' headers, numbered as in TeamManager (blue, red).
+const TEAMS: Array[Color] = [Color(0.31, 0.43, 0.61), Color(0.69, 0.26, 0.21)]
 
 const CLOTH: Shader = preload("res://assets/materials/ui/cloth.gdshader")
 const LINEN: Texture2D = preload("res://assets/materials/patterns/linen.png")

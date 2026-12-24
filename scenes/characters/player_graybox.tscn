@@ -9,6 +9,7 @@
 
 [ext_resource type="Script" path="res://scripts/characters/spaz_body.gd" id="7_body"]
 [ext_resource type="Script" path="res://scripts/characters/spaz_visual.gd" id="8_visual"]
+[ext_resource type="Script" path="res://scripts/characters/status_look.gd" id="9_status_look"]
 
 [node name="PlayerGraybox" type="Node3D" unique_id=190807166]
 script = ExtResource("7_body")
@@ -38,3 +39,6 @@ script = ExtResource("5_pfin2")
 
 [node name="Status" type="Node" parent="." unique_id=1450277311]
 script = ExtResource("6_status")
+
+[node name="StatusLook" type="Node3D" parent="."]
+script = ExtResource("9_status_look")

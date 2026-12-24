@@ -46,6 +46,24 @@ func _settings() -> void:
 	ModelQuality.level = ModelQuality.Level.LOW
 	GameSettings.apply_all()
 	_check(ModelQuality.level == ModelQuality.Level.MEDIUM and is_equal_approx(GameSettings.volume(&"music"), 0.25), "settings come back after loading (%d, %.3f)" % [ModelQuality.level, GameSettings.volume(&"music")])
+	_check(not GameSettings.show_latency(), "the delay is hidden until asked for")
+	var panel: PauseSettings = (load("res://scenes/ui/pause_settings.tscn") as PackedScene).instantiate() as PauseSettings
+	panel.in_game = false
+	add_child(panel)
+	panel._latency.button_pressed = true
+	SaveManager.load_save("user://t705/save.json")
+	_check(GameSettings.show_latency(), "the switch shows the delay and is kept")
+	var label: LatencyLabel = LatencyLabel.new()
+	add_child(label)
+	label.show_seconds(0.0)
+	_check(not label.visible, "nothing to show without a server")
+	label.show_seconds(0.0482)
+	_check(label.visible and label.text == "延遲 48 ms", "the delay in words (%s)" % label.text)
+	panel._latency.button_pressed = false
+	label.show_seconds(0.05)
+	_check(not label.visible, "switched off it goes at once")
+	panel.queue_free()
+	label.queue_free()
 	GameSettings.set_quality(0)
 	GameSettings.set_volume(&"sfx", 1.0)
 	GameSettings.set_volume(&"music", 1.0)

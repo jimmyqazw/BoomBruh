@@ -33,7 +33,7 @@ func _count(room: PartyRoom, team: int) -> int:
 func _phases() -> void:
 	var room: PartyRoom = _room({"bots": 7})
 	_check(room.members[1]["team"] == 2 and room.members[2]["team"] != 2, "the first one on red, the next on another team")
-	_check([1, 2, 3, 4].all(func(t: int) -> bool: return _count(room, t) == 2) and int(room.rules["bots"]) == 6, "people push bots out, two on each team")
+	_check([1, 2].all(func(t: int) -> bool: return _count(room, t) == 4) and int(room.rules["bots"]) == 6, "people push bots out, four on each team")
 	_check(not room.apply({"do": "start", "seat": 2}) and room.phase == PartyRoom.Phase.LOBBY and room.host() == 1, "only the host starts")
 	_check(not room.apply({"do": "bot", "team": 1, "step": 1}) and room.apply({"do": "bot", "team": 1, "step": -1}) and room.bot_total() == 5, "a full team takes no bot; one can go")
 	_check(room.apply({"do": "start", "seat": 1}) and room.phase == PartyRoom.Phase.PLAY and room.round_number == 1, "the host starts it")
@@ -53,7 +53,7 @@ func _phases() -> void:
 	_check(mixed.at == 1 and mixed.has_next() and mixed.apply({"do": "finished", "again": true, "next": true}) and mixed.at == 0, "a mixed room goes round")
 	var four: PartyRoom = _room({"kind": "mixed", "games": [{"kind": "coop"}, {"kind": "ffa"}]}, 8)
 	_check(four.players() == 4 and four.people_on(PartyRoom.WATCH).size() == 4, "with a co-op level in it four play, the others watch")
-	_check(not four.apply({"do": "team", "seat": four.people_on(PartyRoom.WATCH)[0], "team": 3}), "and cannot step in")
+	_check(not four.apply({"do": "team", "seat": four.people_on(PartyRoom.WATCH)[0], "team": 1}), "and cannot step in")
 	var both: PartyRoom = _room({"games": [{"arena": "a", "kind": "teams", "mode": "t", "solo": {"arena": "a", "kind": "ffa", "mode": "f"}}, {"arena": "b", "kind": "teams", "mode": "x"}]}, 1)
 	_check(both.kind() == "ffa" and both.played().size() == 1 and both.played()[0]["mode"] == "f", "one person plays the solo version, where there is one")
 	both.apply({"do": "bot", "team": 1, "step": 1})
@@ -72,26 +72,26 @@ func _phases() -> void:
 	_hosts()
 
 
-## T-713: four teams of two and a bench.
+## T-727: red and blue, four each, and a bench.
 func _teams() -> void:
 	var room: PartyRoom = _room({}, 8)
-	_check([1, 2, 3, 4].all(func(t: int) -> bool: return room.people_on(t).size() == 2), "eight people fill four teams of two")
-	_check(not room.apply({"do": "team", "seat": 1, "team": 1}) and room.members[1]["team"] == 2, "a third one does not fit")
-	_check(room.apply({"do": "team", "seat": room.people_on(1)[0], "team": 0}) and room.apply({"do": "team", "seat": 1, "team": 1}) and room.people_on(2).size() == 1, "after one goes to watch, there is room")
-	for bad: int in [-1, 5, 99]:
+	_check([1, 2].all(func(t: int) -> bool: return room.people_on(t).size() == 4), "eight people fill red and blue")
+	_check(not room.apply({"do": "team", "seat": 1, "team": 1}) and room.members[1]["team"] == 2, "a fifth one does not fit")
+	_check(room.apply({"do": "team", "seat": room.people_on(1)[0], "team": 0}) and room.apply({"do": "team", "seat": 1, "team": 1}) and room.people_on(2).size() == 3, "after one goes to watch, there is room")
+	for bad: int in [-1, 3, 99]:
 		_check(not room.apply({"do": "team", "seat": 1, "team": bad}), "no team %d" % bad)
 	var swap: PartyRoom = _room({"bots": 7}, 1)
-	_check(_count(swap, 3) == 2 and swap.apply({"do": "team", "seat": 1, "team": 3}) and _count(swap, 3) == 2 and swap.bots_on(2) == 2, "in a full team a bot changes places")
+	_check(_count(swap, 1) == 4 and swap.apply({"do": "team", "seat": 1, "team": 1}) and _count(swap, 1) == 4 and swap.bots_on(2) == 4, "in a full team a bot changes places")
 	var lone: PartyRoom = _room({}, 2)
 	lone.apply({"do": "team", "seat": 2, "team": 2})
 	_check(lone.why_not() == "sides" and not lone.apply({"do": "start", "seat": 1}), "everyone on one team: no game")
 	lone.apply({"do": "team", "seat": 1, "team": 0})
 	lone.apply({"do": "team", "seat": 2, "team": 0})
 	_check(lone.why_not() == "players", "everyone watching: no game")
-	var flags: PartyRoom = _room({"bots": 3, "games": [{"kind": "teams", "mode": "flag", "two_sides": true}, {"kind": "teams", "mode": "fight"}]}, 2)
-	_check(flags.sides().size() == 4 and flags.played().size() == 1 and flags.played()[0]["mode"] == "fight", "with more than two teams the games for two sides are left out")
-	flags.apply({"do": "rules", "rules": {"games": [{"kind": "teams", "mode": "flag", "two_sides": true}]}})
-	_check(flags.team_limit() == 2 and flags.sides() == [1, 2] and flags.why_not().is_empty() and not flags.apply({"do": "team", "seat": 1, "team": 4}), "only such games: two teams, nobody left on the others")
+	var flags: PartyRoom = _room({"games": [{"kind": "teams", "mode": "flag"}, {"kind": "teams", "mode": "fight"}]}, 2)
+	_check(flags.sides() == [1, 2] and flags.played().size() == 2 and flags.why_not().is_empty(), "red against blue plays every team game")
+	flags.restore({"members": [{"seat": 1, "team": 4}, {"seat": 2, "team": 3}], "bots": [1, 1, 1, 1]})
+	_check(flags.sides().all(func(team: int) -> bool: return team <= 2) and flags.bot_total() == 0, "a room saved with four teams comes back with two")
 	var shut: PartyRoom = _room({}, 1)
 	_check(shut.apply({"do": "lock", "on": true}) and not shut.apply({"do": "join", "seat": 2}) and shut.apply({"do": "lock", "on": false}) and shut.apply({"do": "join", "seat": 2}), "a locked room lets nobody in")
 	shut.apply({"do": "title", "title": "  一起玩\n吧這是一個非常非常非常非常長的名字 "})
@@ -125,7 +125,7 @@ func _nonsense() -> void:
 	var room: PartyRoom = _room({}, 0)
 	for bad: Dictionary in [{}, {"do": "fly"}, {"do": "join", "seat": 0}, {"do": "join", "seat": 9}, {"do": "leave", "seat": 4},
 			{"do": "finished"}, {"do": "start", "seat": 0}, {"do": "start", "seat": 1}, {"do": "team", "seat": 5, "team": 1}, {"do": "bot", "team": 0},
-			{"do": "bot", "team": 5}, {"do": "bot", "team": 1, "step": 0}, {"do": "bot", "team": 1, "step": -1}] as Array[Dictionary]:
+			{"do": "bot", "team": 3}, {"do": "bot", "team": 1, "step": 0}, {"do": "bot", "team": 1, "step": -1}] as Array[Dictionary]:
 		_check(not room.apply(bad), "refused: %s" % bad)
 	room.apply({"do": "rules", "rules": {"bots": 999, "epic": "yes", "games": "all", "length": NAN, "unknown": 1}})
 	_check(int(room.rules["bots"]) == 8 and room.rules["epic"] == false and room.games().is_empty() and room.rules["length"] == 0 and not room.rules.has("unknown"), "rules of a wrong kind are not taken")
@@ -133,8 +133,8 @@ func _nonsense() -> void:
 	_check(int(room.rules["bots"]) == 0 and room.rules["length"] == 0, "no negative numbers")
 	room.apply({"do": "join", "seat": 1})
 	_check(not room.apply({"do": "join", "seat": 1}), "a seat is taken once")
-	room.restore({"phase": 77, "members": [3, {"seat": 50}, {"seat": 2, "team": 1}, {"seat": 3, "team": 1}, {"seat": 4, "team": 1}], "bots": [2, "x", 9, null], "rules": 5})
-	_check(room.members.keys() == [2, 3, 4] and room.phase == PartyRoom.Phase.PLAY and [1, 2, 3, 4].all(func(t: int) -> bool: return _count(room, t) <= 2), "a broken state is cleaned")
+	room.restore({"phase": 77, "members": [3, {"seat": 50}, {"seat": 2, "team": 1}, {"seat": 3, "team": 1}, {"seat": 4, "team": 1}], "bots": [9, "x"], "rules": 5})
+	_check(room.members.keys() == [2, 3, 4] and room.phase == PartyRoom.Phase.PLAY and [1, 2].all(func(t: int) -> bool: return _count(room, t) <= 4), "a broken state is cleaned")
 
 
 ## The physics of a match run here until someone from another device is in the room.

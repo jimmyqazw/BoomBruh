@@ -1,7 +1,7 @@
 class_name PauseSettings
 extends Control
 ## The pause menu and the settings (T-705). In a game: resume, settings, leave. Settings: the volumes, the models'
-## quality, full screen, and the keys of each input layout (press "改鍵" then the new key or pad button; the action
+## quality, full screen, the delay shown in online matches, and the keys of each input layout (press "改鍵" then the new key or pad button; the action
 ## that had it takes the old one). Everything is applied and saved at once (GameSettings). It keeps running while
 ## the game is paused. Esc / B goes back a page, and from the first page closes.
 
@@ -16,6 +16,7 @@ var _page: StringName = &""
 var _sliders: Dictionary[StringName, HSlider] = {}
 var _quality: OptionButton
 var _fullscreen: CheckButton
+var _latency: CheckButton
 var _key_list: VBoxContainer
 var _layout_tabs: HBoxContainer
 var _layout_id: StringName = &"keyboard_main"
@@ -152,6 +153,10 @@ func _build_settings() -> Control:
 	_fullscreen = CheckButton.new()
 	_fullscreen.toggled.connect(func(on: bool) -> void: GameSettings.set_fullscreen(on))
 	grid.add_child(_fullscreen)
+	grid.add_child(_label("顯示延遲（連線）"))
+	_latency = CheckButton.new()
+	_latency.toggled.connect(func(on: bool) -> void: GameSettings.set_show_latency(on))
+	grid.add_child(_latency)
 	_button(page_box, "按鍵設定", show_page.bind(&"keys"))
 	_button(page_box, "返回", back)
 	_first[&"settings"] = _sliders[&"master"]
@@ -224,6 +229,7 @@ func _sync_settings() -> void:
 		_sliders[key].set_value_no_signal(GameSettings.volume(key))
 	_quality.select(int(GameSettings.quality()))
 	_fullscreen.set_pressed_no_signal(GameSettings.fullscreen())
+	_latency.set_pressed_no_signal(GameSettings.show_latency())
 
 
 func _cancel_wait() -> void:

@@ -137,7 +137,7 @@ func _lobby(bear: String) -> void:
 	service.send({"do": "rules", "rules": _rules(GameSetup.TEAMS, 3)})
 	await get_tree().process_frame
 	_check(lobby.note_text().contains("加入") and lobby._start.disabled, "with nobody here it says how to join")
-	_check(lobby._lists.size() == 5 and [1, 2, 3, 4].all(func(t: int) -> bool: return lobby._lists[t].get_child_count() == 2) and lobby._lists[0].get_child_count() == 4, "four teams of two places and four to watch")
+	_check(lobby._lists.size() == 3 and [1, 2].all(func(t: int) -> bool: return lobby._lists[t].get_child_count() == 4) and lobby._lists[0].get_child_count() == 4, "red and blue with four places each and four to watch")
 	_key(KEY_W)
 	_check(members.has(1) and InputHub.device_of(1) == &"kb:keyboard_main" and members[1]["team"] == 2, "W joins seat 1 with the main keyboard, on red")
 	_key(KEY_KP_8)
@@ -158,28 +158,28 @@ func _lobby(bear: String) -> void:
 	_key(KEY_D)
 	_check(members[1]["team"] == 1, "right goes from red to blue")
 	_key(KEY_S)
-	_check(members[1]["team"] == 3, "down to green")
+	_key(KEY_W)
+	_check(members[1]["team"] == 1, "nothing above or below")
 	_key(KEY_A)
-	_check(members[1]["team"] == 4, "left to yellow")
-	_key(KEY_W)
-	_key(KEY_W)
-	_check(members[1]["team"] == 2, "up to red, and no further")
-	service.send({"do": "bot", "team": 1, "step": 1})
-	service.join(&"pad:0")
-	service.send({"do": "team", "seat": 3, "team": 1})
+	_key(KEY_A)
+	_check(members[1]["team"] == 2, "left to red, and no further")
+	for i: int in 3:
+		service.join(StringName("pad:%d" % i))
+		service.send({"do": "team", "seat": 3 + i, "team": 1})
 	_key(KEY_D)
-	_check(room.people_on(1).size() == 2 and members[1]["team"] == 0, "over the full blue team to those who watch")
+	_check(room.people_on(1).size() == 4 and members[1]["team"] == 0, "over the full blue team to those who watch")
 	_key(KEY_A)
-	_check(members[1]["team"] == 3 or members[1]["team"] == 2, "and back over it")
-	service.leave(3)
+	_check(members[1]["team"] == 2, "and back over it")
+	for i: int in 3:
+		service.leave(3 + i)
 	service.send({"do": "rules", "rules": {"bots": 0}})
-	(lobby._lists[4].get_child(0) as Button).pressed.emit()
-	_check(members[1]["team"] == 4, "a click on an empty place goes there")
-	lobby._robots[3].pressed.emit()
-	_check(room.bots_on(3) == 1 and lobby._lists[3].get_child_count() == 2, "the robot button adds a bot")
-	(lobby._lists[3].get_child(0) as Button).pressed.emit()
-	_check(room.bots_on(3) == 0, "a click on a bot takes it away")
-	lobby._robots[3].pressed.emit()
+	(lobby._lists[1].get_child(1) as Button).pressed.emit()
+	_check(members[1]["team"] == 1, "a click on an empty place goes there")
+	lobby._robots[2].pressed.emit()
+	_check(room.bots_on(2) == 1 and lobby._lists[2].get_child_count() == 4, "the robot button adds a bot")
+	(lobby._lists[2].get_child(0) as Button).pressed.emit()
+	_check(room.bots_on(2) == 0, "a click on a bot takes it away")
+	lobby._robots[2].pressed.emit()
 	_check(service.title().ends_with("的遊戲") and lobby._title.text == service.title(), "the room is called after its host")
 	lobby._open_rename()
 	_key(KEY_J)
@@ -207,7 +207,7 @@ func _lobby(bear: String) -> void:
 	_key(KEY_J)
 	_check(room.phase == PartyRoom.Phase.PLAY, "the host's punch starts it")
 	var setup: GameSetup = GameSetup.from_room(room)
-	_check(setup.players.size() == 2 and setup.looks == sides and setup.look_of(int(setup.players[0]["team"])) == 4 and setup.bots == room.bot_total() \
+	_check(setup.players.size() == 2 and setup.looks == sides and setup.look_of(int(setup.players[0]["team"])) == 1 and setup.bots == room.bot_total() \
 		and setup.bot_sides.size() == setup.bots and int(setup.games[0]["rule"]["team_count"]) == sides.size(), "with each person's team, its colour and the bots (%s)" % str(sides))
 	_check(service.join(&"touch") == 0, "nobody joins a running game")
 	service.leave_all()
@@ -239,9 +239,9 @@ func _playing(menu: MainMenu) -> bool:
 	return is_instance_valid(menu.session) and menu.session.director() != null
 
 
-## One on every team but red, where the room's maker is.
+## Two on blue and one on red, beside the room's maker.
 func _add_bots(menu: MainMenu) -> void:
-	for team: int in [1, 3, 4]:
+	for team: int in [1, 1, 2]:
 		menu._lobby._robots[team].pressed.emit()
 	_check(menu.service.room.bot_total() == 3 and not menu._lobby.note_text().contains("機器人"), "the robot buttons bring three bots")
 
@@ -353,8 +353,8 @@ func _next_series(menu: MainMenu) -> void:
 	_check(again and menu.session != before and menu.service.room.members.has(1) and menu.service.room.round_number > 1, "繼續 goes on into the next series with 1P still in")
 
 
-## The same room: with a second person the same game is played in teams, as for one person with bots. 搶旗 beside it needs
-## two sides. Beside a co-op level the games come one by one, each to its own podium.
+## The same room: with a second person the same game is played in teams, as for one person with bots. 搶旗 beside it is
+## played too. Beside a co-op level the games come one by one, each to its own podium.
 func _one_or_many(menu: MainMenu) -> void:
 	var window: RoomCreate = menu._create
 	for title: String in window.mode_titles():
@@ -364,7 +364,7 @@ func _one_or_many(menu: MainMenu) -> void:
 	window.confirm()
 	var room: PartyRoom = menu.service.room
 	_add_bots(menu)
-	_check(room.sides().size() == 4 and room.played().size() == 1 and menu._lobby.note_text().contains("剛好兩隊"), "four sides: 搶旗 waits, and it says so")
+	_check(room.sides() == [1, 2] and room.played().size() == 2 and not menu._lobby.note_text().contains("才會出現"), "red against blue: 搶旗 is played too")
 	menu._lobby.choose_games.emit()
 	_check(menu.current() == &"create" and window.editing, "地圖 opens the window for this room")
 	_cancel()
@@ -372,7 +372,7 @@ func _one_or_many(menu: MainMenu) -> void:
 	menu._lobby.choose_games.emit()
 	window.confirm()
 	_check(menu.current() == &"lobby" and room.members.has(1) and room.bot_total() == 3, "changing games keeps everyone")
-	for team: int in [4, 3]:
+	for team: int in [2, 1]:
 		menu.service.send({"do": "bot", "team": team, "step": -1})
 	_check(room.kind() == "teams" and room.limit() == 8 and menu._lobby._kind.text == "%s・2 種玩法輪流" % RoomCreate.series_text(int(room.rules["length"])), "the series' length is shown (%s)" % menu._lobby._kind.text)
 	_key(KEY_KP_4)

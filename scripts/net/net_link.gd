@@ -21,12 +21,15 @@ var _loss: float = 0.0
 ## Waiting their imitated time: [when, data, reliable].
 var _out: Array[Array] = []
 var _in: Array[Array] = []
+## Hung up by the other side while imitated messages are still on their way: those come first, as on a real line.
+var _hung_up: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_physics_priority = -60
+	process_priority = -60
 	_lag = clampf(NetProtocol.argument("lag", "0").to_float(), 0.0, 2000.0) / 2000.0
 	_jitter = clampf(NetProtocol.argument("jitter", "0").to_float(), 0.0, 500.0) / 1000.0
 	_loss = clampf(NetProtocol.argument("loss", "0").to_float(), 0.0, 90.0) / 100.0
@@ -37,12 +40,17 @@ func _exit_tree() -> void:
 	_peer.close()
 
 
-func start(host: String, port: int) -> bool:
+## `near`: to a program on the same machine.
+func start(host: String, port: int, near: bool = false) -> bool:
 	_peer.peer_connected.connect(func(_id: int) -> void:
 		_open = true
-		_peer.get_peer(MultiplayerPeer.TARGET_PEER_SERVER).set_timeout(32, NetProtocol.GONE_FROM, NetProtocol.GONE_AT_LAST)
+		_peer.get_peer(MultiplayerPeer.TARGET_PEER_SERVER).set_timeout(32,
+			NetProtocol.NEAR_GONE_FROM if near else NetProtocol.GONE_FROM, NetProtocol.NEAR_GONE_AT_LAST if near else NetProtocol.GONE_AT_LAST)
 		opened.emit())
-	_peer.peer_disconnected.connect(func(_id: int) -> void: _end())
+	_peer.peer_disconnected.connect(func(_id: int) -> void:
+		_hung_up = true
+		if _in.is_empty():
+			_end())
 	return _peer.create_client(host, port) == OK
 
 
@@ -58,14 +66,24 @@ func send(data: PackedByteArray, reliable: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _over:
-		return
-	_peer.poll()
+	_take_in()
 	if not _open and not _over:
 		_waited += delta
 		if _waited > OPEN_SECONDS:
 			_end()
-	while not _over and _peer.get_available_packet_count() > 0:
+
+
+## Also before every picture, so what has just arrived is already in it.
+func _process(_delta: float) -> void:
+	_take_in()
+
+
+func _take_in() -> void:
+	if _over:
+		return
+	if not _hung_up:
+		_peer.poll()
+	while not _over and not _hung_up and _peer.get_available_packet_count() > 0:
 		var reliable: bool = _peer.get_packet_mode() == MultiplayerPeer.TRANSFER_MODE_RELIABLE
 		var data: PackedByteArray = _peer.get_packet()
 		if not _imitates():
@@ -77,6 +95,10 @@ func _physics_process(delta: float) -> void:
 		if float(waiting[0]) <= NetClient.now():
 			_in.erase(waiting)
 			got.emit(waiting[1])
+	if _hung_up:
+		if _in.is_empty() and not _over:
+			_end()
+		return
 	for waiting: Array in _out.duplicate():
 		if float(waiting[0]) <= NetClient.now():
 			_out.erase(waiting)

@@ -29,7 +29,7 @@
 | Godot 匯入 | PASS：零錯誤 |
 | Godot 物理 | 見下節 |
 
-圖片在 `renders/`：`phase_g_front／side／back／three_quarter`、`phase_g_wireframe`、`phase_g_armature`、`phase_g_proxies`、`phase_g_poses`、`phase_g_compare_*`、`phase_g_godot_physics`。
+圖片已於 2026-12-24 刪除（可從 Git 歷史 `28808e4` 取回，或用 `render_views.py`、`pose_test.py` 重新產生），原本在 `renders/`：`phase_g_front／side／back／three_quarter`、`phase_g_wireframe`、`phase_g_armature`、`phase_g_proxies`、`phase_g_poses`、`phase_g_compare_*`、`phase_g_godot_physics`。
 
 ## Godot 物理測試（Jolt，`tests/test_teddy_ragdoll.tscn`）
 

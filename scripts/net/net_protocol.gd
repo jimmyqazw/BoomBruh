@@ -3,20 +3,27 @@ extends RefCounted
 ## What travels between the match server and the players (T-905). The server alone runs physics and rules; a client
 ## sends buttons and gets poses back. Nothing a client sends can carry a position, a hit or a score.
 ##   client -> server: HELLO (once), COMMAND (a change of the room), INPUT (60 a second)
-##   server -> client: WELCOME, ROOM, NOTICE, START, EVENT, RESULT, REFUSED, MOVED (reliable), STATE (40 a second, a lost one is not sent again)
+##   server -> client: WELCOME, ROOM, NOTICE, START, EVENT, RESULT, REFUSED, MOVED (reliable), STATE (60 a second, a lost one is not sent again)
 ## A server with several rooms (NetLobby) answers HELLO with MOVED: the room is at another port of the same machine.
-## Numbers are packed small: a character with its 14 body parts is under 200 bytes.
+## Numbers are packed small, bit by bit: a character with its 14 body parts is about 130 bytes, so that a state with
+## eight of them fits into one packet of the network (PACKET_BYTES). A larger one is split, and lost if any part is.
 
-const VERSION: int = 3
+const VERSION: int = 6
 const PORT: int = 43310
 const MAX_CLIENTS: int = 8
 ## Physics steps between two states (120 steps a second).
-const STATE_EVERY: int = 3
+const STATE_EVERY: int = 2
 const INPUT_EVERY: int = 2
 const NAME_LENGTH: int = 16
 ## Silence after which the other side counts as gone, in ms (ENet would wait up to 30 s); long enough to load an arena.
-const GONE_FROM: int = 5000
-const GONE_AT_LAST: int = 12000
+## A phone that changes from Wi-Fi to mobile, or a short hole in the line, must not end the match (PO 2026-12-24).
+const GONE_FROM: int = 20000
+const GONE_AT_LAST: int = 30000
+## Between the programs of one server, where silence means that the other one is dead.
+const NEAR_GONE_FROM: int = 5000
+const NEAR_GONE_AT_LAST: int = 12000
+## What fits into one packet on the way (ENet's 1392 less its own headers).
+const PACKET_BYTES: int = 1360
 ## Longest HELLO or COMMAND.
 const TEXT_BYTES: int = 4096
 
@@ -28,12 +35,65 @@ const BUTTONS: Array[StringName] = [ControlSource.JUMP, ControlSource.PUNCH, Con
 const INPUT_BYTES: int = 11
 const PARTS: int = 14
 const TORSO: int = SpazBody.Part.TORSO
-## Body parts are sent as steps of this many metres from the torso, up to 8 m away.
-const PART_STEP: float = 8.0 / 32767.0
+## Places are sent in steps of a millimetre: body parts from the torso, up to NEAR or WIDE steps away.
+const STEP: float = 0.001
+const NEAR_BITS: int = 11
+const NEAR: int = 1023
+const WIDE_BITS: int = 14
+const WIDE: int = 8191
+const POINT_BITS: int = 21
+const POINT_HALF: int = 1048575
+const TURN_BITS: int = 11
+const TURN_HALF: int = 1023
 const ROOT_HALF: float = 0.70710678
 const DEAD: int = 1
 const FROZEN: int = 2
+const GLOVES: int = 4
+const GLOVES_ENDING: int = 8
+## Knocked out, and feet on the ground: what a press of a button can do now.
+const OUT: int = 16
+const FOOTING: int = 32
+## Wears the speed power-up.
+const FAST: int = 64
 const FAR: float = 1000.0
+
+
+## Numbers of any width up to 42 bits, one after the other.
+class Bits extends RefCounted:
+	var data: PackedByteArray = []
+	## Read past the end: what came out is worthless.
+	var cut: bool = false
+	var _held: int = 0
+	var _count: int = 0
+	var _at: int = 0
+
+	func put(value: int, bits: int) -> void:
+		_held |= value << _count
+		_count += bits
+		while _count >= 8:
+			data.append(_held & 0xff)
+			_held >>= 8
+			_count -= 8
+
+	func done() -> PackedByteArray:
+		if _count > 0:
+			data.append(_held & 0xff)
+			_held = 0
+			_count = 0
+		return data
+
+	func take(bits: int) -> int:
+		while _count < bits:
+			if _at >= data.size():
+				cut = true
+				return 0
+			_held |= data[_at] << _count
+			_at += 1
+			_count += 8
+		var value: int = _held & ((1 << bits) - 1)
+		_held >>= bits
+		_count -= bits
+		return value
 
 
 ## A client's buttons now. `presses` counts how often each of BUTTONS was pressed (it wraps at 256), so a tap
@@ -75,6 +135,8 @@ class State extends RefCounted:
 	var tick: int = 0
 	## The last command of the client this copy goes to, as the server used it.
 	var answered: int = 0
+	## What that client could pull out now (hand_of).
+	var hand: int = 0
 	var phase: int = 0
 	var phase_left: float = 0.0
 	var time_left: float = 0.0
@@ -96,6 +158,12 @@ static func pack_command(command: Command) -> PackedByteArray:
 	for i: int in 4:
 		out[7 + i] = command.presses[i]
 	return out
+
+
+## The hand a standing player punches with, so their own screen can swing it before the server answers: left (-1) and
+## right (1) in turn. A turning body picks its own (SpazBody.punch).
+static func punch_hand(presses: PackedByteArray) -> int:
+	return 1 if presses[BUTTONS.find(ControlSource.PUNCH)] % 2 == 0 else -1
 
 
 ## Null for anything that is not exactly a command.
@@ -132,127 +200,157 @@ static func unpack(data: PackedByteArray) -> Variant:
 # ---- states ------------------------------------------------------------------------------------------------
 
 static func pack_state(state: State) -> PackedByteArray:
-	var out: StreamPeerBuffer = StreamPeerBuffer.new()
-	out.put_u8(Kind.STATE)
-	out.put_u16(state.answered & 0xffff)
-	out.put_u32(state.tick)
-	out.put_u8(state.phase)
-	out.put_float(state.phase_left)
-	out.put_float(state.time_left)
-	out.put_u8(state.scores.size())
+	var out: Bits = Bits.new()
+	out.put(Kind.STATE, 8)
+	out.put(state.answered & 0xffff, 16)
+	out.put(state.hand & 0xff, 8)
+	out.put(state.tick & 0xffffffff, 32)
+	out.put(state.phase, 4)
+	out.put(clampi(ceili(state.phase_left * 100.0), 0, 0xffff), 16)
+	out.put(clampi(ceili(state.time_left * 100.0), 0, 0xfffff), 20)
+	out.put(state.scores.size(), 8)
 	for team: int in state.scores:
-		out.put_u8(team)
-		out.put_32(clampi(state.scores[team], -2147483648, 2147483647))
-	out.put_u8(state.characters.size())
+		out.put(team, 8)
+		out.put(clampi(state.scores[team], -2147483648, 2147483647) & 0xffffffff, 32)
+	out.put(state.characters.size(), 8)
 	for id: int in state.characters:
 		var who: Character = state.characters[id]
-		out.put_u16(id)
-		out.put_u8(who.member)
-		out.put_u8(who.flags)
-		out.put_u8(ceili(clampf(who.health, 0.0, 1.0) * 255.0))
-		out.put_u8(clampi(roundi(who.dead_age * 100.0), 0, 255))
-		out.put_u8(ceili(clampf(who.shield, 0.0, 1.0) * 255.0))
-		out.put_u8(clampi(ceili(who.curse * 10.0), 0, 255))
-		out.put_u16(who.holds)
-		out.put_u8(who.holds_part)
-		var centre: Vector3 = who.poses[TORSO].origin
-		_put_point(out, centre)
+		out.put(id, 16)
+		out.put(who.member, 8)
+		out.put(who.flags, 8)
+		out.put(ceili(clampf(who.health, 0.0, 1.0) * 255.0), 8)
+		var rare: bool = who.dead_age > 0.0 or who.shield > 0.0 or who.curse > 0.0 or who.holds != 0
+		out.put(int(rare), 1)
+		if rare:
+			out.put(clampi(roundi(who.dead_age * 100.0), 0, 255), 8)
+			out.put(ceili(clampf(who.shield, 0.0, 1.0) * 255.0), 8)
+			out.put(clampi(ceili(who.curse * 10.0), 0, 255), 8)
+			out.put(who.holds, 16)
+			out.put(who.holds_part, 4)
+		var centre: Vector3 = _put_point(out, who.poses[TORSO].origin)
+		var steps: Array[Vector3i] = []
+		var far: int = 0
 		for part: int in PARTS:
-			if part != TORSO:
-				var from: Vector3 = who.poses[part].origin - centre
-				for axis: int in 3:
-					out.put_16(clampi(roundi(from[axis] / PART_STEP), -32767, 32767))
+			if part == TORSO:
+				continue
+			var from: Vector3 = (who.poses[part].origin - centre) / STEP
+			var step: Vector3i = Vector3i(from.clampf(-WIDE, WIDE).round()) if from.is_finite() else Vector3i.ZERO
+			steps.append(step)
+			far = maxi(far, maxi(absi(step.x), maxi(absi(step.y), absi(step.z))))
+		# A body in one piece fits into a metre around its torso; one blown apart does not.
+		var half: int = NEAR if far <= NEAR else WIDE
+		var bits: int = NEAR_BITS if far <= NEAR else WIDE_BITS
+		out.put(int(far > NEAR), 1)
+		for step: Vector3i in steps:
+			out.put((step.x + half) | (step.y + half) << bits | (step.z + half) << (2 * bits), 3 * bits)
+		for part: int in PARTS:
 			_put_turn(out, who.poses[part].basis)
-	out.put_u8(mini(state.things.size(), 255))
+	out.put(mini(state.things.size(), 255), 8)
 	var left: int = 255
 	for id: int in state.things:
 		if left == 0:
 			break
 		left -= 1
 		var thing: Thing = state.things[id]
-		out.put_u16(id)
-		out.put_u16(clampi(thing.value, 0, 65535))
-		out.put_u8(1 if thing.mark else 0)
+		out.put(id, 16)
+		out.put(clampi(thing.value, 0, 65535), 16)
+		out.put(int(thing.mark), 1)
 		_put_point(out, thing.pose.origin)
 		_put_turn(out, thing.pose.basis)
-	return out.data_array
+	return out.done()
 
 
-## Writes which command was answered into a packed state, so one state serves every client.
-static func address(packed: PackedByteArray, answered: int) -> PackedByteArray:
+## How many more bombs a player may pull out (up to 7) and which kind comes next (NetThings.BOMBS).
+static func hand_of(left: int, look: int) -> int:
+	return clampi(left, 0, 7) | clampi(look, 0, 7) << 3
+
+
+## Writes which command was answered and the player's hand into a packed state, so one state serves every client.
+static func address(packed: PackedByteArray, answered: int, hand: int = 0) -> PackedByteArray:
 	var out: PackedByteArray = packed.duplicate()
 	out.encode_u16(1, answered & 0xffff)
+	out.encode_u8(3, hand & 0xff)
 	return out
 
 
 ## Null for a cut or damaged state.
 static func read_state(data: PackedByteArray) -> State:
-	if data.size() < 18 or data[0] != Kind.STATE:
+	if data.is_empty() or data[0] != Kind.STATE:
 		return null
-	var from: StreamPeerBuffer = StreamPeerBuffer.new()
-	from.data_array = data
-	from.seek(1)
+	var from: Bits = Bits.new()
+	from.data = data
+	from.take(8)
 	var out: State = State.new()
-	out.answered = from.get_u16()
-	out.tick = from.get_u32()
-	out.phase = from.get_u8()
-	out.phase_left = from.get_float()
-	out.time_left = from.get_float()
-	var teams: int = from.get_u8()
-	if from.get_available_bytes() < teams * 5 + 1:
-		return null
-	for i: int in teams:
-		var team: int = from.get_u8()
-		out.scores[team] = from.get_32()
-	var people: int = from.get_u8()
-	if from.get_available_bytes() < people * (23 + (PARTS - 1) * 6 + PARTS * 6) + 1:
-		return null
-	for i: int in people:
+	out.answered = from.take(16)
+	out.hand = from.take(8)
+	out.tick = from.take(32)
+	out.phase = from.take(4)
+	out.phase_left = from.take(16) / 100.0
+	out.time_left = from.take(20) / 100.0
+	for i: int in from.take(8):
+		var team: int = from.take(8)
+		var score: int = from.take(32)
+		if from.cut:
+			return null
+		out.scores[team] = score - 0x100000000 if score > 0x7fffffff else score
+	for i: int in from.take(8):
 		var who: Character = Character.new()
-		who.id = from.get_u16()
-		who.member = from.get_u8()
-		who.flags = from.get_u8()
-		who.health = from.get_u8() / 255.0
-		who.dead_age = from.get_u8() / 100.0
-		who.shield = from.get_u8() / 255.0
-		who.curse = from.get_u8() / 10.0
-		who.holds = from.get_u16()
-		who.holds_part = from.get_u8()
+		who.id = from.take(16)
+		who.member = from.take(8)
+		who.flags = from.take(8)
+		who.health = from.take(8) / 255.0
+		if from.take(1) == 1:
+			who.dead_age = from.take(8) / 100.0
+			who.shield = from.take(8) / 255.0
+			who.curse = from.take(8) / 10.0
+			who.holds = from.take(16)
+			who.holds_part = from.take(4)
 		var centre: Vector3 = _get_point(from)
+		var wide: bool = from.take(1) == 1
+		var half: int = WIDE if wide else NEAR
+		var bits: int = WIDE_BITS if wide else NEAR_BITS
+		var mask: int = (1 << bits) - 1
+		var places: PackedVector3Array = []
 		for part: int in PARTS:
-			var at: Vector3 = centre
-			if part != TORSO:
-				at += Vector3(from.get_16(), from.get_16(), from.get_16()) * PART_STEP
-			who.poses.append(Transform3D(_get_turn(from), at))
+			if part == TORSO:
+				places.append(centre)
+				continue
+			var step: int = from.take(3 * bits)
+			places.append(centre + Vector3((step & mask) - half, (step >> bits & mask) - half, (step >> (2 * bits)) - half) * STEP)
+		for part: int in PARTS:
+			who.poses.append(Transform3D(_get_turn(from), places[part]))
+		if from.cut:
+			return null
 		out.characters[who.id] = who
-	var things: int = from.get_u8()
-	if from.get_available_bytes() < things * 23:
-		return null
-	for i: int in things:
+	for i: int in from.take(8):
 		var thing: Thing = Thing.new()
-		thing.id = from.get_u16()
-		thing.value = from.get_u16()
-		thing.mark = from.get_u8() != 0
+		thing.id = from.take(16)
+		thing.value = from.take(16)
+		thing.mark = from.take(1) == 1
 		var at: Vector3 = _get_point(from)
 		thing.pose = Transform3D(_get_turn(from), at)
+		if from.cut:
+			return null
 		out.things[thing.id] = thing
-	return out
+	return null if from.cut else out
 
 
-static func _put_point(out: StreamPeerBuffer, at: Vector3) -> void:
-	var safe: Vector3 = at.clampf(-FAR, FAR) if at.is_finite() else Vector3.ZERO
-	out.put_float(safe.x)
-	out.put_float(safe.y)
-	out.put_float(safe.z)
+## A place in millimetres, up to FAR metres from the middle of the world. Returns it as the other side will read it.
+static func _put_point(out: Bits, at: Vector3) -> Vector3:
+	var safe: Vector3 = (at.clampf(-FAR, FAR) / STEP).round() if at.is_finite() else Vector3.ZERO
+	for axis: int in 3:
+		out.put(int(safe[axis]) + POINT_HALF, POINT_BITS)
+	return safe * STEP
 
 
-static func _get_point(from: StreamPeerBuffer) -> Vector3:
-	var at: Vector3 = Vector3(from.get_float(), from.get_float(), from.get_float())
-	return at if at.is_finite() else Vector3.ZERO
+static func _get_point(from: Bits) -> Vector3:
+	var x: int = from.take(POINT_BITS) - POINT_HALF
+	var y: int = from.take(POINT_BITS) - POINT_HALF
+	return Vector3(x, y, from.take(POINT_BITS) - POINT_HALF) * STEP
 
 
-## A turn in 6 bytes: the three smaller parts of the quaternion in 15 bits each, the largest one's place in two bits.
-static func _put_turn(out: StreamPeerBuffer, basis: Basis) -> void:
+## A turn in 35 bits: the three smaller parts of the quaternion in 11 bits each, the largest one's place in two.
+static func _put_turn(out: Bits, basis: Basis) -> void:
 	var spin: Quaternion = basis.get_rotation_quaternion() if basis.is_finite() and absf(basis.determinant()) > 0.000001 else Quaternion.IDENTITY
 	var turn: Vector4 = Vector4(spin.x, spin.y, spin.z, spin.w)
 	var largest: int = 0
@@ -260,28 +358,28 @@ static func _put_turn(out: StreamPeerBuffer, basis: Basis) -> void:
 		if absf(turn[i]) > absf(turn[largest]):
 			largest = i
 	var way: float = -1.0 if turn[largest] < 0.0 else 1.0
-	var slot: int = 0
+	var word: int = largest
+	var at: int = 2
 	for i: int in 4:
-		if i == largest:
-			continue
-		var value: int = clampi(roundi((turn[i] * way / ROOT_HALF * 0.5 + 0.5) * 32767.0), 0, 32767)
-		out.put_u16(value | (((largest >> slot) & 1) << 15 if slot < 2 else 0))
-		slot += 1
+		if i != largest:
+			word |= (clampi(roundi(turn[i] * way / ROOT_HALF * TURN_HALF), -TURN_HALF, TURN_HALF) + TURN_HALF) << at
+			at += TURN_BITS
+	out.put(word, at)
 
 
-static func _get_turn(from: StreamPeerBuffer) -> Basis:
-	var words: Array[int] = [from.get_u16(), from.get_u16(), from.get_u16()]
-	var largest: int = (words[0] >> 15) | ((words[1] >> 15) << 1)
+static func _get_turn(from: Bits) -> Basis:
+	var word: int = from.take(2 + 3 * TURN_BITS)
+	var largest: int = word & 3
 	var turn: Vector4 = Vector4.ZERO
 	var sum: float = 0.0
-	var slot: int = 0
+	var at: int = 2
 	for i: int in 4:
 		if i == largest:
 			continue
-		var value: float = ((words[slot] & 0x7fff) / 32767.0 * 2.0 - 1.0) * ROOT_HALF
+		var value: float = ((word >> at & (1 << TURN_BITS) - 1) - TURN_HALF) / float(TURN_HALF) * ROOT_HALF
 		turn[i] = value
 		sum += value * value
-		slot += 1
+		at += TURN_BITS
 	turn[largest] = sqrt(maxf(0.0, 1.0 - sum))
 	return Basis(Quaternion(turn.x, turn.y, turn.z, turn.w).normalized())
 

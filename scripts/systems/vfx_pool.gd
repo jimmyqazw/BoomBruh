@@ -11,6 +11,9 @@ extends Node3D
 ##   (TNT takes it over); smoke tendrils, rock chunks, sparks and ground sparks (BlastDebris); and
 ##   a scorch mark on the ground that stays 3 s and fades by 13 s (the original scorch). Blasts
 ##   within merge_distance in one frame merge.
+##   An ice bomb's blast (EventBus.explosion_effect `freeze`) has our own look instead (T-728): an icy
+##   flash without shock wave, IceBlast's mist and few crystals, ice splinters, and a patch of frost on the ground.
+##   Fire and ice never merge.
 ## - entity_damaged: white overlay on the victim's Visuals meshes only, plus a small spark burst.
 ## - entity_frozen / entity_shattered: ice crystal spray.
 ## - punch_thrown: a Trail3D on the fist for 0.10 s. body_thrown: a Trail3D on a thrown bomb for
@@ -42,12 +45,12 @@ const SCL_MAX: float = 0.9
 const TNT_SCL: float = 3.0
 const TNT_LIGHT: float = 1.4
 const SPARK_DELAY: float = 0.05
-const ICE_COLOR := Color(0.6, 0.6, 1.0)
+const ICE_COLOR := Color(0.4, 0.75, 1.0)
 ## Original light colour (bomb.py lcolor).
 const LIGHT_COLOR := Color(1.0, 0.3, 0.1)
 ## The original explosion node: colour, life of the core (s) and life of the node itself (s).
 const CORE_COLOR := Color(0.9, 0.3, 0.1)
-const ICE_CORE_COLOR := Color(0.0, 0.05, 0.4)
+const ICE_CORE_COLOR := Color(0.04, 0.2, 0.5)
 const CORE_SECONDS: float = 0.26
 const CORE_SECONDS_BIG: float = 0.35
 const NODE_SECONDS: float = 1.0
@@ -58,7 +61,7 @@ const SCORCH_HOLD_S: float = 3.0
 const SCORCH_SECONDS: float = 13.0
 const SCORCH_REACH: float = 2.5
 
-enum Kind { EXPLOSION, HIT_SPARK, ICE, TRAIL }
+enum Kind { EXPLOSION, HIT_SPARK, ICE, TRAIL, ICE_BLAST }
 
 @export var effects_enabled: bool = true
 ## Quality fallback: the original's low setting for blast debris, no distortion, no hit sparks or ice.
@@ -72,6 +75,7 @@ enum Kind { EXPLOSION, HIT_SPARK, ICE, TRAIL }
 @export_range(1, 64) var spark_pool: int = 12
 @export_range(1, 64) var ice_pool: int = 6
 @export_range(1, 64) var trail_pool: int = 12
+@export_range(1, 64) var ice_blast_pool: int = 4
 @export_range(0.0, 10.0) var merge_distance: float = 0.75
 ## Our blast radii are 1.25× the original's (normal bomb 2.5 m vs 2.0 m, PO gameplay tuning); the
 ## core, shock wave and scorch are drawn at the original's size for the same bomb.
@@ -104,6 +108,7 @@ var _debris: BlastDebris
 ## The one blast drawing the shock-wave distortion (the original's distortion lock).
 var _distort: Dictionary = {}
 static var _scorch_texture: Texture2D
+static var _frost_texture: Texture2D
 
 
 func _ready() -> void:
@@ -117,6 +122,7 @@ func _ready() -> void:
 			_idle[kind].append(node)
 	_scorches = Node3D.new()
 	_scorches.name = "Scorches"
+	_frost_image()  # Made before the match, not at the first ice bomb.
 	add_child(_scorches)
 	_debris = BlastDebris.new()
 	_debris.low_quality = low_quality
@@ -127,6 +133,7 @@ func _ready() -> void:
 		decal.visible = false
 		decal.upper_fade = 0.2
 		decal.lower_fade = 0.2
+		decal.cull_mask &= ~IceBlast.LAYER
 		decal.set_meta(&"age", SCORCH_SECONDS)
 		_scorches.add_child(decal)
 
@@ -232,12 +239,12 @@ func play_explosion(at: Vector3, radius: float, ice: bool = false) -> bool:
 	radius = minf(radius, 50.0)
 	_new_frame()
 	for blast: Dictionary in _frame_blasts:
-		if (blast["at"] as Vector3).distance_to(at) <= merge_distance:
+		if bool(blast["ice"]) == ice and (blast["at"] as Vector3).distance_to(at) <= merge_distance:
 			var merged: Dictionary = blast["entry"]
 			if _active.has(merged) and radius > float(merged["radius"]):
 				merged["radius"] = radius
 			return false
-	var tnt: bool = radius >= tnt_radius
+	var tnt: bool = radius >= tnt_radius and not ice
 	var scl: float = _rng.randf_range(SCL_MIN, SCL_MAX) * (TNT_SCL if tnt else 1.0)
 	var node := _take(Kind.EXPLOSION) as Node3D
 	var entry: Dictionary = {"kind": Kind.EXPLOSION, "node": node, "age": 0.0, "radius": radius,
@@ -253,16 +260,20 @@ func play_explosion(at: Vector3, radius: float, ice: bool = false) -> bool:
 	# One blast distorts at a time; TNT takes the distortion over.
 	var shock := node.get_node(^"Shock") as MeshInstance3D
 	shock.visible = false
-	if not low_quality and (tnt or _distort.is_empty() or not _active.has(_distort)):
+	if not low_quality and not ice and (tnt or _distort.is_empty() or not _active.has(_distort)):
 		if not _distort.is_empty() and _active.has(_distort):
 			(_distort["node"].get_node(^"Shock") as MeshInstance3D).visible = false
 		_distort = entry
 	node.visible = true
 	_debris.budget = max_particles - (active_particles() - _debris.active())
 	_debris.emit(at, tnt, ice, max_particles - active_particles())
-	_scorch(at, radius * look_scale * (1.15 if tnt else 1.0), ice)
+	_scorch(at, radius * look_scale * (1.15 if tnt else (0.8 if ice else 1.0)), ice)
+	if ice:
+		var frost := _take(Kind.ICE_BLAST) as IceBlast
+		frost.start(at, radius * look_scale, _rng, low_quality)
+		_active.append({"kind": Kind.ICE_BLAST, "node": frost, "age": 0.0, "life": IceBlast.SECONDS, "particles": 0})
 	_active.append(entry)
-	_frame_blasts.append({"at": at, "entry": entry})
+	_frame_blasts.append({"at": at, "entry": entry, "ice": ice})
 	_update_explosion(entry)
 	return true
 
@@ -330,6 +341,8 @@ func advance(seconds: float) -> void:
 				_update_explosion(entry)
 			Kind.TRAIL:
 				_update_trail(entry)
+			Kind.ICE_BLAST:
+				(node as IceBlast).show_age(float(entry["age"]))
 		if float(entry["age"]) >= float(entry["life"]):
 			_release(entry)
 		elif int(entry["kind"]) in [Kind.HIT_SPARK, Kind.ICE] and float(entry["age"]) >= (node as GPUParticles3D).lifetime:
@@ -412,7 +425,7 @@ func _scorch(at: Vector3, radius: float, ice: bool) -> void:
 	decal.size = Vector3(width, 0.8, width)
 	decal.global_position = hit["position"] as Vector3
 	decal.rotation = Vector3(0.0, _rng.randf_range(0.0, TAU), 0.0)
-	decal.modulate = Color(1.7, 1.9, 2.4) if ice else Color.WHITE
+	decal.texture_albedo = _frost_image() if ice else _scorch_image()
 	decal.set_meta(&"age", 0.0)
 	decal.visible = true
 
@@ -450,6 +463,27 @@ static func _scorch_image() -> Texture2D:
 			image.set_pixel(x, y, Color(soot, soot * 0.9, soot * 0.8, clampf(alpha, 0.0, 0.95)))
 	_scorch_texture = ImageTexture.create_from_image(image)
 	return _scorch_texture
+
+
+## Frost on the ground: a thin, ragged pale patch (made once, like the scorch).
+static func _frost_image() -> Texture2D:
+	if _frost_texture != null:
+		return _frost_texture
+	var size: int = 128
+	var noise := FastNoiseLite.new()
+	noise.seed = 11
+	noise.frequency = 0.05
+	noise.fractal_octaves = 3
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for y: int in size:
+		for x: int in size:
+			var p := Vector2(x, y) / (size - 1.0) * 2.0 - Vector2.ONE
+			var far: float = p.length()
+			var n: float = noise.get_noise_2d(x, y)
+			var alpha: float = clampf((1.0 - smoothstep(0.3, 0.95, far + n * 0.5)) * (0.5 + 0.4 * n), 0.0, 0.6)
+			image.set_pixel(x, y, Color(0.66, 0.84, 0.95, alpha))
+	_frost_texture = ImageTexture.create_from_image(image)
+	return _frost_texture
 
 
 func _update_trail(entry: Dictionary) -> void:
@@ -577,6 +611,8 @@ func _pool_size(kind: int) -> int:
 			return spark_pool
 		Kind.ICE:
 			return ice_pool
+		Kind.ICE_BLAST:
+			return ice_blast_pool
 	return trail_pool
 
 
@@ -588,6 +624,8 @@ func _instantiate(kind: int) -> Node:
 			return HIT_SPARK_SCENE.instantiate()
 		Kind.ICE:
 			return ICE_SCENE.instantiate()
+		Kind.ICE_BLAST:
+			return IceBlast.new()
 	return TRAIL_SCENE.instantiate()
 
 
@@ -610,7 +648,7 @@ static func _curve(keys: Array[Vector2], t: float) -> float:
 
 
 func _on_explosion(at: Vector3, radius: float) -> void:
-	play_explosion(at, radius)
+	play_explosion(at, radius, EventBus.explosion_effect == &"freeze")
 
 
 func _on_damaged(entity: Node3D, damage: float, _stun: float, _source: Node3D, _weapon: StringName) -> void:

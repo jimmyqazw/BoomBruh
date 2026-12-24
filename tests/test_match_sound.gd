@@ -17,6 +17,9 @@ func _ready() -> void:
 func _bridge() -> void:
 	var session: GameSession = await _start(&"bridgit")
 	_check(session.audio != null and session.audio.is_inside_tree() and session.audio.has_sound(&"explosion"), "the match has the sound effects")
+	# A Bluetooth headset with its microphone on runs at 16000 Hz; a filter above half of that silences everything.
+	_check([8000.0, 16000.0, 24000.0].all(func(rate: float) -> bool: return AudioManager.highest_cutoff(rate) < rate * 0.5)
+		and AudioManager.highest_cutoff(44100.0) >= session.audio.near_cutoff, "the sound filter fits every output rate, and is as before at the usual one")
 	_check(session.music.current_track() == _piece(&"bridgit"), "the bridge plays its own piece, if it has one (%s)" % session.music.current_track())
 	var heard: Array[StringName] = []
 	session.audio.played.connect(func(id: StringName, _usec: int) -> void: heard.append(id))
