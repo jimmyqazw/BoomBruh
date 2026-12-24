@@ -21,6 +21,8 @@ var _loss: float = 0.0
 ## Waiting their imitated time: [when, data, reliable].
 var _out: Array[Array] = []
 var _in: Array[Array] = []
+## Hung up by the other side while imitated messages are still on their way: those come first, as on a real line.
+var _hung_up: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -45,7 +47,10 @@ func start(host: String, port: int, near: bool = false) -> bool:
 		_peer.get_peer(MultiplayerPeer.TARGET_PEER_SERVER).set_timeout(32,
 			NetProtocol.NEAR_GONE_FROM if near else NetProtocol.GONE_FROM, NetProtocol.NEAR_GONE_AT_LAST if near else NetProtocol.GONE_AT_LAST)
 		opened.emit())
-	_peer.peer_disconnected.connect(func(_id: int) -> void: _end())
+	_peer.peer_disconnected.connect(func(_id: int) -> void:
+		_hung_up = true
+		if _in.is_empty():
+			_end())
 	return _peer.create_client(host, port) == OK
 
 
@@ -76,8 +81,9 @@ func _process(_delta: float) -> void:
 func _take_in() -> void:
 	if _over:
 		return
-	_peer.poll()
-	while not _over and _peer.get_available_packet_count() > 0:
+	if not _hung_up:
+		_peer.poll()
+	while not _over and not _hung_up and _peer.get_available_packet_count() > 0:
 		var reliable: bool = _peer.get_packet_mode() == MultiplayerPeer.TRANSFER_MODE_RELIABLE
 		var data: PackedByteArray = _peer.get_packet()
 		if not _imitates():
@@ -89,6 +95,10 @@ func _take_in() -> void:
 		if float(waiting[0]) <= NetClient.now():
 			_in.erase(waiting)
 			got.emit(waiting[1])
+	if _hung_up:
+		if _in.is_empty() and not _over:
+			_end()
+		return
 	for waiting: Array in _out.duplicate():
 		if float(waiting[0]) <= NetClient.now():
 			_out.erase(waiting)

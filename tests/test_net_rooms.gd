@@ -24,8 +24,9 @@ func _ready() -> void:
 	# Asked for before the first room has started: they wait for it.
 	_probe("a1", ["--make", "--mode=" + "搶旗".uri_encode(), "--arena=football", "--bots=2", "--seconds=22"], "a")
 	_probe("a2", ["--seconds=8"], "a")
-	_probe("b1", ["--make", "--arena=rail", "--seconds=14"], "b")
-	_probe("b2", ["--seconds=14"], "b")
+	# Over an imitated slow line too: the lobby sends them on and hangs up at once.
+	_probe("b1", ["--make", "--arena=rail", "--seconds=14", "--lag=200"], "b")
+	_probe("b2", ["--seconds=14", "--lag=100"], "b")
 	await _until(func() -> bool: return _code("a").length() == 6 and _code("b").length() == 6, 25.0)
 	_check(_code("a").length() == 6 and _code("b").length() == 6 and _code("a") != _code("b"), "two rooms with codes of their own (%s, %s)" % [_code("a"), _code("b")])
 	await _wait(1.5)

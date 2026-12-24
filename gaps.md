@@ -61,6 +61,7 @@ Archived DONE: T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | T-730 | 線上自己的角色先在本機移動、再修正到伺服器位置；掉包時短暫推算的緩衝（PO 2026-12-24） | DONE | R1 | T-729 | `scripts/net/`, `scripts/characters/spaz_body.gd`, `tests/` | dada/Claude / 2026-12-24 13:58:40+08:00 | 線上推搖桿與跳躍立即看到自己移動；被打、昏迷、被抓時平順交回伺服器畫面；掉一個封包不再讓所有人延後數十秒；伺服器仍決定所有命中與結果 |
 | T-731 | 線上炸彈立即出現與丟出、命中回饋提早、狀態每秒 60 次、開局不卡頓、放寬掉線判定（PO 2026-12-24） | DONE | R1 | T-730 | `scripts/net/`, `scripts/components/carry_comp.gd`, `scripts/systems/`, `tests/` | dada/Claude / 2026-12-24 14:35:45+08:00 | 按下炸彈與丟出立即看到；與自己有關的命中與爆炸消息到就播；開局伺服器無明顯卡頓；短暫斷訊 20 秒內不算離開；伺服器仍決定所有結果 |
+| T-732 | 修正藍牙耳機通話模式下音效與音樂全部無聲（PO 2026-12-24） | DONE | R1 | T-731 | `scripts/systems/audio_manager.gd`, `tests/test_match_sound.gd` | dada/Claude / 2026-12-24 15:06:04+08:00 | 輸出取樣率 16000 Hz 時音效與音樂正常；一般取樣率聲音不變 |
 | T-798 | **M7 原版對照與調整**：操作方式、HUD 與選單流程 | TODO | R2 | T-298, T-705 | `tools/parity/`, `tests/parity/`, `project.godot`, `scripts/autoload/input_hub.gd`, `scenes/ui/`, `scripts/ui/`, `scenes/main_graybox.tscn` | - | 依 `docs/parity/PLAN.md` §11 比較鍵盤與手把的操作規則、血條與倒數顯示、開始一局所需的按鍵次數（選單流程依 PO 2026-12-23 改為房間制，見 T-710，差異直接記入 `waived`），並重跑舊項目。FAIL 修正或依 `docs/parity/PLAN.md` §4 記入 `waived`，新手感參數加進調整室，不等 PO 確認 |
 | T-799 | **M7 里程碑深度審查**：全流程操作、延遲與熱插拔壓測及封存 | TODO | M-GATE | T-798 | `tests/test_m7_gate.*`, `docs/archive/gaps_M7.md` | - | 全流程零死路、通過 `input_latency_audit.gd` 與 `spec_lint.py`，封存 M7 `DONE` |
 
