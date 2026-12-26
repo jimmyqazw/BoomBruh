@@ -43,6 +43,7 @@ const PARAMS: Array[Dictionary] = [
 	{"id": "run_speed", "label": "跑多快", "owner": "feel", "min": 2.0, "max": 12.0, "step": 0.1, "st": [0]},
 	{"id": "camera_aoi_radius", "label": "鏡頭貼多近（越小人越大，原版 5）", "owner": "feel", "min": 1.5, "max": 8.0, "step": 0.1, "st": [0]},
 	{"id": "camera_distance", "label": "鏡頭距離（原版 1，越小越近、越跟著你）", "owner": "feel", "min": 0.3, "max": 1.0, "step": 0.05, "st": [0]},
+	{"id": "camera_own_focus", "label": "鏡頭多專注自己（原版 0，1 為自己在正中間）", "owner": "feel", "min": 0.0, "max": 1.0, "step": 0.05, "st": [0]},
 	{"id": "brake_acceleration", "label": "放手停多快（越大滑越短）", "owner": "feel", "min": 1.0, "max": 60.0, "step": 0.5, "st": [0]},
 	{"id": "gravity", "label": "下墜快慢（重力）", "owner": "world", "min": 5.0, "max": 40.0, "step": 0.5, "st": [1, 2]},
 	{"id": "jump_height", "label": "跳多高", "owner": "feel", "min": 0.1, "max": 1.5, "step": 0.01, "st": [1]},

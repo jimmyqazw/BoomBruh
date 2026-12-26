@@ -7,7 +7,8 @@ extends Camera3D
 ## box; the camera aims at the middle of them and opens its field of view until all of them fit,
 ## widening 2.5× faster than it narrows. With none it looks at the middle of the box with the base
 ## 45°×30°. The radius is FeelConfig.camera_aoi_radius (the original 5). Bots are no areas of interest (spazbot.py), and a dead player stays one until its body
-## is removed (the original keeps the node 2 s). Shake stays with JuiceDirector (h/v offsets).
+## is removed (the original keeps the node 2 s). With a `lead` (online: the own character, T-737; also a lone player)
+## the view is as wide as ever, but the aim goes to that one instead of the middle, right to the edge of the box. Shake stays with JuiceDirector (h/v offsets).
 ##
 ## Maps give `focus_size` (X × Z of the box, centred on the map origin), and from the original map
 ## `camera_spot` (the camera's place, map space) and `focus_height` (the box's Y range).
@@ -24,6 +25,8 @@ const DRIFT_SPEED: float = 0.00005
 const DRIFT_DAMPING: float = 0.006
 const DRIFT_RANDOM: float = 0.000005
 const XY_BLEND_SPEED: float = 0.0002
+## With a lead the aim keeps up this many times better: running, one's own character would be 3 m ahead of it.
+const LEAD_PACE: float = 2.0
 const PAN_SPRING: float = 0.00004
 const PAN_EDGE_SPRING: float = 0.00003
 const PAN_DAMPING: float = 0.97
@@ -55,6 +58,8 @@ const SPAWN_HEIGHT: float = 0.6
 ## When above 0, only this seat's character is followed (other players are left out of the shot).
 ## 0 frames every player equally, as the original does.
 @export_range(0, 8) var lead_seat: int = 0
+## The character this screen belongs to. The aim goes to it by FeelConfig.camera_own_focus.
+var lead: Node3D
 ## Look for the map automatically when `arena` is empty.
 @export var auto_arena: bool = true
 ## Move in real time, so slow motion and hitstop do not slow the camera.
@@ -81,6 +86,7 @@ var _pan: float = 0.0
 var _pan_speed: float = 0.0
 var _pan_target: float = 0.0
 var _real_interest: bool = false
+var _pace: float = 1.0
 
 
 func _enter_tree() -> void:
@@ -221,6 +227,7 @@ func _update_position() -> void:
 		_target = frame * middle
 		_fov = BASE_FOV
 		_real_interest = false
+		_pace = 1.0
 	else:
 		var lo := Vector3.INF
 		var hi := -Vector3.INF
@@ -260,6 +267,17 @@ func _update_position() -> void:
 		_target = _position + look
 		_fov = Vector2(angle_x.y - angle_x.x, angle_y.y - angle_y.x)
 		_real_interest = true
+		_pace = 1.0
+		var own: Node3D = lead_target()
+		if own != null:
+			var at: Vector3 = _interest_point(own)
+			if at.is_finite():
+				var focus: float = own_focus()
+				var inside: Vector3 = _clamp_sphere(frame.affine_inverse() * at, 0.0, box)
+				_target = _target.lerp(frame * inside, focus)
+				x_min = lerpf((x_min + x_max) * 0.5, inside.x, focus)
+				x_max = x_min
+				_pace = lerpf(1.0, LEAD_PACE, focus)
 	_pan_target = clampf((x_min + x_max) * 0.5 - spot_local.x, -PAN_MAX, PAN_MAX)
 
 
@@ -284,12 +302,13 @@ func _update(elapsed_ms: float) -> void:
 	if _rng.randf() < 0.1:
 		_drift_speed += Vector3(_rng.randf() - 0.5, _rng.randf() - 0.5, _rng.randf() - 0.5) * elapsed_ms * DRIFT_RANDOM * 4.0
 	var speed: float = TARGET_SPEED if _real_interest else TARGET_SPEED * 0.5
+	speed *= _pace * _pace
 	_carry_ms += elapsed_ms
 	var local_x: float = _pan
 	while _carry_ms >= 1.0:
 		_carry_ms -= 1.0
 		_smooth_speed += (_target - _target_smoothed) * speed
-		_smooth_speed *= 1.0 - TARGET_DAMPING
+		_smooth_speed *= 1.0 - TARGET_DAMPING * _pace
 		_target_smoothed += _smooth_speed
 		_drift_speed += -_drift * DRIFT_SPEED
 		_drift_speed *= 1.0 - DRIFT_DAMPING
@@ -327,6 +346,19 @@ func interest_radius() -> float:
 	if feel != null and is_finite(feel.camera_aoi_radius) and feel.camera_aoi_radius > 0.0:
 		return minf(feel.camera_aoi_radius, 50.0)
 	return 5.0
+
+
+## The one the aim goes to: `lead`, or the only target there is; null for the middle of all.
+func lead_target() -> Node3D:
+	var live: Array[Node3D] = live_targets()
+	if is_instance_valid(lead) and live.has(lead):
+		return lead
+	return live[0] if live.size() == 1 else null
+
+
+## 0 the middle of all players, 1 the own character in the middle of the picture.
+func own_focus() -> float:
+	return clampf(feel.camera_own_focus, 0.0, 1.0) if feel != null and is_finite(feel.camera_own_focus) else 0.0
 
 
 ## Share of the original camera distance (1 = the original spot).

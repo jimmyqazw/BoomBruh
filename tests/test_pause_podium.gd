@@ -53,15 +53,30 @@ func _settings() -> void:
 	panel._latency.button_pressed = true
 	SaveManager.load_save("user://t705/save.json")
 	_check(GameSettings.show_latency(), "the switch shows the delay and is kept")
+	panel._share.button_pressed = true
+	var shares: bool = GameSettings.share_data()
+	panel._share.button_pressed = false
+	_check(shares and not GameSettings.share_data(), "sharing the numbers is a switch too")
 	var label: LatencyLabel = LatencyLabel.new()
 	add_child(label)
-	label.show_seconds(0.0)
+	label.show_line(0.0)
 	_check(not label.visible, "nothing to show without a server")
-	label.show_seconds(0.0482)
+	label.show_line(0.0482)
 	_check(label.visible and label.text == "延遲 48 ms", "the delay in words (%s)" % label.text)
 	panel._latency.button_pressed = false
-	label.show_seconds(0.05)
+	label.show_line(0.05)
 	_check(not label.visible, "switched off it goes at once")
+	panel._loss.button_pressed = true
+	SaveManager.load_save("user://t705/save.json")
+	label._next = 0.0
+	label.show_line(0.05, func() -> float: return 0.024)
+	_check(GameSettings.show_loss() and label.visible and label.text == "丟包率 2.4%", "only the packets lost (%s)" % label.text)
+	panel._latency.button_pressed = true
+	label._next = 0.0
+	label.show_line(0.05, func() -> float: return 0.12)
+	_check(label.text == "延遲 50 ms　丟包率 12%", "both side by side (%s)" % label.text)
+	panel._latency.button_pressed = false
+	panel._loss.button_pressed = false
 	panel.queue_free()
 	label.queue_free()
 	GameSettings.set_quality(0)

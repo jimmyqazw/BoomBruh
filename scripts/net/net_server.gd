@@ -12,6 +12,15 @@ extends Node3D
 const MAX_COMMANDS: int = 150
 const FLOOD: int = 1000
 const HELLO_SECONDS: float = 5.0
+## A punch or grab is judged where the player saw the others, but no more than this many steps back (150 ms), so nobody
+## is hit long after getting away. Thrown bombs make up for the player's way to the server, 12 steps (100 ms) at most
+## (T-736, PO 2026-12-24).
+const BACK_STEPS: int = 18
+const AHEAD_STEPS: int = 12
+## Farther than this (m) in that time: it came back to life elsewhere.
+const BACK_METRES: float = 3.0
+## How long a message is kept for a player who may have missed it: longer than anyone is waited for.
+const KEEP_SECONDS: float = NetProtocol.GONE_LINE / 1000.0
 ## How often a running match says in the log whether this machine keeps up.
 const PACE_SECONDS: float = 30.0
 ## Before each game, so everyone has loaded its arena.
@@ -30,7 +39,19 @@ class Guest extends RefCounted:
 	## Its character in the running match.
 	var actor: SpazBody
 	var commands: int = 0
+	## The share of its commands that never came.
+	var lost: float = 0.0
 	var refused: bool = false
+	## Gives the place back to the player on another line (T-733).
+	var key: String = ""
+	## When something last came from it, by _clock.
+	var heard: float = 0.0
+	## Reliable messages of the last KEEP_SECONDS, [when, data], and how many older ones were let go.
+	var told: Array[Array] = []
+	var let_go: int = 0
+	## Bytes put on its line, and whether it was given up because it had gone silent.
+	var sent: int = 0
+	var timed_out: bool = false
 
 
 var room: PartyRoom = PartyRoom.new()
@@ -53,6 +74,9 @@ var _lobby: NetLink
 ## Seconds until the finished series gives way to the room; below 0 while there is none.
 var _over_left: float = -1.0
 var _tick: int = 0
+var _state_number: int = 0
+## Where each character's trunk was after the last BACK_STEPS and a few steps: the body's instance id -> {step: place}.
+var _trail: Dictionary[int, Dictionary] = {}
 ## A state is to be sent as soon as this step has been worked out.
 var _state_due: bool = false
 var _next_id: int = 0
@@ -67,10 +91,12 @@ var _time_limit: float = 0.0
 var _pace_from: int = 0
 var _pace_steps: int = 0
 var _pace_worst: float = 0.0
+var _recorder: NetRecorder
 
 
 func _ready() -> void:
 	NetThings.rehearse(self)
+	_recorder = NetRecorder.new(self)
 	# Before the characters, so a command that has arrived moves its character in this very step.
 	process_physics_priority = -100
 	process_priority = -100
@@ -78,7 +104,7 @@ func _ready() -> void:
 	_report_path = NetProtocol.argument("report")
 	_time_limit = clampf(NetProtocol.argument("time-limit", "0").to_float(), 0.0, 3600.0)
 	var port: int = NetProtocol.argument("port", str(NetProtocol.PORT)).to_int()
-	var failed: Error = _peer.create_server(port, PartyRoom.MAX_MEMBERS + PartyRoom.WATCHERS)
+	var failed: Error = _peer.create_server(port, 2 * (PartyRoom.MAX_MEMBERS + PartyRoom.WATCHERS))   # someone coming back has two lines for a moment
 	if failed != OK:
 		printerr("連線伺服器：無法使用連接埠 %d（%s）" % [port, error_string(failed)])
 		get_tree().quit(1)
@@ -104,6 +130,9 @@ func _exit_tree() -> void:
 		if (pair[0] as Signal).is_connected(pair[1]):
 			(pair[0] as Signal).disconnect(pair[1])
 	_write_report()
+	if _recorder != null:
+		_recorder.close()
+		_recorder = null
 	_peer.close()
 
 
@@ -120,17 +149,18 @@ func _events() -> Array[Array]:
 func _report_to(port: int) -> void:
 	_lobby = NetLink.new()
 	_lobby.name = "Lobby"
-	_lobby.opened.connect(_tell_lobby)
+	_lobby.opened.connect(_tell_lobby.bind(false))
 	_lobby.closed.connect(func() -> void:
 		_say("找不到大廳，房間關閉")
-		get_tree().quit())
+		_recorder.ended("lobby_lost")
+		get_tree().quit(NetLobby.ROOM_DONE))
 	add_child(_lobby)
 	_lobby.start("127.0.0.1", port, true)
 
 
-func _tell_lobby() -> void:
+func _tell_lobby(slow: bool = false) -> void:
 	if _lobby != null and _lobby.is_open():
-		_lobby.send(NetProtocol.pack_text(NetProtocol.Kind.HELLO, {"key": NetProtocol.argument("key"), "people": room.members.size()}), true)
+		_lobby.send(NetProtocol.pack_text(NetProtocol.Kind.HELLO, {"key": NetProtocol.argument("key"), "people": room.members.size(), "slow": slow}), true)
 
 
 ## In the log, with the room it is about.
@@ -145,7 +175,9 @@ func director() -> MatchDirector:
 
 func _physics_process(delta: float) -> void:
 	# Catching up, several steps run before _process: none of their states is left out.
+	_recorder.step(delta)
 	_send_due()
+	_note_places()
 	_tick += 1
 	_clock += delta
 	_second += delta
@@ -153,14 +185,14 @@ func _physics_process(delta: float) -> void:
 		_second = 0.0
 		for guest: Guest in _guests.values():
 			guest.commands = 0
+			guest.lost = guest.control.loss.share()
+			if guest.seat > 0:
+				_mind(guest)
 			if guest.seat == 0 and not guest.refused and _clock - guest.joined > HELLO_SECONDS:
 				_refuse(guest, "沒有收到加入要求")
-	_peer.poll()
-	while _peer.get_available_packet_count() > 0:
-		var from: int = _peer.get_packet_peer()
-		_read(from, _peer.get_packet())
+	_take_in()
 	for guest: Guest in _guests.values():
-		guest.control.wait(delta)
+		guest.control.advance(_tick)
 	if _over_left > 0.0:
 		_over_left -= delta
 		if _over_left <= 0.0:
@@ -171,10 +203,23 @@ func _physics_process(delta: float) -> void:
 		_work.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
 
 
+func _take_in() -> void:
+	_peer.poll()
+	while _peer.get_available_packet_count() > 0:
+		var from: int = _peer.get_packet_peer()
+		_read(from, _peer.get_packet())
+
+
+## The line of someone here, null when it is gone.
+func line_of(guest: Guest) -> ENetPacketPeer:
+	return _peer.get_peer(guest.peer)
+
+
 ## Right after the physics step, not at the start of the next one: the state then already shows what a command that
 ## came just before the step did, 8 ms earlier (T-729).
 func _process(_delta: float) -> void:
 	_send_due()
+	_recorder.worked()
 
 
 func _send_due() -> void:
@@ -200,6 +245,8 @@ func _watch_pace() -> void:
 	var wanted: int = Engine.physics_ticks_per_second
 	var rate: float = (_pace_steps - 1) / passed
 	_say("%s：每秒 %.0f 步（應為 %d），最慢一步 %.1f 毫秒" % ["運算正常" if rate > wanted * 0.97 else "主機太慢，請換更快的機型", rate, wanted, _pace_worst * 1000.0])
+	if rate < wanted * 0.9:
+		_tell_lobby(true)
 	_pace_from = 0
 
 
@@ -211,7 +258,9 @@ func _on_connected(peer: int) -> void:
 	guest.joined = _clock
 	var line: ENetPacketPeer = _peer.get_peer(peer)
 	if line != null:
-		line.set_timeout(32, NetProtocol.GONE_FROM, NetProtocol.GONE_AT_LAST)
+		line.set_timeout(32, NetProtocol.NEAR_GONE_FROM, NetProtocol.NEAR_GONE_AT_LAST)   # until it has a place
+		# ENet throws unreliable packets away itself, both ways, once the round trip varies: never slow down (T-739).
+		line.throttle_configure(5000, 2, 0)
 	_guests[peer] = guest
 
 
@@ -220,6 +269,7 @@ func _read(from: int, data: PackedByteArray) -> void:
 	if guest == null or guest.refused or data.is_empty():
 		return
 	guest.commands += 1
+	guest.heard = _clock
 	if guest.commands > FLOOD:
 		_refuse(guest, "送出的資料太多")
 		return
@@ -229,20 +279,32 @@ func _read(from: int, data: PackedByteArray) -> void:
 		NetProtocol.Kind.INPUT:
 			var command: NetProtocol.Command = NetProtocol.read_command(data)
 			if command != null and guest.seat > 0:
-				if is_instance_valid(guest.actor):
-					guest.actor.punch_hand = NetProtocol.punch_hand(command.presses)
-				guest.control.take(command)
+				_recorder.input(guest, data)
+				guest.control.take(command, _tick)
+		NetProtocol.Kind.TRACE:
+			if guest.seat > 0:
+				_recorder.trace(guest, data)
 		NetProtocol.Kind.HELLO:
 			if guest.seat == 0:
 				_welcome(guest, NetProtocol.read_text(data))
 		NetProtocol.Kind.COMMAND:
 			if guest.seat > 0:
-				_obey(guest, NetProtocol.read_text(data))
+				var asked: Dictionary = NetProtocol.read_text(data)
+				match str(asked.get("do", "")):
+					"loaded":
+						_recorder.loaded(guest.seat)
+					"metrics":
+						_recorder.take(guest, asked)
+					_:
+						_obey(guest, asked)
 
 
 func _welcome(guest: Guest, hello: Dictionary) -> void:
 	if str(hello.get("version")).to_float() != NetProtocol.VERSION:
 		_refuse(guest, "遊戲版本不同，請更新後再加入")
+		return
+	if str(hello.get("want", "")) == "resume":
+		_take_back(guest, str(hello.get("key", "")), str(hello.get("got", "0")).to_int())
 		return
 	var opens: bool = str(hello.get("want", "")) == "create"
 	var rules: Dictionary = NetRules.clean_rules(hello.get("rules")) if opens else {}
@@ -276,9 +338,58 @@ func _welcome(guest: Guest, hello: Dictionary) -> void:
 		_refuse(guest, "房間已經滿了")
 		return
 	guest.seat = seat
-	_send(guest.peer, NetProtocol.pack(NetProtocol.Kind.WELCOME, {"seat": seat, "room": room.state()}))
+	guest.key = Crypto.new().generate_random_bytes(16).hex_encode()
+	_wait_long(guest)
+	_send(guest.peer, NetProtocol.pack(NetProtocol.Kind.WELCOME, {"seat": seat, "key": guest.key, "room": room.state()}))
 	_say("%s %s" % [_name_of(seat), "開了房間" if opens else "加入房間"])
 	_tell_room()
+
+
+func _wait_long(guest: Guest) -> void:
+	var line: ENetPacketPeer = _peer.get_peer(guest.peer)
+	if line != null:
+		line.set_timeout(32, NetProtocol.GONE_LINE, NetProtocol.GONE_LINE)
+
+
+## Once a second: tells the player that the server is there, and gives up one who has been silent for too long.
+func _mind(guest: Guest) -> void:
+	if _clock - guest.heard > NetProtocol.GONE_AT_LAST / 1000.0:
+		var peer: int = guest.peer
+		guest.timed_out = true
+		_on_left(peer)
+		_peer.disconnect_peer(peer, true)
+		return
+	while not guest.told.is_empty() and _clock - float(guest.told[0][0]) > KEEP_SECONDS:
+		guest.told.pop_front()
+		guest.let_go += 1
+	_peer.set_target_peer(guest.peer)
+	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
+	_peer.transfer_channel = 1
+	_peer.put_packet(PackedByteArray([NetProtocol.Kind.ALIVE]))
+
+
+## A player is back on another line, after a hole in the old one: the same place, and what was said since the `got`th
+## message (T-733).
+func _take_back(caller: Guest, key: String, got: int) -> void:
+	for guest: Guest in _guests.values():
+		if key.is_empty() or guest.key != key or got < guest.let_go or got > guest.let_go + guest.told.size():
+			continue
+		var before: int = guest.peer
+		_guests.erase(before)
+		guest.peer = caller.peer
+		guest.heard = _clock
+		_guests[guest.peer] = guest
+		_peer.disconnect_peer(before, true)
+		_wait_long(guest)
+		_recorder.came_back(guest, guest.told.size() - (got - guest.let_go))
+		for said: Array in guest.told.slice(got - guest.let_go):
+			_put(guest.peer, said[1])
+		# What they changed meanwhile may not have arrived: this settles it.
+		_send(guest.peer, NetProtocol.pack(NetProtocol.Kind.ROOM, room.state()))
+		_say("%s 重新連上" % _name_of(guest.seat))
+		return
+	_recorder.turned_away("bad_key" if key.length() != 32 else "too_late")
+	_refuse(caller, "離開太久，已不在房間裡")
 
 
 func _character_id(asked: Variant, seat: int) -> String:
@@ -361,16 +472,18 @@ func _on_left(peer: int) -> void:
 	var name: String = _name_of(guest.seat)
 	var played: bool = room.phase == PartyRoom.Phase.PLAY and int(room.members[guest.seat]["team"]) != PartyRoom.WATCH
 	_say("%s 離開" % name)
+	_recorder.left(guest, guest.timed_out, played and is_instance_valid(playlist))
 	room.apply({"do": "leave", "seat": guest.seat, "stand_in": played})
 	if room.members.is_empty():
 		_end_match()
 		_say("房間空了，已關閉")
 		room = PartyRoom.new()
 		if _lobby != null:
-			get_tree().quit()
+			get_tree().quit(NetLobby.ROOM_DONE)
 		return
 	if is_instance_valid(guest.actor):
 		guest.actor.punch_hand = 0
+		guest.actor.hindsight = Callable()
 	if played:
 		_hand_over(guest.seat)
 	_tell_all(NetProtocol.pack(NetProtocol.Kind.NOTICE, {"text": "%s 離開了%s" % [name, "，由電腦接手" if played else ""]}))
@@ -403,6 +516,7 @@ func _start() -> void:
 	_cast.clear()
 	for guest: Guest in _seated():
 		guest.control = NetControlSource.new()  # each match view counts its commands from the start
+	_recorder.series_started()
 	playlist = PlaylistManager.new()
 	playlist.name = "Playlist"
 	playlist.registry = _registry
@@ -436,6 +550,7 @@ func _on_prepared(what: MatchDirector) -> void:
 	what.rule.start_countdown_seconds = COUNTDOWN
 	if _time_limit > 0.0:
 		what.rule.time_limit_seconds = _time_limit
+	_recorder.prepared(what, str(playlist.current["mode"]), str(playlist.current["arena"]))
 	what.member_spawned.connect(_on_spawned)
 	_told.clear()
 	_told_as.clear()
@@ -454,6 +569,7 @@ func _on_prepared(what: MatchDirector) -> void:
 	var game: Dictionary = playlist.current
 	var fields: Dictionary = (game.get("rule", {}) as Dictionary).duplicate()
 	fields["time_limit_seconds"] = what.rule.time_limit_seconds
+	_recorder.tape_game(what, roster, fields)
 	_tell_all(NetProtocol.pack(NetProtocol.Kind.START, {"game": {"mode": game["mode"], "arena": game["arena"], "team_mode": what.rule.team_mode, "rule": fields},
 		"looks": Array(_setup.looks), "roster": roster}))
 
@@ -470,6 +586,7 @@ func _free_character(number: int) -> String:
 
 ## Between two games: who won, and everyone's place so far. PlaylistManager goes on by itself.
 func _on_game_finished(result: Dictionary) -> void:
+	_recorder.finished(result)
 	_tell_places.call_deferred(result)
 
 
@@ -548,12 +665,15 @@ func _go_on(what: String) -> void:
 
 func _back_to_room() -> void:
 	_end_match()
+	_recorder.back_to_room()
 	room.apply({"do": "finished", "again": false})
 	_tell_room()
 
 
 func _end_match() -> void:
 	_over_left = -1.0
+	if _recorder != null:
+		_recorder.ended("everyone_left")
 	_write_report()
 	if is_instance_valid(playlist):
 		playlist.stop()
@@ -564,9 +684,12 @@ func _end_match() -> void:
 ## A person's character listens to the network, never to this machine's own keyboard. What the mode forbids stays
 ## forbidden (MatchDirector._restrict has wrapped the control already).
 func _on_spawned(member: TeamManager.Member, actor: SpazBody) -> void:
+	_recorder.spawned(member, actor)
 	for guest: Guest in _guests.values():
 		if guest.seat == member.seat and member.seat > 0:
 			guest.actor = actor
+			guest.control.actor = actor
+			actor.hindsight = _seen_by.bind(guest)
 			var movement: MovementComponent = actor.get_node(^"Movement") as MovementComponent
 			var limits: MatchDirector.FilteredControl = movement.control as MatchDirector.FilteredControl
 			movement.control = MatchDirector.FilteredControl.new(guest.control, limits.blocked) if limits != null else guest.control
@@ -707,21 +830,134 @@ func _hand(guest: Guest) -> int:
 
 
 func _send_state() -> void:
-	var packed: PackedByteArray = NetProtocol.pack_state(state())
+	var now: NetProtocol.State = state()
+	_state_number += 1
+	var head: PackedByteArray = NetProtocol.pack_head(now)
+	var things: PackedByteArray = NetProtocol.pack_things(now)
+	var bodies: Dictionary[int, PackedByteArray] = {}
+	for id: int in now.characters:
+		bodies[id] = NetProtocol.pack_character(now.characters[id])
+	_recorder.state(head, bodies, things)
 	for guest: Guest in _seated():
+		var own: NetProtocol.Character = now.characters.get(_id_of(guest.actor)) if is_instance_valid(guest.actor) else null
+		var due: Array[PackedByteArray] = []
+		var skipped: PackedInt32Array = []
+		for id: int in now.characters:
+			if NetProtocol.is_due(now.characters[id], own, _state_number):
+				due.append(bodies[id])
+			else:
+				skipped.append(id)
+		var packed: PackedByteArray = NetProtocol.join_state(head, due, skipped, things)
 		_peer.set_target_peer(guest.peer)
-		_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
+		# Not ordered: one that comes late still fills its place in the picture (T-739).
+		_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
 		_peer.transfer_channel = 1
-		_peer.put_packet(NetProtocol.address(packed, maxi(guest.control.last, 0), _hand(guest)))
+		_peer.put_packet(NetProtocol.address(packed, maxi(guest.control.cursor, 0) & 0xffff, _hand(guest), guest.lost))
 		_sent += packed.size()
+		guest.sent += packed.size()
+
+
+# ---- a fair chance on a long line (T-736) ----------------------------------------------------------------------
+
+func _note_places() -> void:
+	if director() == null:
+		_trail.clear()
+		return
+	for id: int in _trail.keys():
+		if not is_instance_id_valid(id):
+			_trail.erase(id)
+	for node: Node in director().actors_root().get_children():
+		var body: SpazBody = node as SpazBody
+		if body == null or body.parts.is_empty():
+			continue
+		var places: Dictionary = _trail.get_or_add(body.get_instance_id(), {})
+		places[_tick] = NetThings.place(body.torso()).origin
+		places.erase(_tick - BACK_STEPS - 2)
+
+
+## Who `guest` saw elsewhere than they are, and how far from here (SpazBody.hindsight).
+func _seen_by(guest: Guest) -> Dictionary:
+	var out: Dictionary = {}
+	var steps: int = mini(guest.control.sees_back(_tick), BACK_STEPS)
+	if steps <= 0 or not is_instance_valid(guest.actor):
+		return out
+	for id: int in _trail:
+		var body: SpazBody = instance_from_id(id) as SpazBody
+		if body == null or body == guest.actor or not body.is_inside_tree() or _hold_each_other(body, guest.actor):
+			continue
+		var places: Dictionary = _trail[id]
+		if not places.has(_tick - 1) or not places.has(_tick - 1 - steps):
+			continue
+		var off: Vector3 = places[_tick - 1 - steps] - places[_tick - 1]
+		if off.is_finite() and off.length() > 0.02 and off.length() < BACK_METRES:
+			out[body] = off
+	return out
+
+
+static func _hold_each_other(a: SpazBody, b: SpazBody) -> bool:
+	for pair: Array in [[a, b], [b, a]]:
+		var carry: CarryComponent = (pair[0] as SpazBody).get_node_or_null(^"Carry") as CarryComponent
+		if carry != null and carry.held_body() != null and SpazBody.of(carry.held_body()) == pair[1]:
+			return true
+	return false
+
+
+## A bomb just thrown flies `steps` physics steps at once, up to the first thing in its way. Returns how many it did.
+static func send_ahead(bomb: BombBase, steps: int, thrower: SpazBody) -> int:
+	var node: CollisionShape3D = bomb.get_node_or_null(^"Collision") as CollisionShape3D
+	if steps <= 0 or node == null or node.shape == null or bomb.freeze:
+		return 0
+	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+	query.shape = node.shape
+	query.collision_mask = bomb.collision_mask
+	var out: Array[RID] = thrower.rids()
+	out.append(bomb.get_rid())
+	query.exclude = out
+	var at: Transform3D = NetThings.place(bomb)
+	var speed: Vector3 = bomb.linear_velocity
+	var pull: Vector3 = bomb.get_gravity()
+	if pull == Vector3.ZERO:
+		pull = Vector3.DOWN * float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)) * bomb.gravity_scale
+	if not at.is_finite() or not speed.is_finite() or not pull.is_finite():
+		return 0
+	var done: int = 0
+	while done < steps:
+		var some: int = mini(3, steps - done)
+		var way: Vector3 = Vector3.ZERO
+		var then: Vector3 = speed
+		for i: int in some:
+			then += pull / 120.0
+			way += then / 120.0
+		query.transform = at
+		query.motion = way
+		var free: PackedFloat32Array = bomb.get_world_3d().direct_space_state.cast_motion(query)
+		if free.is_empty() or free[0] < 1.0:
+			break
+		at.origin += way
+		speed = then
+		done += some
+	if done > 0:
+		bomb.global_transform = at
+		PhysicsServer3D.body_set_state(bomb.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, at)
+		bomb.linear_velocity = speed
+	return done
 
 
 func _send(peer: int, data: PackedByteArray) -> void:
+	var guest: Guest = _guests.get(peer)
+	if guest != null and guest.seat > 0:
+		guest.told.append([_clock, data])
+	_put(peer, data)
+
+
+func _put(peer: int, data: PackedByteArray) -> void:
 	_peer.set_target_peer(peer)
 	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE
 	_peer.transfer_channel = 0
 	_peer.put_packet(data)
 	_sent += data.size()
+	if _guests.has(peer):
+		_guests[peer].sent += data.size()
 
 
 func _tell_all(data: PackedByteArray) -> void:
@@ -733,7 +969,9 @@ func _tell_all(data: PackedByteArray) -> void:
 
 func _event(kind: NetProtocol.Event, values: Array) -> void:
 	if director() != null:
-		_tell_all(NetProtocol.pack(NetProtocol.Kind.EVENT, [_tick, kind, values]))
+		var data: PackedByteArray = NetProtocol.pack(NetProtocol.Kind.EVENT, [_tick, kind, values])
+		_recorder.event(data)
+		_tell_all(data)
 
 
 func _on_explosion(at: Vector3, radius: float) -> void:
@@ -759,7 +997,15 @@ func _on_land(who: Node3D, speed: float) -> void:
 
 func _on_throw(who: Node3D, body: Node3D, velocity: Vector3) -> void:
 	var thrown: Node3D = SpazBody.of(body) if SpazBody.of(body) != null else body
-	_event(NetProtocol.Event.THROW, [_id_of(who), _id_of(thrown), velocity])
+	var values: Array = [_id_of(who), _id_of(thrown), velocity]
+	for guest: Guest in _guests.values():
+		if is_instance_valid(guest.actor) and guest.actor == who and body is BombBase:
+			var from: Vector3 = NetThings.place(body).origin
+			@warning_ignore("integer_division")
+			var steps: int = send_ahead(body as BombBase, mini(guest.control.ago(_tick) / 2, AHEAD_STEPS), guest.actor)
+			if steps > 0:
+				values.append_array([steps, NetThings.place(body).origin - from])
+	_event(NetProtocol.Event.THROW, values)
 
 
 func _on_died(who: Node3D, killer: Node3D) -> void:

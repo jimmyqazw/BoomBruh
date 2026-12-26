@@ -39,6 +39,7 @@ func _run() -> void:
 	_aspects()
 	_smoothing()
 	_pan()
+	_own()
 	await _players_and_bots()
 	_edges()
 	_auto_arena()
@@ -208,6 +209,29 @@ func _pan() -> void:
 	var x: float = _camera.global_position.x - spot.x
 	_check(x > 1.0 and x <= GroupCamera.PAN_MAX + 0.5, "players on the right pan the camera right (%.2f m)" % x)
 	_free_all(markers)
+	_camera.snap()
+
+
+## With a lead the picture is as wide as without, but the own character is near its middle, also at the edge (T-737).
+func _own() -> void:
+	var size: Vector2 = _arena.get_meta(&"focus_size")
+	for own: Vector3 in [Vector3(-6, HEAD_Y, 3), Vector3(size.x * 0.45, HEAD_Y, -size.y * 0.4)]:
+		var markers: Array[Node3D] = _markers([own, Vector3(5, HEAD_Y, -3), Vector3(-1, HEAD_Y, -4)])
+		var off: Array[float] = []
+		var tall: Array[float] = []
+		var wide: Array[float] = []
+		for lead: Node3D in [null, markers[0]]:
+			_camera.lead = lead
+			_camera.snap()
+			for i: int in 420:
+				_camera.step(1.0 / 60.0)
+			off.append(((_camera.unproject_position(own) - Vector2(_view.size) * 0.5) / Vector2(_view.size)).length())
+			tall.append(_screen_height(markers[0]) * 100.0)
+			wide.append(_camera.fov)
+		_camera.lead = null
+		_check(off[1] < 0.12 and off[1] < off[0] * 0.6 and absf(tall[1] / tall[0] - 1.0) < 0.15,
+			"the own character at %s is %.2f of the picture from its middle, without a lead %.2f; size %.1f%% to %.1f%%, view %.1f to %.1f" % [own, off[1], off[0], tall[0], tall[1], wide[0], wide[1]])
+		_free_all(markers)
 	_camera.snap()
 
 

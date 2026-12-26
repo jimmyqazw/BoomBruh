@@ -55,6 +55,8 @@ var _stun: float
 var _impulse: float
 ## What the punch was thrown with: [damage, stun, push]. A hit never lands softer than this.
 var _thrown: Vector3
+## How far from here the one being hit was seen (SpazBody.hindsight).
+var _back: Vector3 = Vector3.ZERO
 var _control: ControlSource
 var _fallback_control: ControlSource
 
@@ -190,13 +192,24 @@ func _strength(feel: FeelConfig) -> void:
 func _hit_window() -> void:
 	var chest: Vector3 = _actor.global_position + CHEST_OFFSET
 	var space: PhysicsDirectSpaceState3D = _actor.get_world_3d().direct_space_state
-	_query.transform = Transform3D(Basis.IDENTITY, _actor.fist_position() + FIST_DROP)
-	var contacts: Array[Dictionary] = space.intersect_shape(_query, MAX_CONTACTS)
-	for contact: Dictionary in contacts:
+	var fist: Vector3 = _actor.fist_position() + FIST_DROP
+	var past: Dictionary = _actor.others_then()
+	_hit_at(fist, space, chest, func(who: SpazBody) -> bool: return who == null or not past.has(who))
+	for victim: Variant in past:
+		_back = past[victim]
+		if is_instance_valid(victim) and ((victim as SpazBody).torso().global_position + _back).distance_squared_to(fist) < 9.0:
+			# The fist moved the other way instead of the victim back: the same hit.
+			_hit_at(fist - _back, space, chest, func(who: SpazBody) -> bool: return who == victim)
+	_back = Vector3.ZERO
+
+
+func _hit_at(fist: Vector3, space: PhysicsDirectSpaceState3D, chest: Vector3, counts: Callable) -> void:
+	_query.transform = Transform3D(Basis.IDENTITY, fist)
+	for contact: Dictionary in space.intersect_shape(_query, MAX_CONTACTS):
 		if not _can_punch():
 			break
 		var candidate: Variant = contact.get("collider")
-		if is_instance_valid(candidate) and candidate is CollisionObject3D:
+		if is_instance_valid(candidate) and candidate is CollisionObject3D and counts.call(SpazBody.of(candidate)):
 			_hit_target(candidate, space, chest)
 
 
@@ -214,13 +227,15 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 		return
 	# A dead body takes punches until it is gone, as in the original (spaz.py HitMessage).
 	_wall_ray.from = chest
-	_wall_ray.to = collider.global_position
+	_wall_ray.to = collider.global_position + _back
 	if not _wall_ray.to.is_finite():
 		return
 	if chest.distance_squared_to(_wall_ray.to) >= WeaponResource.MIN_DIRECTION_DISTANCE_SQUARED \
 			and not space.intersect_ray(_wall_ray).is_empty():
 		return
 	_hit_entities[entity_id] = true
+	if victim != null and not victim.dead and _actor.judged.is_valid():
+		_actor.judged.call(&"punch", victim, _back != Vector3.ZERO and not _reaches(victim, space))
 	_strength(_tuning())
 	_damage = maxf(_damage, _thrown.x)
 	_stun = maxf(_stun, _thrown.y)
@@ -237,13 +252,19 @@ func _hit_target(collider: CollisionObject3D, space: PhysicsDirectSpaceState3D, 
 		collider.call(&"on_punched")
 
 
+## Whether the fist touches `victim` where it is now.
+func _reaches(victim: SpazBody, space: PhysicsDirectSpaceState3D) -> bool:
+	_query.transform = Transform3D(Basis.IDENTITY, _actor.fist_position() + FIST_DROP)
+	return space.intersect_shape(_query, MAX_CONTACTS).any(func(contact: Dictionary) -> bool: return SpazBody.of(contact.get("collider")) == victim)
+
+
 func _apply_push(body: Node3D) -> void:
 	var way: Vector3 = _hit_direction(body)
 	var push: Vector3 = (way + Vector3.UP * 0.12).limit_length() * _impulse
 	if body is SpazBody:
 		# Head or torso, whichever the fist is nearer to (N:1793-1830).
 		var victim: SpazBody = body
-		var fist: Vector3 = _actor.fist_position()
+		var fist: Vector3 = _actor.fist_position() - _back
 		var head: bool = victim.head().global_position.distance_squared_to(fist) \
 			< victim.torso().global_position.distance_squared_to(fist)
 		victim.push_part(SpazBody.Part.HEAD if head else SpazBody.Part.TORSO, push)
@@ -269,7 +290,7 @@ func _hit_direction(body: Node3D) -> Vector3:
 	way.y = 0.0
 	way = way.normalized() if way.length() > SWEEP_SPEED else _forward
 	var victim: SpazBody = body as SpazBody
-	var away: Vector3 = (victim.torso() if victim != null else body).global_position - torso.global_position
+	var away: Vector3 = (victim.torso() if victim != null else body).global_position + _back - torso.global_position
 	away.y = 0.0
 	if away.is_finite() and away.length() > 0.05:
 		var mixed: Vector3 = way + away.normalized() * AWAY_SHARE

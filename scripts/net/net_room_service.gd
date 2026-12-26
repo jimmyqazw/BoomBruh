@@ -26,6 +26,8 @@ var _why: String = ""
 ## The server's machine, and whether it has sent us on to the room's own port already.
 var _host: String = ""
 var _moved: bool = false
+## This try to get into a room, the same for the lobby and the room (NetReport).
+var _request: String = ""
 
 
 static func saved_address() -> String:
@@ -88,10 +90,13 @@ func _open(wish: Dictionary, device: StringName) -> void:
 	_device = device if not device.is_empty() else JoinLobby.default_device()
 	_profile = free_profile(GUEST, 1, 0)
 	_hello = {"version": NetProtocol.VERSION, "name": _own_name(), "character": String(own_character(_profile, randi_range(1, PartyRoom.MAX_MEMBERS)))}
+	_request = NetLog.uid()
+	_hello["request"] = _request
 	_hello.merge(wish)
 	_online = true
 	_moved = false
 	_host = to[0]
+	NetReport.phase("dial", _request)
 	_dial(to[1])
 
 
@@ -104,6 +109,13 @@ func _dial(port: int) -> void:
 		link.send(NetProtocol.pack_text(NetProtocol.Kind.HELLO, _hello), true))
 	link.closed.connect(_on_closed)
 	link.got.connect(_read)
+	link.lost.connect(func() -> void:
+		if room.phase == PartyRoom.Phase.LOBBY:   # a match says it itself, with the seconds left
+			notice.emit("連線中斷，正在嘗試連回…")
+		tell_phase("lost"))
+	link.back.connect(func() -> void:
+		notice.emit("已連回伺服器")
+		tell_phase("back"))
 	add_child(link)
 	connecting.emit()
 	if not link.start(_host, port):
@@ -117,7 +129,11 @@ func _own_name() -> String:
 func _on_closed() -> void:
 	var inside: bool = seat > 0
 	var why: String = _why
+	var request: String = _request
+	seat = 0
 	leave_all()
+	NetReport.phase("lost_for_good" if inside else "refused", request, NetReport.reason_of(why))
+	NetReport.keep()
 	if inside:
 		dropped.emit(why)
 	else:
@@ -133,11 +149,14 @@ func _read(data: PackedByteArray) -> void:
 	match data[0]:
 		NetProtocol.Kind.WELCOME:
 			seat = clampi(int(body.get("seat", 0)), 1, PartyRoom.MAX_MEMBERS)
+			link.keep(str(body.get("key", "")))
 			if not InputHub.assign(seat, _device):
 				_device = JoinLobby.default_device()
 				InputHub.assign(seat, _device)
 			local[seat] = _device
 			room.restore(body.get("room", {}))
+			tell_phase("seated")
+			NetReport.begin(link)
 			entered.emit()
 			changed.emit()
 		NetProtocol.Kind.ROOM:
@@ -148,10 +167,15 @@ func _read(data: PackedByteArray) -> void:
 		NetProtocol.Kind.MOVED:
 			if seat == 0 and not _moved and int(body.get("port", 0)) in range(1, 65536):
 				_moved = true
+				tell_phase("moved")
 				_hang_up()
 				_dial(int(body["port"]))
 		NetProtocol.Kind.NOTICE:
 			notice.emit(str(body.get("text", "")))
+
+
+func tell_phase(what: String) -> void:
+	NetReport.phase(what, _request)
 
 
 ## Online the change is shown at once if the room's rules allow it; the server decides.
@@ -215,6 +239,9 @@ func leave_all() -> void:
 	if not _online:
 		super()
 		return
+	if seat > 0:
+		tell_phase("leave")
+	NetReport.end()
 	_online = false
 	seat = 0
 	_hang_up()

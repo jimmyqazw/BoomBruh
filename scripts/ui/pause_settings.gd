@@ -17,6 +17,8 @@ var _sliders: Dictionary[StringName, HSlider] = {}
 var _quality: OptionButton
 var _fullscreen: CheckButton
 var _latency: CheckButton
+var _loss: CheckButton
+var _share: CheckButton
 var _key_list: VBoxContainer
 var _layout_tabs: HBoxContainer
 var _layout_id: StringName = &"keyboard_main"
@@ -131,7 +133,7 @@ func _build_settings() -> Control:
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override(&"h_separation", 18)
-	grid.add_theme_constant_override(&"v_separation", 12)
+	grid.add_theme_constant_override(&"v_separation", 7)
 	page_box.add_child(grid)
 	for key: StringName in GameSettings.VOLUME_BUSES:
 		grid.add_child(_label(GameSettings.VOLUME_NAMES[key]))
@@ -157,6 +159,20 @@ func _build_settings() -> Control:
 	_latency = CheckButton.new()
 	_latency.toggled.connect(func(on: bool) -> void: GameSettings.set_show_latency(on))
 	grid.add_child(_latency)
+	grid.add_child(_label("顯示丟包率（連線）"))
+	_loss = CheckButton.new()
+	_loss.toggled.connect(func(on: bool) -> void: GameSettings.set_show_loss(on))
+	grid.add_child(_loss)
+	grid.add_child(_label("分享匿名遊玩數據"))
+	_share = CheckButton.new()
+	_share.toggled.connect(func(on: bool) -> void: GameSettings.set_share_data(on))
+	grid.add_child(_share)
+	# In plain sight: neither a phone nor a gamepad shows tooltips.
+	var what: Label = _label(GameSettings.SHARE_WORDS)
+	what.add_theme_font_size_override(&"font_size", 15)
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	what.custom_minimum_size = Vector2(460, 0)
+	page_box.add_child(what)
 	_button(page_box, "按鍵設定", show_page.bind(&"keys"))
 	_button(page_box, "返回", back)
 	_first[&"settings"] = _sliders[&"master"]
@@ -230,6 +246,8 @@ func _sync_settings() -> void:
 	_quality.select(int(GameSettings.quality()))
 	_fullscreen.set_pressed_no_signal(GameSettings.fullscreen())
 	_latency.set_pressed_no_signal(GameSettings.show_latency())
+	_loss.set_pressed_no_signal(GameSettings.show_loss())
+	_share.set_pressed_no_signal(GameSettings.share_data())
 
 
 func _cancel_wait() -> void:

@@ -2,12 +2,14 @@
 # 把對戰伺服器部署到 Google Cloud 的一台虛擬機（T-722、T-724）。步驟見 tools/deploy/README.md。
 #   tools/deploy/gcp.sh up       建立或更新伺服器，印出位址
 #   tools/deploy/gcp.sh check    用兩個自動玩家連上去測一場（約 25 秒）
+#   tools/deploy/gcp.sh load 8   同時開 8 個房間比賽，看這台機器撐不撐得住（約 1 分鐘）
 #   tools/deploy/gcp.sh logs     看伺服器紀錄
+#   tools/deploy/gcp.sh metrics  抓回每場比賽的量測資料並印出報表（T-741）
 #   tools/deploy/gcp.sh stop     關機（只剩硬碟費用）
 #   tools/deploy/gcp.sh start    開機（位址會變）
 #   tools/deploy/gcp.sh delete   刪除防火牆規則，以及由這個腳本建立的虛擬機
 # 用自己已經建好的虛擬機：NAME=機器名稱 ZONE=區域 tools/deploy/gcp.sh up（之後每個指令都要帶上）
-# 可用環境變數改設定，例如：ROOMS=8 MACHINE=e2-standard-4 tools/deploy/gcp.sh up
+# 可用環境變數改設定，例如：MACHINE=e2-standard-8 tools/deploy/gcp.sh up
 set -euo pipefail
 
 ZONE="${ZONE:-asia-east1-b}"
@@ -15,7 +17,9 @@ MACHINE="${MACHINE:-e2-standard-2}"
 NAME="${NAME:-bombgame-server}"
 PORT="${PORT:-43310}"
 # 最多同時幾個房間。每個房間用一個連接埠，從 PORT 的下一個開始。
-ROOMS="${ROOMS:-4}"
+# auto：伺服器依機器的核心與記憶體自己決定，防火牆開到最多 64 個房間的範圍。
+ROOMS="${ROOMS:-auto}"
+MOST_ROOMS=64
 # 誰可以連，預設所有人。只限兩個家：ALLOW=1.2.3.4/32,5.6.7.8/32
 ALLOW="${ALLOW:-0.0.0.0/0}"
 GODOT="${GODOT:-godot}"
@@ -47,18 +51,23 @@ how_to_join() {
 
 up() {
 	number PORT "$PORT"
-	number ROOMS "$ROOMS"
-	[ "$ROOMS" -ge 1 ] && [ "$ROOMS" -le 32 ] || die "ROOMS 必須是 1 到 32"
-	local ports="udp:$PORT-$((PORT + ROOMS))"
+	local most="$MOST_ROOMS"
+	if [ "$ROOMS" != auto ]; then
+		number ROOMS "$ROOMS"
+		[ "$ROOMS" -ge 1 ] && [ "$ROOMS" -le "$MOST_ROOMS" ] || die "ROOMS 必須是 auto，或 1 到 $MOST_ROOMS"
+		most="$ROOMS"
+	fi
+	local ports="udp:$PORT-$((PORT + most))"
 	command -v "$GODOT" >/dev/null || die "找不到 godot，請用 GODOT=路徑 指定"
 	work="$(mktemp -d)"
-	trap 'rm -rf "$work"' EXIT
+	trap 'rm -rf "$work" "$project/build_info.json"' EXIT
 
 	echo "1/4 打包伺服器…"
+	"$here/build_info.sh" "$project"
 	GODOT_MCP_RUNTIME=0 "$GODOT" --headless --path "$project" --export-pack Server "$work/server.pck" \
 		>"$work/export.log" 2>&1 || { tail -20 "$work/export.log" >&2; die "打包失敗"; }
 	[ -s "$work/server.pck" ] || { tail -20 "$work/export.log" >&2; die "打包沒有產生檔案"; }
-	echo "BOMBGAME_ARGS=--port=$PORT --rooms=$ROOMS" >"$work/bombgame.env"
+	write_env() { echo "BOMBGAME_ARGS=--port=$PORT --rooms=$ROOMS --metrics=/var/lib/bombgame/metrics --region=$ZONE --machine=$1 --variant=${VARIANT:-baseline}" >"$work/bombgame.env"; }
 	cp "$here/setup.sh" "$here/bombgame.service" "$work/"
 
 	echo "2/4 準備虛擬機…"
@@ -75,6 +84,8 @@ up() {
 			gcloud compute instances start "$NAME" --zone="$ZONE"
 		fi
 	fi
+	# 自己買的機器不一定是 MACHINE 那一種。
+	write_env "$(gcloud compute instances describe "$NAME" --zone="$ZONE" --format='value(machineType.basename())')"
 	local network
 	network="$(gcloud compute instances describe "$NAME" --zone="$ZONE" --format='value(networkInterfaces[0].network.basename())')"
 
@@ -135,11 +146,41 @@ sys.exit(0 if good else 1)
 P
 }
 
-[ "${1:-}" = check ] && [ -n "${HOST:-}" ] || command -v gcloud >/dev/null || die "找不到 gcloud，請先安裝 Google Cloud CLI"
+# 每個房間兩個自動玩家加兩個電腦。會佔用房間，別在有人玩的時候跑。
+load() {
+	local ip="${HOST:-}" rooms="${1:-4}"
+	number 房間數 "$rooms"
+	[ -n "$ip" ] || ip="$(address)"
+	[ -n "$ip" ] || die "伺服器沒有對外位址，可能還沒開機"
+	echo "連到 ${ip}，同時開 ${rooms} 個房間…"
+	GODOT_MCP_RUNTIME=0 "$GODOT" --headless --path "$project" res://tests/net_crowd.tscn -- \
+		--host="$ip" --port="$PORT" --rooms="$rooms" --seconds=40 2>&1 | grep -E '^房間|^CROWD'
+}
+
+metrics() {
+	local out="$project/build/metrics/$NAME"
+	mkdir -p "$out"
+	echo '*' >"$project/build/.gitignore"
+	touch "$project/build/.gdignore"
+	# 只抓上次之後有變動的檔案，多抓一小時以防兩邊時鐘不同。
+	local since=0 now
+	[ ! -f "$out/.pulled" ] || since=$(($(cat "$out/.pulled") - 3600))
+	now="$(date +%s)"
+	gcloud compute ssh "$NAME" --zone="$ZONE" --command="sudo tar -C /var/lib/bombgame/metrics --newer-mtime=@$since --warning=no-file-changed -czf - . || [ \$? = 1 ]" >"$out.tgz"
+	tar -C "$out" -xzf "$out.tgz"
+	rm "$out.tgz"
+	echo "$now" >"$out/.pulled"
+	echo "錄影 $(find "$out" -name "*.bgt" | wc -l | tr -d " ") 場，轉成 CSV：tools/net_tape.sh export $out"
+	python3 "$project/tools/net_report.py" "$out"
+}
+
+{ [ "${1:-}" = check ] || [ "${1:-}" = load ]; } && [ -n "${HOST:-}" ] || command -v gcloud >/dev/null || die "找不到 gcloud，請先安裝 Google Cloud CLI"
 case "${1:-}" in
 	up) up ;;
 	check) check ;;
+	load) load "${2:-4}" ;;
 	logs) gcloud compute ssh "$NAME" --zone="$ZONE" --command='sudo journalctl -u bombgame -n 60 --no-pager' ;;
+	metrics) metrics ;;
 	stop) gcloud compute instances stop "$NAME" --zone="$ZONE" ;;
 	start) gcloud compute instances start "$NAME" --zone="$ZONE"; how_to_join ;;
 	delete)
@@ -150,5 +191,5 @@ case "${1:-}" in
 		fi
 		gcloud compute firewall-rules delete "$rule"
 		;;
-	*) sed -n '2,11p' "$0"; exit 1 ;;
+	*) sed -n '2,13p' "$0"; exit 1 ;;
 esac

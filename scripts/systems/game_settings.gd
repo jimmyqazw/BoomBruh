@@ -12,6 +12,9 @@ const KEY_LAYOUTS: String = "input_layouts"
 const KEY_QUALITY: String = "model_quality"
 const KEY_FULLSCREEN: String = "fullscreen"
 const KEY_LATENCY: String = "show_latency"
+const KEY_LOSS: String = "show_loss"
+## Another name than before T-743: more is sent now, so everybody is asked again.
+const KEY_SHARE: String = "share_match_data"
 const DEFAULT_VOLUME: float = 1.0
 
 
@@ -92,6 +95,36 @@ static func show_latency() -> bool:
 
 static func set_show_latency(on: bool) -> bool:
 	return SaveManager.set_setting(KEY_LATENCY, on)
+
+
+## The share of packets lost on the way, shown in the same corner (T-739).
+static func show_loss() -> bool:
+	return SaveManager.get_setting(KEY_LOSS, false) == true
+
+
+static func set_show_loss(on: bool) -> bool:
+	return SaveManager.set_setting(KEY_LOSS, on)
+
+
+## What the player is told before saying yes, in the settings and when first in an online room.
+const SHARE_WORDS: String = "傳送操作與畫面紀錄（按鍵時間、角色位置、延遲、丟包、幀率）、裝置與螢幕規格、國家設定給對戰伺服器，並測試到各地機房的速度。不含名字或房間代碼。"
+
+
+## Whether this machine tells the server how online matches went on it (NetReport, T-741). Off until the player wants it.
+static func share_data() -> bool:
+	return SaveManager.get_setting(KEY_SHARE, false) == true
+
+
+static func was_asked_to_share() -> bool:
+	return SaveManager.get_setting(KEY_SHARE) != null
+
+
+static func set_share_data(on: bool) -> bool:
+	if on and not share_data():
+		SaveManager.set_setting(NetReport.PLAYER_KEY, NetLog.uid())
+	elif not on:
+		NetReport.forget()
+	return SaveManager.set_setting(KEY_SHARE, on)
 
 
 static func _apply_fullscreen(on: bool) -> void:

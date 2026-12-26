@@ -22,11 +22,26 @@ const STICK_MOVED: float = 0.1
 ## How far the newest state is gone on from, in seconds, and how fast the jerk after a wrong guess fades (1/s).
 const STRETCH: float = 0.05
 const SLIP_FADE: float = 18.0
+## States older than the moment shown are kept this long (s) for the characters that come less often, lost ones included, and how fast (s per s) one
+## gets there, and back: there is no hurry then, and it must not look faster than it was.
+const KEPT: float = 0.4
+const LATER_RATE: float = 0.15
+const SOONER_RATE: float = 0.03
 ## States remembered for how unevenly they come, and the share of them that must come in time.
-const LATE_COUNT: int = 120
-const IN_TIME: float = 0.9
+const LATE_COUNT: int = 200
+const IN_TIME: float = 0.97
+## How fast the picture falls back when the line gets uneven, and comes closer again (s per s): a steady delay is felt
+## less than one that changes (T-739).
+const BACK_RATE: float = 0.3
+## How fast what is shown follows its place in time (1/s).
+const CATCH_UP: float = 4.0
+## The share of states lost at which one more is kept back.
+const LOSS_SPARE: float = 0.02
+const CLOSER_RATE: float = 0.02
 ## Something thrown was shown in the hands, ahead of the server's picture: fades into that (1/s).
 const CARRY_FADE: float = 10.0
+## The same for the way a thrown bomb of somebody else was let fly at once (T-736).
+const AHEAD_FADE: float = 4.0
 ## How long after the expected answer a press shown early still waits for it.
 const ANSWER_SLACK: float = 0.2
 ## A bomb pulled out here waits longer: its description must arrive, and may have to be sent twice.
@@ -43,6 +58,9 @@ var seat: int = 0
 var source: ControlSource
 var _command: NetProtocol.Command = NetProtocol.Command.new()
 var _count: int = 0
+## The last changes of the stick and buttons: [step, NetProtocol.Moment].
+var _moments: Array[Array] = []
+var _loss: NetLoss = NetLoss.new(400)
 var _states: Array[NetProtocol.State] = []
 var _events: Array[Array] = []
 var _roster: Dictionary[int, Dictionary] = {}
@@ -67,8 +85,13 @@ var _ahead: float = -INF
 ## How late the last states came, next to the one that took the shortest way.
 var _late: PackedFloat32Array = []
 var _uneven: float = 0.0
-## The two states a guess went on from, while one is shown, and what is left of each jerk after one.
-var _guessed: Array[NetProtocol.State] = []
+## The two states a guess went on from for each character shown by one, and what is left of each jerk after one.
+var _guessed: Dictionary[int, Array] = {}
+## How much later than the rest a far character is shown: it comes in every other state only (T-736).
+var _later: Dictionary[int, float] = {}
+## Bombs the server let fly on at once: number -> [step, how far, share still to make up]. In the
+## picture the others' slide there instead of jumping.
+var _jumps: Dictionary[int, Array] = {}
 var _slips: Dictionary[int, Vector3] = {}
 var _carried: Dictionary[int, Vector3] = {}
 var _lead: NetLead = NetLead.new()
@@ -80,7 +103,7 @@ var _ui: CanvasLayer
 var _pause: PauseSettings
 var _places: PodiumResults
 var _notice_left: float = 0.0
-## number -> when it was sent, for the round trip of a button press.
+## The step of this machine -> when it was, for the round trip of a button press.
 var _sent_at: Dictionary[int, float] = {}
 var round_trips: PackedFloat32Array = []
 ## What was shown early and not yet answered: NetProtocol.Event -> until when each one waits.
@@ -93,9 +116,16 @@ var _punch_ready: float = 0.0
 var _jump_ready: float = 0.0
 ## What the hands will hold when the server has caught up, while that is still on its way.
 var _will_hold: bool = false
+const PASSING: Array[NetProtocol.Event] = [NetProtocol.Event.EXPLOSION, NetProtocol.Event.DAMAGE, NetProtocol.Event.PUNCH,
+	NetProtocol.Event.JUMP, NetProtocol.Event.LAND, NetProtocol.Event.THROW, NetProtocol.Event.PICKUP]
+const PAST_SECONDS: float = 1.5
 var _will_hold_until: float = 0.0
 var _audio: AudioManager
 var _latency: LatencyLabel
+var _meter: NetMeter = NetMeter.new()
+var _trace: NetTrace = NetTrace.new()
+var _loaded: bool = false
+var _controls: bool = false
 
 
 static func create(what: NetRoomService) -> NetClient:
@@ -116,10 +146,13 @@ func _ready() -> void:
 	service.device_changed.connect(_listen)
 	service.link.got.connect(_read)
 	service.notice.connect(_note)
+	service.link.lost.connect(func() -> void: _trace.line(false))
+	service.link.back.connect(func() -> void: _trace.line(true))
 	_say("準備開始…")
 
 
 func _exit_tree() -> void:
+	_trace.stop()
 	Engine.time_scale = 1.0
 
 
@@ -151,8 +184,11 @@ func _press(action: StringName) -> void:
 	var index: int = NetProtocol.BUTTONS.find(action)
 	if index >= 0 and not _busy():
 		_command.presses[index] = (_command.presses[index] + 1) & 0xff
+		_note_moment()
 		_send_command()
+		var shown: int = _meter.guesses
 		_show_press(action)
+		_trace.press(index, _lead.now_step(), _meter.guesses > shown or action == ControlSource.GRAB, latency())
 
 
 ## The own character, null while it has none.
@@ -195,6 +231,7 @@ func _show_press(action: StringName) -> void:
 		if toss != null:
 			EventBus.publish_throw(me, toss.node, toss.body.linear_velocity)
 			return
+		_lead.drop_item()
 		_audio.play(&"throw", me.torso().global_position)
 		me.duck_down(wait)
 	elif action == ControlSource.BOMB:
@@ -249,15 +286,22 @@ func _expect(kind: NetProtocol.Event, at: float) -> void:
 	if not _early.has(kind):
 		_early[kind] = []
 	_early[kind].append(at + ANSWER_SLACK)
+	_meter.guesses += int(kind != NetProtocol.Event.LAND)   # a landing is no button
 
 
 ## Whether the server's word is for a press already shown.
 func _shown_before(kind: NetProtocol.Event, who: NetPuppet) -> bool:
 	if not _early.has(kind) or not is_instance_valid(who) or who != _own_puppet():
 		return false
+	_drop_late(kind)
+	return _early[kind].pop_front() != null
+
+
+## Shown, but the server never said so, or far too late.
+func _drop_late(kind: NetProtocol.Event) -> void:
 	while not _early[kind].is_empty() and float(_early[kind][0]) < now():
 		_early[kind].pop_front()
-	return _early[kind].pop_front() != null
+		_meter.wrong += int(kind != NetProtocol.Event.LAND)
 
 
 ## Seconds from sending a command until a state that has used it is here: the middle of the last half second, or
@@ -273,6 +317,11 @@ func latency() -> float:
 	return out
 
 
+## The share of packets that never come, the way there or the way back, whichever is worse.
+func loss() -> float:
+	return maxf(_loss.share(), _states[-1].lost / 255.0) if not _states.is_empty() else 0.0
+
+
 ## The stick or a held button is no longer as the server was told.
 func _moved() -> bool:
 	if _busy():
@@ -283,18 +332,46 @@ func _moved() -> bool:
 	return held != _command.held or source.move_vector().distance_to(_command.move) > STICK_MOVED or absf(source.run_strength() - _command.run) > STICK_MOVED
 
 
+## The physics step that what is pressed now counts for: this one, or else the next.
+func _step_now() -> int:
+	return _lead.now_step() + int(not Engine.is_in_physics_frame())
+
+
+## Notes how the stick and buttons are, if they changed. The last changes go along with every command.
+func _note_moment() -> void:
+	var step: int = _step_now()
+	var moment: NetProtocol.Moment = NetProtocol.Moment.new()
+	if not _busy():
+		moment.move = source.move_vector()
+		moment.run = source.run_strength()
+		for i: int in NetProtocol.BUTTONS.size():
+			moment.held |= int(source.is_held(NetProtocol.BUTTONS[i])) << i
+	moment.presses = _command.presses.duplicate()
+	if not _moments.is_empty() and moment.same(_moments[-1][1]):
+		return
+	if not _moments.is_empty() and int(_moments[-1][0]) == step:
+		_moments.pop_back()
+	_moments.append([step, moment])
+	if _moments.size() > NetProtocol.MOMENTS:
+		_moments.pop_front()
+
+
 func _send_command() -> void:
-	if service.link == null or not service.link.is_open():
+	if service.link == null or not service.link.is_open() or _moments.is_empty():
 		return
 	_command.number = (_command.number + 1) & 0xffff
-	_command.move = source.move_vector() if not _busy() else Vector2.ZERO
-	_command.run = source.run_strength() if not _busy() else 0.0
-	_command.held = 0
-	for i: int in NetProtocol.BUTTONS.size():
-		if not _busy() and source.is_held(NetProtocol.BUTTONS[i]):
-			_command.held |= 1 << i
-	_sent_at[_command.number] = now()
-	_lead.sent(_command.number, Engine.is_in_physics_frame())
+	_command.step = _step_now()
+	_command.moments.clear()
+	for noted: Array in _moments:
+		var moment: NetProtocol.Moment = noted[1]
+		moment.age = clampi(_command.step - int(noted[0]), 0, 255)
+		_command.moments.append(moment)
+	var newest: NetProtocol.Moment = _command.moments[-1]
+	_command.move = newest.move
+	_command.run = newest.run
+	_command.held = newest.held
+	_command.newest = _states[-1].tick & 0xffff if not _states.is_empty() else -1
+	_command.behind = clampi(_states[-1].tick - roundi(_shown / TICK), 0, 254) if _shown >= 0.0 and not _states.is_empty() and _lead.leads() and not _lead.sees_now() else -1
 	service.link.send(NetProtocol.pack_command(_command), false)
 
 
@@ -324,7 +401,9 @@ func _physics_process(delta: float) -> void:
 	GameSession.follow_rings(get_tree())
 	_count += 1
 	_lead.step(_own_puppet(), source, _busy())
-	_lead.block(_puppets)
+	_lead.block(_puppets, _states, latency())
+	_note_moment()
+	_sent_at[_lead.now_step() & 0xffff] = now()
 	if _count % NetProtocol.INPUT_EVERY == 0 or _moved():
 		_send_command()
 	if _notice_left > 0.0:
@@ -335,9 +414,36 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_show(delta)
+	_measure(delta)
 	_mind_silence()
 	if _latency != null:
-		_latency.show_seconds(latency() if _mirror != null and not _states.is_empty() else 0.0)
+		_latency.show_line(latency() if _mirror != null and not _states.is_empty() else 0.0, loss)
+
+
+## For NetReport: how this picture came out.
+func _measure(delta: float) -> void:
+	if _mirror == null or _shown < 0.0:
+		return
+	var playing: bool = _mirror.state == MatchDirector.State.PLAYING
+	if not _loaded:
+		_loaded = true
+		service.link.send(NetProtocol.pack_text(NetProtocol.Kind.COMMAND, {"do": "loaded"}), true)
+		_meter.shown(now(), playing)
+		service.tell_phase("ready")
+	if playing and not _controls:
+		_controls = true
+		service.tell_phase("control")
+	if playing and _meter.is_on():
+		for kind: NetProtocol.Event in _early:
+			_drop_late(kind)
+		_meter.picture(delta, _own_puppet(), _puppets.values(), _how_late)
+		_trace.picture(delta, _shown / TICK, _own_puppet(), _puppets.values(), (NetTrace.LEADS if _lead.leads() else 0) | (NetTrace.BUSY if _busy() else 0)
+			| (NetTrace.HOLDS if _lead.in_hands() != null or _lead.item_id != 0 else 0), _how_late)
+
+
+func _how_late() -> Dictionary:
+	return {"felt": latency(), "trip": service.link.round_trip() if service.link != null else 0.0, "behind": _behind, "up": _states[-1].lost / 255.0, "down": _loss.share(), "errors": _lead.errors,
+		"uneven": _uneven, "pulled": _lead.pulled, "ahead": _ahead}
 
 
 ## Nothing from the server: the line may come back, so the player waits and is told why (T-731).
@@ -348,7 +454,7 @@ func _mind_silence() -> void:
 	if quiet > QUIET:
 		_lead.lose()
 	if quiet > TELL_QUIET:
-		_say("連線不穩，等待伺服器回應…")
+		_say("連線中斷，正在嘗試連回…（剩 %d 秒）" % maxi(ceili(NetProtocol.GONE_AT_LAST / 1000.0 - quiet), 0))
 		_notice_left = 0.3
 
 
@@ -356,7 +462,10 @@ func _read(data: PackedByteArray) -> void:
 	if data.is_empty():
 		return
 	if data[0] == NetProtocol.Kind.STATE:
-		_take_state(NetProtocol.read_state(data))
+		var state: NetProtocol.State = NetProtocol.read_state(data)
+		if state != null:
+			_trace.state(state.tick, data.size())
+		_take_state(state)
 		return
 	if not [NetProtocol.Kind.START, NetProtocol.Kind.EVENT, NetProtocol.Kind.RESULT].has(data[0]):
 		return
@@ -365,12 +474,30 @@ func _read(data: PackedByteArray) -> void:
 		NetProtocol.Kind.START:
 			_start(body)
 		NetProtocol.Kind.EVENT:
+			if int(body[1]) == NetProtocol.Event.THROW:
+				var ahead: bool = (body[2] as Array).size() > 4
+				if _own_puppet() != null and _puppets.get(int(body[2][0])) == _own_puppet():
+					_lead.thrown[int(body[2][1])] = [int(body[0]), body[2][2], int(body[2][3]) if ahead else 0]
+				if ahead:
+					_jumps[int(body[2][1])] = [int(body[0]), body[2][4], 1.0]
+			if _shown >= 0.0:
+				_meter.event_came(_shown - int(body[0]) * TICK)
+				_trace.event(int(body[1]), int(body[0]), _shown - int(body[0]) * TICK)
+			if int(body[1]) == NetProtocol.Event.DAMAGE and _own_puppet() != null and _puppets.get(int(body[2][0])) == _own_puppet():
+				_meter.hits_taken += 1
+			if _is_past(int(body[1]) as NetProtocol.Event, int(body[0])):
+				return
 			if _at_once(int(body[1]) as NetProtocol.Event, body[2]):
 				_play(int(body[1]) as NetProtocol.Event, body[2])
 			else:
 				_events.append(body)
 		NetProtocol.Kind.RESULT:
 			_show_places(body)
+
+
+## Sounds and flashes from a hole in the line, which arrive all together after it (T-733).
+func _is_past(kind: NetProtocol.Event, tick: int) -> bool:
+	return PASSING.has(kind) and not _states.is_empty() and now() + _ahead - tick * TICK > PAST_SECONDS
 
 
 ## Hits the own player gives or takes, and blasts close by or of the own bombs, do not wait until the picture is as far
@@ -413,7 +540,11 @@ func _bomb_at(at: Vector3) -> int:
 func _take_state(state: NetProtocol.State) -> void:
 	if state == null or _mirror == null:
 		return
+	if not _states.is_empty():
+		_meter.state_came(now() - _heard)
 	_heard = now()
+	@warning_ignore("integer_division")
+	_loss.note(state.tick / NetProtocol.STATE_EVERY)
 	var at: int = _states.size()
 	while at > 0 and _states[at - 1].tick >= state.tick:
 		if _states[at - 1].tick == state.tick:
@@ -451,70 +582,109 @@ func _show(delta: float) -> void:
 	_last_time = time
 	if _states.is_empty() or _mirror == null:
 		return
-	var wanted: float = clampf(NetProtocol.STATE_EVERY * TICK + _uneven + 0.005, MIN_BEHIND, MAX_BEHIND)
-	_behind = move_toward(_behind, wanted, passed * 0.1)
+	# With packets lost one state more is kept back, so the gap lies between two that are here instead of being guessed.
+	var spare: float = clampf(_loss.share() / LOSS_SPARE, 0.0, 1.0)
+	var wanted: float = clampf(NetProtocol.STATE_EVERY * TICK * (1.0 + spare) + _uneven + 0.005, MIN_BEHIND, MAX_BEHIND)
+	_behind = move_toward(_behind, wanted, passed * (BACK_RATE if wanted > _behind else CLOSER_RATE))
 	var goal: float = time + _ahead - _behind
 	var before: float = _shown
 	if _shown < 0.0 or goal - _shown > 0.5:
 		_shown = goal
 	else:
-		# Up to a tenth faster or slower, never backwards.
-		_shown = maxf(_shown, minf(move_toward(_shown + passed, goal, passed * 0.1), _states[-1].tick * TICK + STRETCH))
+		# On by the time between two pictures, not by the clock: that is read a little sooner or later in each, and
+		# everybody trembled with it (T-739). Up to a tenth faster or slower, never backwards.
+		var on: float = _shown + delta
+		on += clampf((goal - on) * minf(1.0, CATCH_UP * delta), -delta * 0.1, delta * 0.1)
+		_shown = maxf(_shown, minf(on, _states[-1].tick * TICK + STRETCH))
 	if is_instance_valid(_rail) and before >= 0.0:
 		_rail.advance(_shown - before)
-	while _states.size() > 2 and _states[1].tick * TICK <= _shown:
+	while _states.size() > 2 and _states[1].tick * TICK <= _shown - KEPT:
 		_states.pop_front()
-	var from: NetProtocol.State = _states[0]
-	var to: NetProtocol.State = _states[1] if _states.size() > 1 else from
-	var span: float = (to.tick - from.tick) * TICK
-	var blend: float = clampf((_shown - from.tick * TICK) / span, 0.0, 1.0 + STRETCH / span) if span > 0.0 else 1.0
-	if not _guessed.is_empty() and _guessed[1] != to:
-		_note_slips(from, to, blend)
-		_guessed.clear()
-	if blend > 1.0:
-		_guessed = [from, to]
-	_place(from, to, blend, delta)
+	var at: int = 0
+	while at < _states.size() - 2 and _states[at + 1].tick * TICK <= _shown:
+		at += 1
+	var from: NetProtocol.State = _states[at]
+	var to: NetProtocol.State = _states[at + 1] if _states.size() > 1 else from
+	_place(from, to, _blend(from, to, _shown), delta, passed)
 	_mirror.show_state(to)
 	while not _events.is_empty() and int(_events[0][0]) * TICK <= _shown + TICK:
 		var event: Array = _events.pop_front()
 		_play(int(event[1]) as NetProtocol.Event, event[2])
 
 
-## A guess was shown and the truth is here: how far off it was, for everyone.
-func _note_slips(from: NetProtocol.State, to: NetProtocol.State, blend: float) -> void:
-	var span: float = (_guessed[1].tick - _guessed[0].tick) * TICK
-	var old: float = clampf((_shown - _guessed[0].tick * TICK) / span, 0.0, 1.0 + STRETCH / span)
-	for id: int in to.characters:
-		if from.characters.has(id) and _guessed[0].characters.has(id) and _guessed[1].characters.has(id):
-			var was: Vector3 = _torso(_guessed[0], id).lerp(_torso(_guessed[1], id), old)
-			var slip: Vector3 = was - _torso(from, id).lerp(_torso(to, id), blend) + _slips.get(id, Vector3.ZERO)
-			_slips[id] = slip if slip.length() < 1.0 else Vector3.ZERO
+## A guess was shown for this one and the truth is here: how far off it was.
+func _note_slip(id: int, pair: Array[NetProtocol.State], share: float, time: float) -> void:
+	var a: NetProtocol.State = _guessed[id][0]
+	var b: NetProtocol.State = _guessed[id][1]
+	var was: Vector3 = _torso(a, id).lerp(_torso(b, id), _blend(a, b, time))
+	var slip: Vector3 = was - _torso(pair[0], id).lerp(_torso(pair[1], id), share) + _slips.get(id, Vector3.ZERO)
+	_slips[id] = slip if slip.length() < 1.0 else Vector3.ZERO
 
 
 static func _torso(state: NetProtocol.State, id: int) -> Vector3:
 	return state.characters[id].poses[NetProtocol.TORSO].origin
 
 
-func _place(from: NetProtocol.State, to: NetProtocol.State, blend: float, delta: float) -> void:
-	for id: int in to.characters:
-		var who: NetProtocol.Character = to.characters[id]
+static func _blend(from: NetProtocol.State, to: NetProtocol.State, time: float) -> float:
+	var span: float = (to.tick - from.tick) * TICK
+	return clampf((time - from.tick * TICK) / span, 0.0, 1.0 + STRETCH / span) if span > 0.0 else 1.0
+
+
+## The two states with this character around `time`; [] when none has it.
+func _around(id: int, time: float) -> Array[NetProtocol.State]:
+	var out: Array[NetProtocol.State] = []
+	for state: NetProtocol.State in _states:
+		if not state.characters.has(id):
+			continue
+		if out.size() < 2:
+			out.append(state)
+		elif out[1].tick * TICK <= time:
+			out = [out[1], state]
+		else:
+			break
+	if out.size() == 1:
+		out.append(out[0])
+	return out
+
+
+func _place(from: NetProtocol.State, to: NetProtocol.State, blend: float, delta: float, passed: float) -> void:
+	var here: Dictionary[int, NetProtocol.Character] = {}
+	var own: NetProtocol.Character = to.characters.get(_puppets.find_key(_own_puppet())) if _own_puppet() != null else null
+	for id: int in to.characters.keys() + Array(to.skipped):
+		var time: float = _shown - _later.get(id, 0.0)
+		var pair: Array[NetProtocol.State] = _around(id, time)
+		if pair.is_empty():
+			continue
+		var who: NetProtocol.Character = pair[1].characters[id]
+		here[id] = who
+		var far: bool = own != null and own.flags & NetProtocol.DEAD == 0 and own != who and own.poses[NetProtocol.TORSO].origin.distance_to(who.poses[NetProtocol.TORSO].origin) > NetProtocol.FAR_SHOWN
+		_later[id] = move_toward(_later.get(id, 0.0), NetProtocol.STATE_EVERY * TICK if far else 0.0, passed * (LATER_RATE if far else SOONER_RATE))
+		var share: float = _blend(pair[0], pair[1], time)
 		if not is_instance_valid(_puppets.get(id)):
 			if who.member == 0 and not _specs.has(id):
 				continue  # An enemy whose looks have not come yet.
 			_add_puppet(who)
-		_puppets[id].pose(from.characters.get(id, who), who, blend, delta)
+		if _guessed.has(id) and _guessed[id][1] != pair[1]:
+			_note_slip(id, pair, share, time)
+			_guessed.erase(id)
+		if share > 1.0:
+			_guessed[id] = pair
+		_puppets[id].pose(pair[0].characters[id], who, share, delta)
 		if _slips.has(id):
 			_slips[id] *= exp(-SLIP_FADE * delta)
 			_puppets[id].slide(_slips[id])
 			if _slips[id].length_squared() < 0.000001:
 				_slips.erase(id)
 	for id: int in _puppets.keys():
-		if not to.characters.has(id):
+		if not here.has(id):
 			_puppets[id].queue_free()
 			_puppets.erase(id)
 			_slips.erase(id)
+			_later.erase(id)
+			_guessed.erase(id)
+	_lead.set_aside(_puppets, delta)
 	var me: NetPuppet = _own_puppet()
-	var mine: int = to.characters[_puppets.find_key(me)].holds if _puppets.find_key(me) != null else 0
+	var mine: int = here[_puppets.find_key(me)].holds if _puppets.find_key(me) != null else 0
 	var along: Transform3D = _lead.dress(delta, mine != 0 and _lead.toss_of(mine) == null)
 	var fall: float = _lead.landed()
 	if fall > 0.0 and me != null:
@@ -524,7 +694,7 @@ func _place(from: NetProtocol.State, to: NetProtocol.State, blend: float, delta:
 		var thing: NetProtocol.Thing = to.things[id]
 		if not _specs.has(id):
 			continue
-		if not _things.has(id) and str(_specs[id]["kind"]) == "bomb" and not _others_hold(to, id, me):
+		if not _things.has(id) and str(_specs[id]["kind"]) == "bomb" and not _others_hold(here, id, me):
 			var pulled: NetToss = _lead.waiting(int(_specs[id]["look"]))
 			if pulled != null:
 				_lead.adopt(pulled, id)
@@ -538,18 +708,22 @@ func _place(from: NetProtocol.State, to: NetProtocol.State, blend: float, delta:
 		if _things.has(id):
 			NetThings.show(_things[id], _specs[id], from.things.get(id, thing), thing, blend, delta)
 			if _lead.toss_of(id) == null:
+				if _jumps.has(id) and to.tick >= int(_jumps[id][0]):
+					_slide_ahead(id, from, blend, delta)
 				_carry_along(id, along, id == mine, delta)
 			else:
 				_carried.erase(id)
+				_jumps.erase(id)
 	for id: int in _things.keys():
 		if not to.things.has(id) and NetThings.moves(_specs[id]):
 			_drop_thing(id)
 	if _things.get(mine) is NetBomb and (_will_hold or now() >= _will_hold_until):
 		_lead.hold_known(mine, _things[mine], int(_specs[mine]["look"]))
+	_mind_flag(me)
 	_lead.show_tosses(mine, _things, now(), delta)
 	_countdown.hide()
 	for id: int in _puppets:
-		var who: NetProtocol.Character = to.characters[id]
+		var who: NetProtocol.Character = here[id]
 		var held: NetPuppet = _puppets.get(who.holds)
 		var thing: Node3D = _things.get(who.holds)
 		_puppets[id].grip(held.parts[clampi(who.holds_part, 0, NetProtocol.PARTS - 1)] if is_instance_valid(held) else thing as RigidBody3D)
@@ -568,9 +742,32 @@ func _place(from: NetProtocol.State, to: NetProtocol.State, blend: float, delta:
 			_show_badge(_puppets[id], _badges[id])
 
 
-func _others_hold(state: NetProtocol.State, id: int, me: NetPuppet) -> bool:
-	for who: int in state.characters:
-		if state.characters[who].holds == id and _puppets.get(who) != me:
+## By the newest state, not the one that is shown: the ghost is ahead of both.
+func _mind_flag(me: NetPuppet) -> void:
+	var id: Variant = _puppets.find_key(me) if me != null else null
+	var who: NetProtocol.Character = _states[-1].characters.get(id) if id != null else null
+	var flag: int = who.holds if who != null and _things.get(who.holds) is GameFlag else 0
+	if flag == 0:
+		if _lead.item_id != 0:
+			_lead.drop_item()
+	elif _will_hold or now() >= _will_hold_until:
+		_lead.hold_item(flag)
+
+
+## The way the server let a bomb fly at once is taken back out of the picture, and then made up little by little.
+func _slide_ahead(id: int, from: NetProtocol.State, blend: float, delta: float) -> void:
+	var back: float = clampf(blend, 0.0, 1.0)
+	if from.tick >= int(_jumps[id][0]):
+		_jumps[id][2] = float(_jumps[id][2]) * exp(-AHEAD_FADE * delta)
+		back = _jumps[id][2]
+	_things[id].global_position -= (_jumps[id][1] as Vector3) * back
+	if back < 0.02 and from.tick >= int(_jumps[id][0]):
+		_jumps.erase(id)
+
+
+func _others_hold(here: Dictionary[int, NetProtocol.Character], id: int, me: NetPuppet) -> bool:
+	for who: int in here:
+		if here[who].holds == id and _puppets.get(who) != me:
 			return true
 	return false
 
@@ -605,6 +802,7 @@ func _drop_thing(id: int) -> void:
 	_things.erase(id)
 	_carried.erase(id)
 	_burst.erase(id)
+	_jumps.erase(id)
 	_specs.erase(id)
 
 
@@ -632,6 +830,7 @@ func _add_puppet(who: NetProtocol.Character) -> void:
 	var puppet: NetPuppet = NetPuppet.create(look, _mirror.teams.team_color(int(info["team"])) if info.has("team") else info.get("color", Color.WHITE))
 	puppet.position = who.poses[NetProtocol.TORSO].origin
 	_world.add_child(puppet)
+	puppet.set_meta(&"member", who.member)
 	_puppets[who.id] = puppet
 	if _mirror.active_rule().teams() > 1:
 		GameSession.add_ring(puppet)
@@ -639,6 +838,8 @@ func _add_puppet(who: NetProtocol.Character) -> void:
 	EventBus.publish_character_spawned(puppet, member.seat if member != null else 0)
 	if member == null or member.is_bot():
 		_camera.remove_target(puppet)  # As in a local match, the camera follows people.
+	elif member.seat == seat:
+		_camera.lead = puppet
 	if member != null and who.flags & NetProtocol.DEAD == 0:
 		_mirror.teams.bind_actor(member, puppet)
 		_mirror.member_spawned.emit(member, puppet)
@@ -734,6 +935,15 @@ func _start(what: Dictionary) -> void:
 		_say("這個版本不能玩這場比賽，請更新遊戲")
 		return
 	_clear_match()
+	_meter = NetMeter.new()
+	_meter.start(now(), _lead.errors.size())
+	_trace.stop()
+	_trace = NetTrace.new()
+	_trace.start(service.link, get_viewport(), _lead.errors.size())
+	_loaded = false
+	_controls = false
+	service.tell_phase("loading")
+	NetReport.config({"map_id": String(arena), "mode_id": str(game["mode"]).get_file().get_basename()})
 	_banner.hide()
 	_registry.switch_arena(arena)
 	if is_instance_valid(_rail):
@@ -768,6 +978,9 @@ func _rehearse(info: Dictionary) -> void:
 
 ## Everyone's place after a game. The host may go on at once, else it goes on by itself.
 func _show_places(what: Dictionary) -> void:
+	_meter.tell(true)
+	_trace.stop()
+	service.tell_phase("result")
 	if is_instance_valid(_pause):
 		_pause.queue_free()
 	if is_instance_valid(_places):

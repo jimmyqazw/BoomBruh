@@ -91,6 +91,13 @@
 			"key": "camera_distance",
 			"value": 0.75,
 			"original": 1.0
+		},
+		"camera_own_focus": {
+			"label": "鏡頭多專注自己",
+			"file": "config/feel_config.tres",
+			"key": "camera_own_focus",
+			"value": 0.85,
+			"original": 0.0
 		}
 	},
 	"saved_at": "2026-12-24 00:30:00",

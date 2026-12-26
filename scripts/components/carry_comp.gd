@@ -228,16 +228,17 @@ func _grab_nearest() -> void:
 	var center: Vector3 = _catch_center()
 	if not center.is_finite():
 		return
-	_query.transform = Transform3D(Basis.IDENTITY, center)
 	var nearest: RigidBody3D
+	# How far from here the player saw it (SpazBody.hindsight).
+	var back: Vector3 = Vector3.ZERO
 	var best_distance: float = INF
 	var best_dead: bool = false
 	# Things in reach that someone else is holding, by their holder.
 	var in_hands: Dictionary[SpazBody, RigidBody3D] = {}
-	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(_query, 64):
-		var target: RigidBody3D = hit.get("collider") as RigidBody3D
-		if not _usable(target):
-			continue
+	var past: Dictionary = _actor.others_then()
+	for near: Array in _within_reach(center, past):
+		var target: RigidBody3D = near[0]
+		var shift: Vector3 = near[1]
 		var character: SpazBody = SpazBody.of(target)
 		if character != null:
 			# The original's pickup sphere only touches the head, torso and pelvis (object_material,
@@ -253,16 +254,17 @@ func _grab_nearest() -> void:
 		else:
 			var holder: CarryComponent = _holder_of(target)
 			if holder != null:
-				if _can_snatch(holder, target) and _grip_clear(target):
+				if _can_snatch(holder, target) and _grip_clear(target, shift):
 					in_hands[holder._actor] = target
 				continue
-		var distance: float = center.distance_squared_to(target.global_position)
+		var distance: float = center.distance_squared_to(target.global_position + shift)
 		# Bodies of the dead can be picked up until they are gone, but anything else goes first
 		# (spaz.py PickupMessage: "corpses should have lower priority").
 		var is_corpse: bool = character != null and character.dead
 		var better: bool = distance < best_distance if is_corpse == best_dead else best_dead
-		if (nearest == null or better) and _available(target) and _grip_clear(target):
+		if (nearest == null or better) and _available(target) and _grip_clear(target, shift):
 			best_distance = distance
+			back = shift
 			best_dead = is_corpse
 			nearest = target
 	var person: SpazBody = SpazBody.of(nearest) if nearest != null else null
@@ -270,7 +272,7 @@ func _grab_nearest() -> void:
 		# Only the thing itself is in reach, not whoever holds it.
 		var least: float = INF
 		for holder: SpazBody in in_hands:
-			var cost: float = _reach_cost(in_hands[holder].global_position)
+			var cost: float = _reach_cost(in_hands[holder].global_position + past.get(holder, Vector3.ZERO))
 			if cost < least:
 				least = cost
 				nearest = in_hands[holder]
@@ -278,8 +280,8 @@ func _grab_nearest() -> void:
 		# Whoever can be reached, so can what they hold, even up over their head.
 		var theirs: CarryComponent = person.get_node_or_null("Carry") as CarryComponent
 		var item: RigidBody3D = theirs.held_body() if _usable(theirs) else null
-		if item != null and SpazBody.of(item) == null and _can_snatch(theirs, item) and _grip_clear(item) \
-				and _reach_cost(theirs._hands_offer()) < _reach_cost(nearest.global_position):
+		if item != null and SpazBody.of(item) == null and _can_snatch(theirs, item) and _grip_clear(item, back) \
+				and _reach_cost(theirs._hands_offer() + back) < _reach_cost(nearest.global_position + back):
 			nearest = item
 	if not _usable(nearest):
 		return
@@ -287,9 +289,49 @@ func _grab_nearest() -> void:
 	# balance (spaz_node.cc:1671 kPickedUp); it is not knocked out and keeps its hands: it can punch,
 	# throw a bomb, or grab its holder back (spaz.py on_pickup_press only checks knockout).
 	var loser: CarryComponent = _holder_of(nearest)
+	if _actor.judged.is_valid():
+		_tell_grab(nearest, loser, center, past)
 	if loser != null:
 		loser._release(false)
 	_attach(nearest)
+
+
+## For the measurements (SpazBody.judged).
+func _tell_grab(what: RigidBody3D, holder: CarryComponent, center: Vector3, past: Dictionary) -> void:
+	var whom: SpazBody = SpazBody.of(what)
+	if whom == null and holder != null:
+		whom = holder._actor
+	if whom == null or whom.dead:
+		return
+	var here: bool = true
+	if past.has(whom):
+		_query.transform = Transform3D(Basis.IDENTITY, center)
+		here = get_world_3d().direct_space_state.intersect_shape(_query, 64).any(func(hit: Dictionary) -> bool:
+			return hit.get("collider") == what or SpazBody.of(hit.get("collider")) == whom)
+	_actor.judged.call(&"grab", whom, not here)
+
+
+## [body, how far from here it was seen] of all in the catch sphere. People, and what they hold, count where the player
+## saw them.
+func _within_reach(center: Vector3, past: Dictionary) -> Array[Array]:
+	var out: Array[Array] = []
+	var places: Dictionary = {null: Vector3.ZERO}
+	places.merge(past)
+	for seen: Variant in places:
+		if seen != null and not is_instance_valid(seen):
+			continue
+		_query.transform = Transform3D(Basis.IDENTITY, center - places[seen])
+		for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(_query, 64):
+			var body: RigidBody3D = hit.get("collider") as RigidBody3D
+			if not _usable(body):
+				continue
+			var who: SpazBody = SpazBody.of(body)
+			var holder: CarryComponent = _holder_of(body) if who == null else null
+			if holder != null:
+				who = holder._actor
+			if (who if past.has(who) else null) == seen:
+				out.append([body, places[seen]])
+	return out
 
 
 ## Middle of the catch sphere, as the original places it.
@@ -468,6 +510,8 @@ const THROW_CLEAR_SECONDS: float = 0.25
 ## torso drags its limbs, leaves slower than a bomb. Measured with that push in this project's physics:
 ## 78% of the bomb's speed with a direction held, 67% without.
 const CHARACTER_THROW_RATIO := Vector2(0.67, 0.78)
+## What is left of throwing a character while neither has the ground under them.
+const AIR_THROW_RATIO: float = 0.35
 ## The push adds to what the held body is already doing (sway on the grip, the carrier's swing), so
 ## no two throws are the same. Capped so a glitchy grip cannot fling things.
 const THROW_SWAY_LIMIT: float = 3.0
@@ -509,12 +553,24 @@ func _release(thrown: bool) -> void:
 		var velocity: Vector3 = _bound(_actor.velocity) if _usable(_actor) else Vector3.ZERO
 		var throw_speed: float = _feel().throw_speed
 		if thrown and is_finite(throw_speed) and throw_speed > 0.0:
+			_make_let_go(body)
 			_throw(body, velocity)
 			if _usable(body) and _usable(_actor):
 				EventBus.publish_throw(_actor, body, body.linear_velocity)
 		else:
 			body.sleeping = false
 	held_changed.emit(null)
+
+
+## Whoever is thrown by the one they hold lets go of them (PO 2026-12-25): else the throw, which has no recoil, takes
+## both up, and again and again.
+func _make_let_go(body: RigidBody3D) -> void:
+	var character: SpazBody = SpazBody.of(body)
+	var theirs: CarryComponent = character.get_node_or_null(^"Carry") as CarryComponent if character != null else null
+	if not _usable(theirs) or not _usable(_actor) or theirs.held_body() == null or SpazBody.of(theirs.held_body()) != _actor:
+		return
+	theirs._detach(false, true)
+	theirs.held_changed.emit(null)
 
 
 func _throw(body: RigidBody3D, velocity: Vector3) -> void:
@@ -568,6 +624,9 @@ func _throw(body: RigidBody3D, velocity: Vector3) -> void:
 	if not lob and character != null:
 		degrees = _angle(feel.character_throw_elevation)
 		speed *= lerpf(CHARACTER_THROW_RATIO.x, CHARACTER_THROW_RATIO.y, stick)
+	if character != null and not _actor.footing and not character.footing:
+		# Nothing to push off from, so two in the air cannot throw each other up (PO 2026-12-25).
+		speed *= AIR_THROW_RATIO
 	degrees = _angle(degrees + tilt)
 	var pitch: float = deg_to_rad(clampf(degrees, 0.0, 89.0))
 	body.freeze = false
@@ -610,10 +669,10 @@ func _available(body: RigidBody3D) -> bool:
 
 
 ## No wall between the body and the grip point.
-func _grip_clear(body: RigidBody3D) -> bool:
+func _grip_clear(body: RigidBody3D, shift: Vector3 = Vector3.ZERO) -> bool:
 	if not body.global_position.is_finite():
 		return false
-	_wall_ray.from = body.global_position + Vector3.UP * 0.05
+	_wall_ray.from = body.global_position + shift + Vector3.UP * 0.05
 	_wall_ray.to = global_position
 	if _wall_ray.from.distance_squared_to(_wall_ray.to) < 0.0001:
 		return true

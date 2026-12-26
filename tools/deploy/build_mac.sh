@@ -16,9 +16,10 @@ mkdir -p "$out"
 echo '*' >"$out/.gitignore"      # 產生的檔案不進版本庫
 touch "$out/.gdignore"          # Godot 也不要匯入它
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" "$project/build_info.json"' EXIT
 
 echo "1/3 打包遊戲內容…"
+"$here/build_info.sh" "$project"
 GODOT_MCP_RUNTIME=0 "$GODOT_APP/Contents/MacOS/Godot" --headless --path "$project" --export-pack Game "$work/Bombgame.pck" \
 	>"$work/export.log" 2>&1 || { tail -20 "$work/export.log" >&2; die "打包失敗"; }
 [ -s "$work/Bombgame.pck" ] || { tail -20 "$work/export.log" >&2; die "打包沒有產生檔案"; }

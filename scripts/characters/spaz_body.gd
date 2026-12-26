@@ -68,6 +68,12 @@ const SPANS: Dictionary[int, int] = {
 	J_HIP_L: Part.UPPER_LEG_L, J_KNEE_L: Part.UPPER_LEG_L, J_HIP_R: Part.UPPER_LEG_R, J_KNEE_R: Part.UPPER_LEG_R}
 
 @export var config: SpazBodyConfig = DEFAULT_CONFIG
+## For a far player's character on the server (T-736): gives the others that the player still saw elsewhere, and how far
+## from here (SpazBody -> Vector3). Punches and grabs are judged there. Not set: everybody is where they are.
+var hindsight: Callable
+## Told of every punch that lands on a person and every grab of one or of what they hold (T-741): the kind, whom, and
+## whether they were only in reach where the player saw them. Changes nothing.
+var judged: Callable
 @export var body_color: Color = Color(0.48, 0.61, 0.73):
 	set(value):
 		body_color = value
@@ -424,6 +430,10 @@ func punches_right() -> bool:
 ## True while the swung hand can hit (original: from 80 ms to the end of the 35-step punch).
 func is_punch_live() -> bool:
 	return _punch_age > 0.08 and _punch_age < PUNCH_SECONDS
+
+
+func others_then() -> Dictionary:
+	return hindsight.call() if hindsight.is_valid() else {}
 
 
 func fist_position() -> Vector3:

@@ -18,7 +18,7 @@ mkdir -p "$out"
 echo '*' >"$out/.gitignore"      # 產生的檔案不進版本庫
 touch "$out/.gdignore"          # Godot 也不要匯入它
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" "$project/build_info.json"' EXIT
 
 echo "1/3 準備 Windows 版 Godot…"
 if [ ! -f "$zip" ]; then
@@ -29,6 +29,7 @@ fi
 [ "$(shasum -a 512 "$zip" | cut -d' ' -f1)" = "$SHA512" ] || die "$zip 和官方檔案不符，請刪除後重試"
 
 echo "2/3 打包遊戲內容…"
+"$here/build_info.sh" "$project"
 new="$work/Bombgame"
 mkdir -p "$new"
 unzip -q -j "$zip" "$FILE" -d "$work"

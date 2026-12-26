@@ -18,6 +18,15 @@ func _ready() -> void:
 		DirAccess.remove_absolute(_folder + file)
 	SaveManager.load_save("user://net_rooms_test/save.json")
 	SaveManager.set_setting(NetRoomService.ADDRESS_KEY, "127.0.0.1:%d" % PORT)
+	_check(NetLobby.rooms_for(8, 32000) == 16 and NetLobby.rooms_for(2, 1000) == 4 and NetLobby.rooms_for(1, 300) == 1 and NetLobby.rooms_for(4, -1) == 8 and NetLobby.rooms_for(96, 400000) == NetLobby.MOST_ROOMS, "the number of rooms goes by the machine")
+	var busy: NetLobby = NetLobby.new()
+	var slow: NetLobby.Room = NetLobby.Room.new()
+	busy._rooms.append(slow)
+	busy._hear(slow, {})
+	var free: bool = not busy.overloaded()
+	busy._hear(slow, {"slow": true})
+	_check(free and busy.overloaded(), "a room that runs too slowly keeps new ones out")
+	busy.free()
 	var pack: String = NetProtocol.argument("server-pack")
 	var lobby: int = _run("res://scenes/net/net_lobby.tscn", ["--rooms=2", "--pack=" + pack] if not pack.is_empty() else ["--rooms=2"], "lobby")
 	await _wait(1.0)
@@ -26,7 +35,7 @@ func _ready() -> void:
 	_probe("a2", ["--seconds=8"], "a")
 	# Over an imitated slow line too: the lobby sends them on and hangs up at once.
 	_probe("b1", ["--make", "--arena=rail", "--seconds=14", "--lag=200"], "b")
-	_probe("b2", ["--seconds=14", "--lag=100"], "b")
+	_probe("b2", ["--seconds=14", "--lag=100", "--hole=4:5"], "b")   # and gone for a while
 	await _until(func() -> bool: return _code("a").length() == 6 and _code("b").length() == 6, 25.0)
 	_check(_code("a").length() == 6 and _code("b").length() == 6 and _code("a") != _code("b"), "two rooms with codes of their own (%s, %s)" % [_code("a"), _code("b")])
 	await _wait(1.5)
@@ -46,6 +55,7 @@ func _ready() -> void:
 		_check((a1["kinds"] as Dictionary).has("flag") and not (b1["kinds"] as Dictionary).has("flag") and int(b1["trains"]) > 0 and int(a1["trains"]) == 0, "each room plays its own game")
 		_check(_same(a1, a2) > 100 and _same(b1, b2) > 100 and _same(a1, b1) == 0, "everyone is shown their own room (%d, %d, %d)" % [_same(a1, a2), _same(b1, b2), _same(a1, b1)])
 		_check(int(a1["taken_over"]) == 1 and (a1["states"] as Dictionary).size() > (a2["states"] as Dictionary).size() + 200 and int(a1["phase"]) == MatchDirector.State.PLAYING, "one left, the other plays on (%d states to %d)" % [(a1["states"] as Dictionary).size(), (a2["states"] as Dictionary).size()])
+	_check(not b2.is_empty() and int(b2["came_back"]) == 1 and int(b1["taken_over"]) == 0 and int(b2["phase"]) == MatchDirector.State.PLAYING, "back in the match after a hole in the line")
 	# Everyone has left: there is place again.
 	await _wait(3.0)
 	_check((await _ask("join", _code("a"))).contains("找不到"), "an empty room is gone")

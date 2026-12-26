@@ -42,3 +42,4 @@ camera_shake_max = 0.15
 padding_margin = 1.0
 camera_aoi_radius = 5.0
 camera_distance = 0.75
+camera_own_focus = 0.85

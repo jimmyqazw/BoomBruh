@@ -1,5 +1,5 @@
 #!/bin/bash
-# 在虛擬機上安裝並啟動對戰伺服器（由 gcp.sh 執行，可重複執行）。
+# 在虛擬機上安裝並啟動對戰伺服器（由 gcp.sh 或 aliyun.sh 執行，可重複執行）。
 set -euo pipefail
 
 VERSION=4.8
@@ -16,7 +16,11 @@ if [ ! -x "/opt/bombgame/$FILE" ]; then
 	DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends ca-certificates curl unzip libfontconfig1
 	work="$(mktemp -d)"
 	trap 'rm -rf "$work"' EXIT
-	curl -fsSL --retry 3 -o "$work/godot.zip" "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/${FILE}.zip"
+	if [ -f "$here/godot.zip" ]; then
+		cp "$here/godot.zip" "$work/godot.zip"
+	else
+		curl -fsSL --retry 3 -o "$work/godot.zip" "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/${FILE}.zip"
+	fi
 	echo "$SHA512  $work/godot.zip" | sha512sum -c -
 	unzip -q "$work/godot.zip" -d "$work"
 	install -m 755 "$work/$FILE" "/opt/bombgame/$FILE"

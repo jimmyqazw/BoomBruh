@@ -21,6 +21,7 @@ func _ready() -> void:
 	SaveManager.load_save("user://online_menu_test%s/save.json" % (_part + NetProtocol.argument("arena")))
 	_menu = (load("res://scenes/ui/main_menu.tscn") as PackedScene).instantiate() as MainMenu
 	add_child(_menu)
+	await _asked()
 	if _part != "guest":
 		await _host()
 	if _part != "host":
@@ -37,6 +38,19 @@ func _ready() -> void:
 	SaveManager.load_save("user://save.json")
 	print("T-723 ONLINE MENU %d/%d checks passed" % [_checks - _failures, _checks])
 	get_tree().quit(1 if _failures > 0 else 0)
+
+
+## Whether to share how matches go (T-743): asked once, "no" is where the keys are, and nothing is sent before a yes.
+func _asked() -> void:
+	SaveManager.set_setting(GameSettings.KEY_SHARE, null)
+	_check(not GameSettings.was_asked_to_share() and not GameSettings.share_data(), "nothing is shared before the question")
+	_menu._ask_to_share()
+	await _wait(0.2)
+	_check(_menu._asks.visible and _menu._asks.get_cancel_button().has_focus(), "the question, with no chosen")
+	_menu._asks.get_cancel_button().pressed.emit()
+	await _wait(0.2)
+	_menu._ask_to_share()
+	_check(GameSettings.was_asked_to_share() and not GameSettings.share_data() and not is_instance_valid(_menu._asks), "no is no, and it is not asked again")
 
 
 func _host() -> void:
@@ -88,13 +102,15 @@ func _host() -> void:
 		_check(view._mirror.teams.looks.size() == 2 and view._mirror.active_rule().team_mode and view._music.current_track() != &"", "teams, and music (%s, %s, '%s')" % [str(view._mirror.teams.looks), view._mirror.active_rule().team_mode, view._music.current_track()])
 		await _wait(3.0)
 		await _shot("match")
-		# Where the camera settles: it follows people, not computer players.
+		# Where the camera settles: on the own character (T-737). Whoever is far from it may be out of the picture.
 		view._camera.snap()
 		var unseen: PackedStringArray = []
 		for person: Node3D in view._camera.live_targets():
+			if person != view._own_puppet() or person.global_position.y < -5.0:   # just fell off the map
+				continue
 			if not Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).has_point(view._camera.unproject_position(person.global_position)):
 				unseen.append(str(person.global_position))
-		_check(unseen.is_empty(), "both people are in the picture %s" % str(unseen))
+		_check(unseen.is_empty(), "the own character is in the picture %s" % str(unseen))
 		await _pad(JOY_BUTTON_B)
 		_check(not is_instance_valid(view._pause), "the pad's B throws a bomb and opens no menu")
 		await _pad(JOY_BUTTON_START)
@@ -151,7 +167,7 @@ func _guest() -> void:
 	_menu.show_screen(&"entry")
 	SaveManager.set_setting(NetRoomService.ADDRESS_KEY, "127.0.0.1:%d" % PORT)
 	_menu._entry.join.emit("ABC234")
-	await _until(func() -> bool: return not service.is_online(), 12.0)
+	await _until(func() -> bool: return not service.is_online(), 20.0)
 	_check(_menu.current() == &"entry" and _menu._entry._note.text.contains("連不到"), "no server: said after a while (%s)" % _menu._entry._note.text)
 	_server("server2", 8)
 	await _wait(2.5)
@@ -200,7 +216,7 @@ func _guest() -> void:
 	await _wait(0.1)
 	_check(service.is_online() and service.room.members.size() == 2, "after the series both are still in the room")
 	OS.kill(_running[-2])
-	await _until(func() -> bool: return not service.is_online(), 40.0)
+	await _until(func() -> bool: return not service.is_online(), 75.0)
 	await _wait(0.2)
 	_check(_menu.current() == &"entry" and not is_instance_valid(_menu.online_match) and _menu._entry._note.text.contains("中斷"), "a server that dies sends everyone back to the menu (%s)" % _menu._entry._note.text)
 

@@ -46,6 +46,8 @@ var _most_people: int = 0
 ## The largest state, in bytes.
 var _largest: int = 0
 var _taken_over: int = 0
+## Lines found again after a hole.
+var _came_back: int = 0
 var _trains: int = 0
 var _tags: float = 0.0
 var _next_shot: float = 0.0
@@ -60,6 +62,7 @@ func _ready() -> void:
 	add_child(service)
 	SaveManager.load_save("user://net_probe_%d.json" % OS.get_process_id())   # not the player's own
 	SaveManager.set_setting(NetRoomService.ADDRESS_KEY, NetProtocol.argument("host", "127.0.0.1") + ":" + NetProtocol.argument("port", str(NetProtocol.PORT)))
+	GameSettings.set_share_data(NetProtocol.argument("share") == "true")
 	service.join_failed.connect(_failed)
 	service.dropped.connect(_failed)
 	service.entered.connect(_on_entered)
@@ -83,6 +86,7 @@ func _on_entered() -> void:
 	_age = 0.0
 	if not service.link.got.is_connected(_read):   # the lobby sent us on to the room's own port
 		service.link.got.connect(_read)
+	service.link.back.connect(func() -> void: _came_back += 1)
 	if NetProtocol.argument("make") == "true":
 		var file: FileAccess = FileAccess.open(NetProtocol.argument("code-file"), FileAccess.WRITE)
 		file.store_string(service.room.code)
@@ -164,7 +168,11 @@ func _failed(reason: String) -> void:
 
 func state_taken(state: NetProtocol.State) -> void:
 	_largest = maxi(_largest, NetProtocol.pack_state(state).size())
-	_seen[str(state.tick)] = hash(NetProtocol.address(NetProtocol.pack_state(state), 0))
+	# Far characters come in every other state only, and each player is far from others: each character on its own.
+	for id: int in state.characters:
+		_seen["%d.%d" % [state.tick, id]] = hash(NetProtocol.pack_character(state.characters[id]))
+	if not state.things.is_empty():
+		_seen["%d" % state.tick] = hash(NetProtocol.pack_things(state))
 	if _before != null and state.tick > _before.tick:
 		for id: int in state.characters:
 			if _before.characters.has(id) and state.characters[id].member != seat:
@@ -263,7 +271,7 @@ func _finish() -> void:
 	var file: FileAccess = FileAccess.open(NetProtocol.argument("report"), FileAccess.WRITE)
 	file.store_string(JSON.stringify({"seat": seat,  "states": _seen, "damage": _damage, "blasts": _blasts, "punches": _punches, "swings_seen": _swings_seen, "largest": _largest, "leap": _leap, "pulled": _pulled.size(), "refused": _refused, "stuck": _stuck, "led": float(_led) / maxi(_played, 1), "losses": _lead.losses, "error": errors[errors.size() / 2] if not errors.is_empty() else -1.0, "error_high": errors[int(errors.size() * 0.95)] if not errors.is_empty() else -1.0, "walked": _walked,
 		"drawn_speed": _drawn_speed, "true_speed": _true_speed, "loose_bodies": _bodies_moving, "back": _back, "behind": _behind,
-		"kinds": _kinds, "lines": _lines.keys(), "titles": _titles, "most_people": _most_people, "taken_over": _taken_over, "trains": _trains, "shield": _tags, "phase": _mirror.state if _mirror != null else -1,
+		"kinds": _kinds, "lines": _lines.keys(), "titles": _titles, "most_people": _most_people, "taken_over": _taken_over, "came_back": _came_back, "trains": _trains, "shield": _tags, "phase": _mirror.state if _mirror != null else -1,
 		"trip": trips[trips.size() / 2] if not trips.is_empty() else -1.0}))
 	file.close()
 	get_tree().quit()

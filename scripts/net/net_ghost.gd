@@ -77,6 +77,28 @@ class Hands extends CarryComponent:
 			_held_seconds = 60.0
 		return bomb
 
+	## An unseen flag that touches nothing but the ground; null when it cannot be held.
+	func take_flag() -> RigidBody3D:
+		if _usable(_held) or not global_position.is_finite():
+			return null
+		var flag: GameFlag = NetThings.scene("res://scenes/items/game_flag.tscn").instantiate() as GameFlag
+		flag.visible = false
+		flag.position = global_position
+		_actor.get_parent().add_child(flag)
+		CarryComponent.unregister_grabbable(flag)
+		flag.collision_layer = 0
+		flag.collision_mask = 0
+		flag.linear_velocity = _actor.torso().linear_velocity
+		_attach(flag)
+		if held_body() != flag:
+			flag.queue_free()
+			return null
+		return flag
+
+	## The unseen flag is in no group, so that no mode takes it for its own.
+	func _held_is_available() -> bool:
+		return _held is GameFlag or super()
+
 	func toss(lob: bool) -> bool:
 		if not _usable(_held):
 			return false
@@ -132,6 +154,21 @@ func take_over(poses: Array[Transform3D], speeds: PackedVector3Array) -> void:
 	_previous_velocity = _states[Part.TORSO].linear_velocity
 	knockout_left = 0.0
 	balance = 255.0
+
+
+## Taken over in the middle of a walk or run: goes on with it instead of setting off anew (T-738).
+func stride(stick: Vector2, run: float) -> void:
+	var pace: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
+	var way: Vector3 = pace.normalized() if pace.length() > 0.3 else Vector3.ZERO
+	_direction = Vector2(way.x, way.z) * minf(1.0, stick.length())
+	_diff = Vector2.ZERO
+	_diff_soft = Vector2.ZERO
+	_accel = Vector3.ZERO
+	_speed_smoothed = pace.length()
+	var walks: float = walk_spin * config.roller_radius
+	var adds: float = minf(1.0, pace.length() / maxf(0.01, config.gear_up_speed)) * run_spin_add * config.roller_radius
+	run_gas = clampf((pace.length() - walks) / maxf(adds, 0.01), 0.0, 1.0) if run > 0.05 else 0.0
+	_states[Part.ROLLER].angular_velocity = Vector3.UP.cross(pace) / config.roller_radius
 
 
 ## Moves all of it a little, without stopping it.

@@ -39,6 +39,7 @@ func _run() -> void:
 	await _throws()
 	await _grapple()
 	await _grab_choice()
+	await _no_ladder()
 	await _cleanup_and_collision()
 	await _ledge_hold()
 	await _latency()
@@ -208,6 +209,32 @@ func _grapple() -> void:
 	_check(carry.held_body() == null and victim.torso().linear_velocity.y > 0.0
 		and victim.torso().linear_velocity.is_finite(), "the stunned character is thrown as a live rig")
 	await _reset()
+
+
+## PO 2026-12-25: two who hold and throw each other cannot climb into the air together: whoever is thrown lets go of the
+## thrower, and with neither on the ground a throw is weak.
+func _no_ladder() -> void:
+	var fast: Array[float] = []
+	var let_go: bool = true
+	for up: float in [0.0, 6.0]:
+		var low: SpazBody = _actor(Vector3(0.0, 0.52 + up, 0.0))
+		var high: SpazBody = _actor(Vector3(0.0, 0.52 + up, -0.70), 2)
+		await _steps(20 if up == 0.0 else 3)
+		var holder: CarryComponent = low.get_node("Carry") as CarryComponent
+		var held: CarryComponent = high.get_node("Carry") as CarryComponent
+		holder._attach(high.torso())
+		held._attach(low.torso())
+		await _steps(8)
+		var speeds: Array[float] = []
+		held.held_changed.connect(func(_body: RigidBody3D) -> void: speeds.append(low.velocity.y - high.velocity.y), CONNECT_ONE_SHOT)
+		held.request_throw()
+		await _steps(3)
+		let_go = let_go and holder.held_body() == null and held.held_body() == null
+		fast.append(speeds[0] if not speeds.is_empty() else INF)
+		await _reset()
+	print("  thrown up by the one they hold: %.1f m/s from the ground, %.1f in the air" % [fast[0], fast[1]])
+	_check(let_go, "one thrown by the character they hold lets go")
+	_check(fast[1] < fast[0] * 0.6, "in the air a character is thrown weakly")
 
 
 ## PO 2026-12-23: people are held by the body, never the head. When they hold something, a grab face

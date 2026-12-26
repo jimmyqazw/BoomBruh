@@ -20,6 +20,7 @@ var session: GameSession
 var online_match: NetClient
 var setup: GameSetup = GameSetup.new()
 var service: NetRoomService
+var _asks: ConfirmationDialog
 
 var _layer: CanvasLayer
 var _back: ArenaBackdrop
@@ -31,10 +32,13 @@ var _lobby: JoinLobby
 var _entry: RoomEntry
 var _create: RoomCreate
 var _last_device: StringName = &""
+var _watch: NetReport.Watch
 
 
 func _ready() -> void:
 	GameSettings.apply_all()
+	_watch = NetReport.Watch.new()
+	add_child(_watch)
 	_layer = CanvasLayer.new()
 	_layer.layer = 20
 	add_child(_layer)
@@ -73,6 +77,7 @@ func _ready() -> void:
 	service.connecting.connect(func() -> void: _create.say("正在連線…"))
 	service.join_failed.connect(func(reason: String) -> void: _create.say(reason))
 	service.entered.connect(show_screen.bind(&"lobby"))
+	service.entered.connect(_ask_to_share)
 	service.dropped.connect(_on_dropped)
 	_screens[&"create"] = _create
 	_lobby = JoinLobby.create(service)
@@ -188,14 +193,38 @@ func _on_phase(phase: PartyRoom.Phase) -> void:
 		_play_room()
 
 
+## Once, in the first online room: whether this machine may tell how matches go on it (T-743). Closing it is a no.
+func _ask_to_share() -> void:
+	if GameSettings.was_asked_to_share() or is_instance_valid(_asks):
+		return
+	_asks = ConfirmationDialog.new()
+	_asks.title = "幫忙改善連線"
+	_asks.dialog_text = "這台伺服器會錄下比賽過程（按鍵與角色動作，不含名字），用來改善遊戲。\n\n要另外分享這台裝置的遊玩數據嗎？\n%s\n\n之後可以在「設定」隨時更改。" % GameSettings.SHARE_WORDS
+	_asks.dialog_autowrap = true
+	_asks.ok_button_text = "分享"
+	_asks.cancel_button_text = "不要"
+	_asks.confirmed.connect(func() -> void: GameSettings.set_share_data(true))
+	_asks.canceled.connect(func() -> void: GameSettings.set_share_data(false))
+	_asks.visibility_changed.connect(func() -> void:
+		if not _asks.visible:
+			_asks.queue_free())
+	_layer.add_child(_asks)
+	_asks.get_label().custom_minimum_size.x = 620.0   # so it knows how high the text will be
+	_asks.popup_centered(Vector2i(640, 0))
+	_asks.get_cancel_button().grab_focus()   # a key pressed too early is not a yes
+
+
 func _play_online() -> void:
 	if is_instance_valid(online_match) or not service.is_online():
 		return
+	if is_instance_valid(_asks):   # the host has begun: asked again next time
+		_asks.queue_free()
 	online_match = NetClient.create(service)
 	online_match.left.connect(_leave_room, CONNECT_DEFERRED)
 	_layer.hide()
 	_back.clear()
 	add_child(online_match)
+	_watch.mark("match")
 
 
 func _end_online() -> void:
@@ -204,6 +233,7 @@ func _end_online() -> void:
 	remove_child(online_match)
 	online_match.queue_free()
 	online_match = null
+	_watch.mark("menu")
 	_layer.show()
 	_back.show_arena()
 
